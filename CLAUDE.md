@@ -1,6 +1,7 @@
 @AGENTS.md
 
 ## Claude Code
+
 - Private project notes are one level up (`../`): read `../HANDOFF.md` and the "Now" entry of
   `../TASKS-treasury-agent.md` before starting work.
 - Load the `solana-dev` skill for Squads, transaction and wallet work.

@@ -1,0 +1,103 @@
+// One-shot, idempotent devnet setup: fund keys, create the multisig, test mints and vault balances.
+import * as multisig from "@sqds/multisig";
+import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web3.js";
+import { createMint, getOrCreateAssociatedTokenAccount, mintTo } from "@solana/spl-token";
+import { connect, explorerUrl, loadKeypair } from "../src/config.ts";
+import { readState, writeState, type DevnetState, type TestMint } from "../src/devnet-state.ts";
+import { sendInstructions } from "../src/solana/send.ts";
+import { memberAll, memberInitiateOnly } from "../src/squads/permissions.ts";
+
+const THRESHOLD = 2;
+const TOP_UP_LAMPORTS = BigInt(0.2 * LAMPORTS_PER_SOL);
+const MIN_LAMPORTS = BigInt(0.1 * LAMPORTS_PER_SOL);
+
+// Test mints stand in for mainnet tokens; CoinGecko prices come from `standsFor`.
+const TEST_MINTS: {
+  symbol: TestMint["symbol"];
+  decimals: number;
+  standsFor: string;
+  initialWhole: bigint;
+}[] = [
+  { symbol: "tUSDC", decimals: 6, standsFor: "USDC", initialWhole: 50_000n },
+  { symbol: "tJUP", decimals: 6, standsFor: "JUP", initialWhole: 400_000n },
+  { symbol: "tBONK", decimals: 5, standsFor: "BONK", initialWhole: 2_000_000_000n },
+];
+
+const connection = connect();
+const creator = loadKeypair("creator");
+const members = [loadKeypair("member-1"), loadKeypair("member-2"), loadKeypair("member-3")];
+const proposer = loadKeypair("proposer");
+const state = readState();
+
+await fundSigners();
+const multisigPda = await ensureMultisig(state);
+await ensureMints(state, multisigPda);
+console.log("done. state in .devnet/state.json");
+
+async function fundSigners(): Promise<void> {
+  for (const key of [...members, proposer]) {
+    const balance = BigInt(await connection.getBalance(key.publicKey));
+    if (balance >= MIN_LAMPORTS) continue;
+    const ix = SystemProgram.transfer({
+      fromPubkey: creator.publicKey,
+      toPubkey: key.publicKey,
+      lamports: TOP_UP_LAMPORTS,
+    });
+    await sendInstructions(connection, creator, [ix]);
+    console.log(`funded ${key.publicKey.toBase58()}`);
+  }
+}
+
+async function ensureMultisig(s: DevnetState): Promise<PublicKey> {
+  if (s.multisigPda) return new PublicKey(s.multisigPda);
+  const createKey = Keypair.generate();
+  const [pda] = multisig.getMultisigPda({ createKey: createKey.publicKey });
+  const [programConfigPda] = multisig.getProgramConfigPda({});
+  const programConfig = await multisig.accounts.ProgramConfig.fromAccountAddress(
+    connection,
+    programConfigPda,
+  );
+  const ix = multisig.instructions.multisigCreateV2({
+    treasury: programConfig.treasury,
+    creator: creator.publicKey,
+    multisigPda: pda,
+    configAuthority: null,
+    threshold: THRESHOLD,
+    members: [
+      ...members.map((m) => memberAll(m.publicKey)),
+      memberInitiateOnly(proposer.publicKey),
+    ],
+    timeLock: 0,
+    createKey: createKey.publicKey,
+    rentCollector: null,
+  });
+  const sig = await sendInstructions(connection, creator, [ix], [createKey]);
+  writeState({ ...s, multisigPda: pda.toBase58() });
+  s.multisigPda = pda.toBase58();
+  console.log(`multisig ${explorerUrl("address", pda.toBase58())}\n  tx ${explorerUrl("tx", sig)}`);
+  return pda;
+}
+
+async function ensureMints(s: DevnetState, msPda: PublicKey): Promise<void> {
+  const [vault0] = multisig.getVaultPda({ multisigPda: msPda, index: 0 });
+  const [vault1] = multisig.getVaultPda({ multisigPda: msPda, index: 1 });
+  for (const spec of TEST_MINTS) {
+    if (s.mints.some((m) => m.symbol === spec.symbol)) continue;
+    const mint = await createMint(connection, creator, creator.publicKey, null, spec.decimals);
+    const ata0 = await getOrCreateAssociatedTokenAccount(connection, creator, mint, vault0, true);
+    await getOrCreateAssociatedTokenAccount(connection, creator, mint, vault1, true);
+    const amount = spec.initialWhole * 10n ** BigInt(spec.decimals);
+    await mintTo(connection, creator, mint, ata0.address, creator, amount);
+    s.mints.push({
+      symbol: spec.symbol,
+      mint: mint.toBase58(),
+      decimals: spec.decimals,
+      standsFor: spec.standsFor,
+    });
+    writeState(s);
+    console.log(
+      `${spec.symbol} (${spec.standsFor}) mint ${mint.toBase58()}: ${spec.initialWhole} into vault 0`,
+    );
+  }
+  console.log(`vault 0 ${vault0.toBase58()}\nvault 1 ${vault1.toBase58()}`);
+}

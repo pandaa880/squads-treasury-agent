@@ -3,15 +3,15 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=24"
-  },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
     "fmt": "oxfmt",
-    "fmt:check": "oxfmt --check"
+    "fmt:check": "oxfmt --check",
+    "devnet:setup": "node --env-file-if-exists=.env scripts/setup-devnet.ts",
+    "devnet:propose": "node --env-file-if-exists=.env scripts/propose-transfer.ts",
+    "devnet:vote": "node --env-file-if-exists=.env scripts/vote.ts"
   },
   "dependencies": {
     "@solana/spl-token": "0.4.15",
@@ -24,5 +24,8 @@
     "oxlint": "1.97.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }
