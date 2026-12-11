@@ -54,7 +54,9 @@ export async function takeSnapshot(options: {
 }): Promise<Snapshot> {
   const { connection, client, multisigPda, vaultIndexes, tokens } = options;
   const holdings = await readVaultHoldings(connection, multisigPda, vaultIndexes, tokens);
+  // Stamped when balances were read, so a slow CoinGecko run can't make them look fresher.
+  const takenAt = new Date().toISOString();
   const priceMints = [...new Set([SOL, ...tokens].map((t) => t.priceMint))];
   const market = await fetchMarket(client, priceMints);
-  return buildSnapshot(holdings, market, new Date().toISOString());
+  return buildSnapshot(holdings, market, takenAt);
 }

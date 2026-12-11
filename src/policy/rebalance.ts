@@ -101,7 +101,8 @@ function coverValue(
   let remaining = target;
   for (const h of sources) {
     if (remaining === 0n) break;
-    if (h.priceUsd === null || h.amount === 0n) continue;
+    if (h.amount === 0n) continue;
+    if (h.priceUsd === null) throw new Error(`unpriced holding ${h.symbol} reached the policy`);
     const wanted = microUsdToBaseUnitsCeil(remaining, h.decimals, h.priceUsd);
     const amount = wanted < h.amount ? wanted : h.amount;
     if (amount === 0n) continue;

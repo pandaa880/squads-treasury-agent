@@ -72,7 +72,7 @@ describe("evaluate: healthy treasury", () => {
   });
 
   it("an empty treasury still needs runway, and has nothing to move", () => {
-    const plan = run(testSnapshot([]));
+    const plan = run(testSnapshot([hold(0, "tUSDC", 0n), hold(1, "tUSDC", 0n)]));
     expect(kinds(plan)).toEqual(["operating_runway"]);
     expect(transfers(plan)).toEqual([]);
     expect(alerts(plan)).toEqual(["operating_runway"]);
@@ -305,6 +305,52 @@ describe("evaluate: missing or stale data (invariant 5)", () => {
     expect(breach(plan, "stale_data")).toMatchObject({ ageSeconds: 301, maxSeconds: 300 });
   });
 
+  it("a policy stablecoin that is not a tracked token blocks transfers (typo safety)", () => {
+    // "USDC" instead of "tUSDC": without the check, tUSDC would count as volatile and move out.
+    const holdings = [holdWhole(0, "tUSDC", 60_000n), holdWhole(1, "tUSDC", 40_000n)];
+    const plan = run(testSnapshot(holdings), testPolicy({ stablecoins: ["USDC"] }));
+    expect(plan.transfersBlocked).toBe(true);
+    expect(transfers(plan)).toEqual([]);
+    expect(breach(plan, "missing_data").what).toMatch(/stablecoin "USDC"/);
+  });
+
+  it("an unpriced holding that slipped past the gate throws, never counts as $0", () => {
+    const market = testMarket();
+    market.prices?.prices.delete(MINTS.USDC);
+    const snap = buildSnapshot(SHORT, market, FETCHED_AT); // problems left empty on purpose
+    expect(() => run(snap)).toThrow(/unpriced/);
+  });
+
+  it.each([
+    ["the time lock read", "timeLock"],
+    ["one CoinGecko risk call", "risk"],
+    ["the price call, from the future", "future"],
+  ] as const)("only %s out of date still blocks transfers", (_, which) => {
+    const old = new Date(Date.parse(FETCHED_AT) - 400_000).toISOString();
+    const market = testMarket();
+    const jup = market.risk.get(MINTS.JUP);
+    if (which === "risk" && jup)
+      market.risk.set(MINTS.JUP, { ...jup, source: { ...jup.source, fetchedAt: old } });
+    if (which === "future" && market.prices)
+      market.prices.source = {
+        ...market.prices.source,
+        fetchedAt: new Date(NOW.getTime() + 400_000).toISOString(),
+      };
+    const timeLock =
+      which === "timeLock"
+        ? { ...TIME_LOCK_OK, source: { ...TIME_LOCK_OK.source, fetchedAt: old } }
+        : TIME_LOCK_OK;
+    const plan = evaluate({
+      snapshot: testSnapshot(SHORT, market),
+      policy: testPolicy(),
+      timeLock,
+      now: NOW,
+    });
+    expect(plan.transfersBlocked).toBe(true);
+    expect(transfers(plan)).toEqual([]);
+    expect(kinds(plan)).toContain("stale_data");
+  });
+
   it("an unreadable timestamp is missing data", () => {
     const snap = { ...testSnapshot(SHORT), takenAt: "yesterday-ish" };
     const plan = run(snap);
@@ -371,6 +417,14 @@ describe("evaluate: transfer safety (seeded random treasuries)", () => {
         const [vault, symbol] = key.split(":");
         const balance = holdings.find((h) => `${h.vaultIndex}` === vault && h.symbol === symbol);
         expect(total).toBeLessThanOrEqual(balance?.amount ?? 0n);
+      }
+      const runway = plan.breaches.find((b) => b.kind === "operating_runway");
+      if (runway?.kind === "operating_runway" && runway.shortfallAfterPlanMicroUsd === 0n) {
+        const after = testSnapshot(applyTransfers(holdings, plan), market).holdings;
+        const stable = after
+          .filter((h) => h.vaultIndex === 0 && h.symbol === "tUSDC")
+          .reduce((sum, h) => sum + (h.valueMicroUsd ?? 0n), 0n);
+        expect(stable).toBeGreaterThanOrEqual(runway.needMicroUsd);
       }
       const vol = plan.breaches.find((b) => b.kind === "operating_volatility");
       if (vol?.kind === "operating_volatility" && vol.excessAfterPlanMicroUsd === 0n) {

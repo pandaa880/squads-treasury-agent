@@ -223,7 +223,10 @@ rules only alert.
 
 Every breach lists its `sources` (endpoint + fetch time) for the D3 citation check. All maths goes
 through `src/money` (`bigint` micro-USD, bps, base units). Stablecoins are exempt from the
-concentration rule (a mostly-stablecoin treasury is the goal).
+concentration rule (a mostly-stablecoin treasury is the goal). A `stablecoins` entry that is not a
+tracked token is `missing_data` (blocks transfers), so a typo can't turn the stablecoin into a
+"volatile" token the plan moves out. Every valuation path throws on an unpriced holding; none treats
+it as $0.
 
 ```mermaid
 flowchart LR
@@ -244,7 +247,8 @@ One multisig: 3 human members (all permissions), the agent key (Initiate only), 
 operating, vault 1 = reserve. Test tokens stand in for mainnet tokens (prices come from the mainnet
 token on CoinGecko): `tUSDC` → USDC, `tJUP` → JUP, `tBONK` → BONK. Vault 0 starts with 50,000 tUSDC,
 400,000 tJUP and 2,000,000,000 tBONK; vault 1 (reserve) gets 40,000 tUSDC once (recorded in
-`.devnet/state.json` as `reserveFunded`), so the demo shows runway, volatility, thin-liquidity and
+`.devnet/state.json` as `reserveFunded`; setup always funds vault 1, so the devnet `policy.json`
+keeps `"reserve": 1`), so the demo shows runway, volatility, thin-liquidity and
 time-lock breaches.
 
 ## Viewing it in a Squads UI (devnet)
