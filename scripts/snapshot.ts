@@ -4,7 +4,7 @@ import { PublicKey } from "@solana/web3.js";
 import { createCoinGeckoClient } from "../src/coingecko/client.ts";
 import { connect } from "../src/config.ts";
 import { readState, requireMultisig } from "../src/devnet-state.ts";
-import { formatMicroUsd, formatUnits } from "../src/money/index.ts";
+import { formatMicroUsd, formatUnits, parseUsdToMicro } from "../src/money/index.ts";
 import { MAINNET_PRICE_MINTS } from "../src/treasury/price-mints.ts";
 import { takeSnapshot, totalMicroUsd } from "../src/treasury/snapshot.ts";
 
@@ -37,11 +37,12 @@ for (const vaultIndex of [0, 1]) {
   }
 }
 console.log("\nRisk and liquidity (by mainnet token):");
-for (const [mint, risk] of snap.market.risk) {
-  const liquidity = snap.market.liquidity.get(mint);
-  const reserve = liquidity?.topPoolReserveUsd ?? "?";
+const marketMints = new Set([...snap.market.risk.keys(), ...snap.market.liquidity.keys()]);
+for (const mint of marketMints) {
+  const risk = snap.market.risk.get(mint);
+  const reserve = snap.market.liquidity.get(mint)?.topPoolReserveUsd;
   console.log(
-    `  ${mint.slice(0, 6)}…  gt_score ${risk.gtScore ?? "?"}  mint ${risk.mintAuthority}  freeze ${risk.freezeAuthority}  top pool $${reserve.split(".")[0]}`,
+    `  ${mint.slice(0, 6)}…  gt_score ${risk?.gtScore ?? "?"}  mint ${risk?.mintAuthority ?? "?"}  freeze ${risk?.freezeAuthority ?? "?"}  top pool ${reserve ? formatMicroUsd(parseUsdToMicro(reserve)) : "?"}`,
   );
 }
 if (snap.problems.length > 0) console.log("\nProblems:", snap.problems);

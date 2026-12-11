@@ -37,7 +37,8 @@ export function createCoinGeckoClient(options: ClientOptions): CoinGeckoClient {
     baseUrl = COINGECKO_BASE_URL,
     fetchImpl = fetch,
     maxRetries = 3,
-    timeoutMs = 10_000,
+    // Onchain endpoints were seen taking 17–32 s (2026-12-12); a timed-out call is retried once.
+    timeoutMs = 30_000,
     wait = (ms) => new Promise((r) => setTimeout(r, ms)),
   } = options;
 
@@ -45,11 +46,18 @@ export function createCoinGeckoClient(options: ClientOptions): CoinGeckoClient {
     const qs = new URLSearchParams(query).toString();
     const endpoint = qs ? `${path}?${qs}` : path;
     for (let attempt = 0; ; attempt += 1) {
-      const res = await fetchImpl(`${baseUrl}${endpoint}`, {
-        headers: { accept: "application/json", "x-cg-pro-api-key": apiKey },
-        signal: AbortSignal.timeout(timeoutMs),
-      });
+      let res: Response;
+      try {
+        res = await fetchImpl(`${baseUrl}${endpoint}`, {
+          headers: { accept: "application/json", "x-cg-pro-api-key": apiKey },
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+      } catch (error) {
+        if (isTimeout(error) && attempt === 0 && maxRetries > 0) continue;
+        throw error;
+      }
       if (res.status === 429 && attempt < maxRetries) {
+        await res.body?.cancel();
         await wait(retryDelayMs(res, attempt));
         continue;
       }
@@ -69,8 +77,12 @@ export function parseJsonExact(text: string): unknown {
   );
 }
 
+function isTimeout(error: unknown): boolean {
+  return error instanceof Error && error.name === "TimeoutError";
+}
+
 function retryDelayMs(res: Response, attempt: number): number {
   const retryAfter = Number(res.headers.get("retry-after"));
   if (Number.isFinite(retryAfter) && retryAfter > 0) return Math.min(retryAfter, 60) * 1000;
-  return 500 * 2 ** attempt;
+  return Math.min(500 * 2 ** attempt, 60_000);
 }

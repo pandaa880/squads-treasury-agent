@@ -87,7 +87,7 @@ export function parseTokenPrices(fetched: Fetched, requested: string[]): PriceRe
   const prices = new Map<string, string>();
   const missing: string[] = [];
   for (const mint of requested) {
-    const price = positiveDecimalOrNull(raw[mint]);
+    const price = positiveDecimalOrNull(Object.hasOwn(raw, mint) ? raw[mint] : undefined);
     if (price === null) missing.push(mint);
     else prices.set(mint, price);
   }

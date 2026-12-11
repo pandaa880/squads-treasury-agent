@@ -5,6 +5,11 @@ const KEY = "test-key-not-real";
 
 const limited = () => new Response("", { status: 429, headers: { "retry-after": "2" } });
 
+const bare = (header?: string) =>
+  new Response("", { status: 429, headers: header ? { "retry-after": header } : {} });
+
+const timeout = () => Promise.reject(Object.assign(new Error("aborted"), { name: "TimeoutError" }));
+
 function fakeFetch(...responses: Response[]) {
   return vi.fn<typeof fetch>(async () => responses.shift() ?? new Response("{}", { status: 500 }));
 }
@@ -62,6 +67,32 @@ describe("createCoinGeckoClient", () => {
       fetchImpl: fakeFetch(limited(), limited()),
     });
     await expect(fails.get("/x")).rejects.toThrow(/429/);
+  });
+
+  it("falls back to exponential backoff when retry-after is missing or invalid", async () => {
+    const wait = vi.fn(async () => {});
+    const client = createCoinGeckoClient({
+      apiKey: KEY,
+      wait,
+      fetchImpl: fakeFetch(bare(), bare("soon"), new Response("{}")),
+    });
+    await client.get("/x");
+    expect(wait.mock.calls).toEqual([[500], [1000]]);
+  });
+
+  it("retries a timed-out call once, then gives up", async () => {
+    const once = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(timeout)
+      .mockResolvedValue(new Response("{}"));
+    await expect(
+      createCoinGeckoClient({ apiKey: KEY, fetchImpl: once }).get("/x"),
+    ).resolves.toMatchObject({ body: {} });
+    const always = vi.fn<typeof fetch>(timeout);
+    await expect(
+      createCoinGeckoClient({ apiKey: KEY, fetchImpl: always }).get("/x"),
+    ).rejects.toThrow("aborted");
+    expect(always).toHaveBeenCalledTimes(2);
   });
 
   it("refuses to start without a key", () => {

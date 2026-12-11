@@ -17,7 +17,10 @@ export type MarketData = {
   prices: PriceResult | null;
   risk: Map<string, TokenRisk>;
   liquidity: Map<string, TokenLiquidity>;
-  /** Human-readable reasons data is missing; each becomes an alert. */
+  /**
+   * Human-readable reasons data is missing or unusable; each becomes an alert. Covers failed calls
+   * and fields that came back null/unknown, so the policy can rely on this list alone.
+   */
   problems: string[];
 };
 
@@ -25,38 +28,54 @@ const NETWORK = "solana";
 /** token_price accepts up to 100 addresses per call (CoinGecko docs). */
 const MAX_ADDRESSES = 100;
 
+function tokenPath(mint: string): string {
+  return `/onchain/networks/${NETWORK}/tokens/${encodeURIComponent(mint)}`;
+}
+
 export async function fetchMarket(client: CoinGeckoClient, mints: string[]): Promise<MarketData> {
   if (mints.length > MAX_ADDRESSES) throw new Error(`at most ${MAX_ADDRESSES} tokens per run`);
   const market: MarketData = { prices: null, risk: new Map(), liquidity: new Map(), problems: [] };
+  if (mints.length === 0) return market;
 
-  await attempt(market, "prices", async () => {
-    const fetched = await client.get(
-      `/onchain/simple/networks/${NETWORK}/token_price/${mints.join(",")}`,
-    );
-    market.prices = parseTokenPrices(fetched, mints);
-    for (const mint of market.prices.missing) market.problems.push(`no usable price for ${mint}`);
-  });
+  // Calls run in parallel (the API can be slow); problems are appended in a fixed order afterwards.
+  const tasks: Promise<string[]>[] = [
+    attempt("prices", async () => {
+      const ids = mints.map(encodeURIComponent).join(",");
+      const fetched = await client.get(`/onchain/simple/networks/${NETWORK}/token_price/${ids}`);
+      market.prices = parseTokenPrices(fetched, mints);
+      return market.prices.missing.map((mint) => `no usable price for ${mint}`);
+    }),
+  ];
   for (const mint of mints) {
-    await attempt(market, `risk info for ${mint}`, async () => {
-      const fetched = await client.get(`/onchain/networks/${NETWORK}/tokens/${mint}/info`);
-      market.risk.set(mint, parseTokenInfo(fetched, mint));
-    });
-    await attempt(market, `liquidity for ${mint}`, async () => {
-      const fetched = await client.get(`/onchain/networks/${NETWORK}/tokens/${mint}`, {
-        include: "top_pools",
-      });
-      market.liquidity.set(mint, parseTokenLiquidity(fetched, mint));
-    });
+    tasks.push(
+      attempt(`risk info for ${mint}`, async () => {
+        const risk = parseTokenInfo(await client.get(`${tokenPath(mint)}/info`), mint);
+        market.risk.set(mint, risk);
+        return [
+          risk.gtScore === null ? `no gt_score for ${mint}` : "",
+          risk.mintAuthority === "unknown" ? `mint authority unknown for ${mint}` : "",
+          risk.freezeAuthority === "unknown" ? `freeze authority unknown for ${mint}` : "",
+        ];
+      }),
+      attempt(`liquidity for ${mint}`, async () => {
+        const liquidity = parseTokenLiquidity(
+          await client.get(tokenPath(mint), { include: "top_pools" }),
+          mint,
+        );
+        market.liquidity.set(mint, liquidity);
+        return [liquidity.topPoolReserveUsd === null ? `no pool liquidity for ${mint}` : ""];
+      }),
+    );
   }
+  market.problems = (await Promise.all(tasks)).flat().filter((p) => p !== "");
   return market;
 }
 
-async function attempt(market: MarketData, what: string, run: () => Promise<void>): Promise<void> {
+/** Runs one call; a failure becomes a problem instead of a throw. */
+async function attempt(what: string, run: () => Promise<string[]>): Promise<string[]> {
   try {
-    await run();
+    return await run();
   } catch (error) {
-    market.problems.push(
-      `${what} unavailable: ${error instanceof Error ? error.message : "unknown error"}`,
-    );
+    return [`${what} unavailable: ${error instanceof Error ? error.message : "unknown error"}`];
   }
 }

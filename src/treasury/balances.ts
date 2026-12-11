@@ -1,14 +1,10 @@
 /**
  * Reads what each vault holds, straight from the chain: SOL plus the tracked SPL tokens. Decimals
- * come from the mint account (invariant 8), not from config or CoinGecko.
+ * come from the mint account (invariant 8), not from config or CoinGecko. Every token account the
+ * vault owns for a mint is counted, not only its associated token account.
  */
 import * as multisig from "@sqds/multisig";
-import {
-  getAccount,
-  getAssociatedTokenAddressSync,
-  getMint,
-  TokenAccountNotFoundError,
-} from "@solana/spl-token";
+import { getMint } from "@solana/spl-token";
 import { type Connection, PublicKey } from "@solana/web3.js";
 
 /** A token we track: its mint on this cluster and the mainnet mint CoinGecko prices it by. */
@@ -60,10 +56,19 @@ async function tokenBalance(
   mint: PublicKey,
   owner: PublicKey,
 ): Promise<bigint> {
-  try {
-    return (await getAccount(connection, getAssociatedTokenAddressSync(mint, owner, true))).amount;
-  } catch (error) {
-    if (error instanceof TokenAccountNotFoundError) return 0n;
-    throw error;
+  const { value } = await connection.getParsedTokenAccountsByOwner(owner, { mint });
+  return sumTokenAmounts(value.map((a) => a.account.data));
+}
+
+/** Sums `parsed.info.tokenAmount.amount` (a base-unit integer string) over parsed token accounts. */
+export function sumTokenAmounts(accounts: unknown[]): bigint {
+  let total = 0n;
+  for (const data of accounts) {
+    const amount = (data as { parsed?: { info?: { tokenAmount?: { amount?: unknown } } } }).parsed
+      ?.info?.tokenAmount?.amount;
+    if (typeof amount !== "string" || !/^\d+$/.test(amount))
+      throw new Error("unexpected token account data from RPC");
+    total += BigInt(amount);
   }
+  return total;
 }

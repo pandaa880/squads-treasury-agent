@@ -33,13 +33,18 @@ export function parseDecimal(input: string): Decimal {
   const digits = BigInt(whole + fraction);
   const scale = fraction.length - Number(exponent);
   if (scale < -MAX_SCALE) throw new Error(`decimal out of range: "${input}"`);
-  if (scale < 0) return checkMagnitude({ units: digits * pow10(-scale), scale: 0 }, input);
-  if (scale <= MAX_SCALE + MAX_INPUT_LENGTH) checkMagnitude({ units: digits, scale }, input);
+  return checkMagnitude(truncate(digits, scale, whole.length + fraction.length), input);
+}
+
+/** units / 10^scale → at most MAX_SCALE fraction digits, rounded down. */
+function truncate(digits: bigint, scale: number, digitCount: number): Decimal {
+  if (scale < 0) return { units: digits * pow10(-scale), scale: 0 };
+  if (scale <= MAX_SCALE) return { units: digits, scale };
   const excess = scale - MAX_SCALE;
-  if (excess <= 0) return { units: digits, scale };
-  // Dropping more digits than the number has leaves 0 (also guards huge negative exponents).
-  if (excess > whole.length + fraction.length) return { units: 0n, scale: MAX_SCALE };
-  return { units: digits / pow10(excess), scale: MAX_SCALE };
+  // Dropping more digits than the number has leaves 0 (also covers huge negative exponents).
+  if (excess > digitCount) return { units: 0n, scale: MAX_SCALE };
+  // excess <= digitCount <= MAX_INPUT_LENGTH, so this power is bounded.
+  return { units: digits / 10n ** BigInt(excess), scale: MAX_SCALE };
 }
 
 /** Rejects values above 10^MAX_SCALE: no real price or amount is that large. */
