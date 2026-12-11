@@ -103,6 +103,24 @@ One multisig: 3 human members (all permissions), the agent key (Initiate only), 
 operating, vault 1 = reserve. Test tokens stand in for mainnet tokens (prices come from the mainnet
 token on CoinGecko): `tUSDC` → USDC, `tJUP` → JUP, `tBONK` → BONK.
 
+## Squads SDK usage vs the docs (checked 2026-12-11)
+
+Matches the [Squads TypeScript docs](https://docs.squads.so/main/development/typescript/overview):
+`multisigCreateV2` (not the deprecated `multisigCreate`) with the `createKey` and the creator both
+signing; `treasury` read from the program config account; vault PDA from `getVaultPda`; the inner
+message uses the vault PDA as `payerKey`; `ephemeralSigners: 0`; next index = multisig
+`transactionIndex + 1` (we keep it a `bigint`; the docs' examples convert through `Number`).
+
+Deliberate differences:
+
+- `vaultTransactionCreate` and `proposalCreate` go in one transaction (the docs send them
+  separately), so there is never a vault transaction without its proposal.
+- `rentCollector` is the agent key, not `null`, so proposal rent can be reclaimed (ADR 0001).
+- The docs' comment says creating a proposal needs Vote permission "at minimum"; on devnet our
+  Initiate-only key creates proposals and is refused on vote and execute, which is the behaviour we
+  rely on.
+- Close accounts and spending-limit use are not covered by the docs; we follow the SDK types.
+
 ## Known limits / next
 
 - The destination token account must exist (setup creates it). D2: check or create it before proposing.

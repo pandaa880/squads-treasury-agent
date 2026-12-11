@@ -44,6 +44,10 @@ Options considered:
     cancel its own proposals (unverified).
   - Create config-change proposals (Initiate likely allows `configTransactionCreate`; unverified).
     They still need the human threshold.
+- Our multisig has no config authority (`configAuthority: null`), so the spending limit is added by a
+  config proposal (`configTransactionCreate` with an `AddSpendingLimit` action) that the human threshold
+  approves. The docs' `multisigAddSpendingLimit` helper only works for a controlled multisig (one with
+  a config authority), which we don't use.
 - `spendingLimitUse` in `@sqds/multisig` 2.1.4 takes `amount` as a JS `number`. Convert from `bigint`
   with a checked conversion (reject above `Number.MAX_SAFE_INTEGER`).
 - Squads proof on devnet (2026-12-11): the agent key's `proposalApprove` and
