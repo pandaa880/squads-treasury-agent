@@ -2,25 +2,32 @@
 
 Guidance for AI coding agents (and humans) working in this repo. Private notes live outside it (`../`).
 
-> **Status (2026-12-09): empty, pre-design.** Stack and structure are decided in the first `/feature`
-> plan after the user says "confirm".
+> **Status (2026-12-11): D1 Squads devnet spike.** TypeScript on Node 24 (runs `.ts` directly), pnpm,
+> vitest, oxlint + oxfmt. `src/squads/` builds and proposes vault transfers; `scripts/` drive devnet. Start with `README.md`
+> and `docs/architecture.md`; update `docs/architecture.md` in every PR that changes structure.
 
 ## What this project is
+
 Squads Treasury Agent: an agent that watches a Squads multisig treasury, checks it against a written
 policy, explains risks with CoinGecko data, and drafts Squads proposals for members to approve.
 Entry for the Long Tail hackathon (AI Agents track). v1 runs on devnet and rebalances between vaults
 of one multisig; a mainnet Jupiter swap proposal is a stretch goal.
 
-## Trust model (proposed — confirm in planning)
+## Trust model
+
 - **Trusted:** multisig members' keys, the Squads program, the policy file the members wrote.
 - **Untrusted:** the LLM, CoinGecko responses (can be stale or wrong), RPC, our cron runner,
   Telegram.
-- The question for every change: *if the LLM is wrong or manipulated, or our runner is compromised,
-  can money leave without a member threshold approving it?* The answer must be no.
+- The question for every change: _if the LLM is wrong or manipulated, or our runner is compromised,
+  can money leave without a member threshold approving it, or beyond a cap the members set on-chain?_
+  The answer must be no.
 
-## Invariants (proposed — confirm in planning)
-1. **The agent cannot move money.** Its key is a member with Initiate permission only: no Vote, no
-   Execute. Funds move only after the threshold of human members approve.
+## Invariants
+
+1. **The agent cannot move money beyond an on-chain cap.** Its key is a multisig member with Initiate
+   permission only: no Vote, no Execute. Funds move after the human threshold approves, or (planned)
+   through a Squads spending limit the members set: capped per period, own vaults only. See
+   `docs/adr/0001-agent-permissions.md` (it also lists what a leaked agent key can still do).
 2. **The model never produces amounts, addresses or transactions.** Code computes amounts from the
    policy and builds instructions; the model only picks one of the remedies the policy offers.
 3. **Destinations are allowlisted** in the policy (v1: the multisig's own vaults only).
@@ -34,6 +41,7 @@ of one multisig; a mainnet Jupiter swap proposal is a stretch goal.
 9. **CoinGecko attribution** wherever its data is shown; respect 500 RPM, cache responses.
 
 ## Working rules
+
 - Small readable functions, KISS/DRY/YAGNI. TS tooling: oxlint + oxfmt (not ESLint/Prettier/Biome).
 - Evals run in CI and gate merges; tests use captured real responses as fixtures.
 - One PR per module; git-flow into `develop`; never commit to `main`/`develop`.
