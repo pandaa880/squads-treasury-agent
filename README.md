@@ -1,12 +1,24 @@
 # Squads Treasury Agent
 
-An agent that watches a [Squads](https://squads.so) multisig treasury, checks it against a written
-policy, explains the risks with CoinGecko data, and drafts Squads proposals for the members to
-approve. Small routine moves can run on their own within an on-chain cap the members set.
+A second pair of eyes for a [Squads](https://squads.so) multisig treasury that never sleeps, and
+can't steal from it.
 
-> **Status: D1 spike (devnet).** Proposals from the agent key work end to end. CoinGecko reads, the
-> policy engine, the LLM explanation, Telegram alerts and spending limits are being built. Entry for
-> the Long Tail hackathon (CoinGecko × Superteam), AI Agents track.
+Small teams keep their funds in a multisig and check it at the monthly sync. In between, a token
+can grow to most of the treasury, the operating vault can run low before payroll, a held token can
+turn out to have an active freeze authority, and a proposal can collect approvals from signers who
+never decoded it. The agent:
+
+- **watches the treasury** against a policy the members wrote, using live CoinGecko onchain data,
+  and alerts with exact numbers and their source;
+- **reviews open proposals** _(planned)_ and flags risky ones (unknown destinations, large shares
+  of the treasury, settings changes) before the second approval;
+- **drafts the fix** as a Squads proposal (for example, top up the operating vault from the reserve)
+  that members approve; small routine moves can run within an on-chain cap the members set.
+
+> **Status: D2 (devnet).** Agent proposals work end to end; treasury snapshots with live CoinGecko
+> data work (`pnpm snapshot`). The policy engine, proposal review, LLM explanation, Telegram alerts
+> and spending limits are being built. Entry for the Long Tail hackathon (CoinGecko × Superteam),
+> AI Agents track.
 
 ## Why you can trust it with a treasury
 
@@ -41,13 +53,19 @@ pnpm devnet:vote approve 1 member-2     # threshold reached
 pnpm devnet:vote execute 1 member-1
 pnpm devnet:vote close 1 member-1       # anyone can close; rent goes back to the agent key
 pnpm devnet:prove                       # checks every agent-key limit from ADR 0001 on devnet
+pnpm snapshot                           # vault balances valued with live CoinGecko data
 ```
+
+`pnpm snapshot` needs a CoinGecko Pro API key in `.env` (`COINGECKO_API_KEY`, sent only as the
+`x-cg-pro-api-key` header).
 
 To approve in a real Squads UI instead of the CLI: open backup.app.squads.so (Squads' open-source
 client), set Settings → RPC to `https://api.devnet.solana.com`, and connect a member wallet on devnet.
 
 Devnet tokens have no market, so test tokens stand in for mainnet ones: `tUSDC` → USDC,
-`tJUP` → JUP, `tBONK` → BONK. Prices and risk data will come from the mainnet token on CoinGecko.
+`tJUP` → JUP, `tBONK` → BONK. Prices and risk data come from the mainnet token on CoinGecko.
+
+Market data: [CoinGecko](https://www.coingecko.com) onchain API (GeckoTerminal data).
 
 ## Development
 

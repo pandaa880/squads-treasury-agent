@@ -1,6 +1,6 @@
 # Architecture
 
-Status: D1 spike (Squads proposals on devnet). Sections marked _planned_ are not built yet. Each PR
+Status: D2 (devnet): Squads proposals, money maths, CoinGecko reads and treasury snapshots. Sections marked _planned_ are not built yet. Each PR
 updates this file.
 
 ## System view
@@ -31,8 +31,9 @@ flowchart LR
   C --> TG
 ```
 
-Only the parts on the D1 path exist today: building a transfer and proposing it. Reads, policy,
-LLM, citation check, spending limits and Telegram are _planned_ (D2–D4).
+Built so far: building and proposing a transfer, exact money maths, CoinGecko reads and the
+treasury snapshot. Policy, proposal review, LLM, citation check, spending limits and Telegram are
+_planned_ (D2–D4).
 
 ## On-chain account model (Squads v4)
 
@@ -87,17 +88,23 @@ humans hold. The planned spending limit (ADR 0001) is the one capped exception.
 
 ## Modules
 
-| Path                        | Role                                                                                                 |
-| --------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `src/config.ts`             | Settings, keypair loading (never logged), Explorer links                                             |
-| `src/money/index.ts`        | Exact price × amount maths: decimal strings → `bigint` micro-USD, bps, USD → base units (round down) |
-| `src/solana/send.ts`        | Send one v0 transaction (optional lookup tables), confirm, throw on error                            |
-| `src/squads/permissions.ts` | `memberAll` (humans), `memberInitiateOnly` (agent)                                                   |
-| `src/squads/transfer.ts`    | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts                         |
-| `src/squads/propose.ts`     | Vault transaction + proposal in one atomic transaction; vault/message check; status                  |
-| `src/squads/vote.ts`        | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)                         |
-| `src/devnet-state.ts`       | Public addresses from setup (`.devnet/state.json`, git-ignored)                                      |
-| `scripts/*.ts`              | Devnet setup, propose, vote, `prove-agent-limits` (what the agent key can do)                        |
+| Path                          | Role                                                                                                   |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `src/config.ts`               | Settings, keypair loading (never logged), Explorer links                                               |
+| `src/money/index.ts`          | Exact price × amount maths: decimal strings → `bigint` micro-USD, bps, USD → base units (round down)   |
+| `src/solana/send.ts`          | Send one v0 transaction (optional lookup tables), confirm, throw on error                              |
+| `src/squads/permissions.ts`   | `memberAll` (humans), `memberInitiateOnly` (agent)                                                     |
+| `src/squads/transfer.ts`      | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts                           |
+| `src/squads/propose.ts`       | Vault transaction + proposal in one atomic transaction; vault/message check; status                    |
+| `src/squads/vote.ts`          | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)                           |
+| `src/coingecko/client.ts`     | Pro API GET: key only in the header, 429 backoff, 30 s timeout retried once, exact number text         |
+| `src/coingecko/parse.ts`      | Runtime checks for the 3 onchain responses; bad fields → missing, never $0                             |
+| `src/coingecko/market.ts`     | Prices (1 batched call) + risk + liquidity per token, in parallel; failures and null fields → problems |
+| `src/treasury/balances.ts`    | Vault SOL + SPL balances from RPC; decimals from the mint account                                      |
+| `src/treasury/snapshot.ts`    | Holdings valued at CoinGecko prices + market data + problems (pure builder)                            |
+| `src/treasury/price-mints.ts` | Mainnet mint each devnet test token is priced by                                                       |
+| `src/devnet-state.ts`         | Public addresses from setup (`.devnet/state.json`, git-ignored)                                        |
+| `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, CoinGecko fixtures and spec subset      |
 
 ## Proposal flow
 

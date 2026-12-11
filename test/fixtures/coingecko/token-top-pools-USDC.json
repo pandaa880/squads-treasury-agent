@@ -1,0 +1,188 @@
+{
+  "data": {
+    "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "type": "token",
+    "attributes": {
+      "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "name": "USD Coin",
+      "symbol": "USDC",
+      "decimals": 6,
+      "image_url": "https://coin-images.coingecko.com/coins/images/6319/large/USDC.png?1769615602",
+      "coingecko_coin_id": "usd-coin",
+      "total_supply": "8399010806241229.0",
+      "normalized_total_supply": "8399010806.24123",
+      "price_usd": "1.0002071139",
+      "fdv_usd": "8400750357.93679",
+      "total_reserve_in_usd": "292371741.208443124594323054329838487731969280249475963334409584625643406145465852720829441110508417581602277084",
+      "volume_usd": { "h24": "511300111.598831" },
+      "market_cap_usd": "69579611105.8974"
+    },
+    "relationships": {
+      "top_pools": {
+        "data": [
+          { "id": "solana_BY8ArQQLMm1cJgwmx9to5JNNWX9vRWpQpowbqDZxTeGa", "type": "pool" },
+          { "id": "solana_9boM6nuEuyE7XU6rEFihLek4C3SdCDH7B7o2e5vR9B1z", "type": "pool" },
+          { "id": "solana_FKf9idvALq9JUERae8KFwpckCukUB8epqqe1SpThsWYy", "type": "pool" }
+        ]
+      }
+    }
+  },
+  "included": [
+    {
+      "id": "solana_BY8ArQQLMm1cJgwmx9to5JNNWX9vRWpQpowbqDZxTeGa",
+      "type": "pool",
+      "attributes": {
+        "base_token_price_usd": "0.119889246974377985279505329153789813327418536",
+        "base_token_price_native_currency": "0.00211905510124994",
+        "quote_token_price_usd": "1.0002071138775376393390205058889424687396272",
+        "quote_token_price_native_currency": "0.0176747525454412",
+        "base_token_price_quote_token": "0.1198916418",
+        "quote_token_price_base_token": "8.3408650087",
+        "address": "BY8ArQQLMm1cJgwmx9to5JNNWX9vRWpQpowbqDZxTeGa",
+        "name": "Stellar / USDC",
+        "pool_created_at": "2026-12-11T09:02:44Z",
+        "token_price_usd": "1.0002071138775376393390205058889424687396272",
+        "fdv_usd": "8400750357.93679",
+        "market_cap_usd": "69579611105.8974",
+        "price_change_percentage": {
+          "m5": "0",
+          "m15": "0",
+          "m30": "0",
+          "h1": "-0.06",
+          "h6": "-0.11",
+          "h24": "-0.06"
+        },
+        "transactions": {
+          "m5": { "buys": 0, "sells": 0, "buyers": 0, "sellers": 0, "unique_traders": 0 },
+          "m15": { "buys": 0, "sells": 0, "buyers": 0, "sellers": 0, "unique_traders": 0 },
+          "m30": { "buys": 1, "sells": 1, "buyers": 1, "sellers": 1, "unique_traders": 1 },
+          "h1": { "buys": 2, "sells": 2, "buyers": 2, "sellers": 2, "unique_traders": 2 },
+          "h6": { "buys": 8, "sells": 9, "buyers": 3, "sellers": 4, "unique_traders": 4 },
+          "h24": { "buys": 37, "sells": 193, "buyers": 6, "sellers": 6, "unique_traders": 8 }
+        },
+        "volume_usd": {
+          "m5": "0.0",
+          "m15": "0.0",
+          "m30": "13.2782767672",
+          "h1": "51696.0869841068",
+          "h6": "166924.631137337",
+          "h24": "4575809.24394625"
+        },
+        "reserve_in_usd": "1787431276.3255"
+      },
+      "relationships": {
+        "base_token": {
+          "data": { "id": "solana_CNGnCUdAnuMivBsjETh3cDbQYUXMtL4vPu2wf9yFqXLM", "type": "token" }
+        },
+        "quote_token": {
+          "data": { "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "type": "token" }
+        },
+        "dex": { "data": { "id": "raydium-clmm", "type": "dex" } }
+      }
+    },
+    {
+      "id": "solana_9boM6nuEuyE7XU6rEFihLek4C3SdCDH7B7o2e5vR9B1z",
+      "type": "pool",
+      "attributes": {
+        "base_token_price_usd": "0.122914136897669450783366881679117563116033096",
+        "base_token_price_native_currency": "0.00218600697361754",
+        "quote_token_price_usd": "1.0024291446731701025806289653239329833150248",
+        "quote_token_price_native_currency": "0.0178250648248978",
+        "base_token_price_quote_token": "0.1226366914",
+        "quote_token_price_base_token": "8.1541664963",
+        "address": "9boM6nuEuyE7XU6rEFihLek4C3SdCDH7B7o2e5vR9B1z",
+        "name": "Stellar / USDC",
+        "pool_created_at": "2026-12-11T04:37:36Z",
+        "token_price_usd": "1.0024291446731701025806289653239329833150248",
+        "fdv_usd": "8419413218.60111",
+        "market_cap_usd": "69734187129.6832",
+        "price_change_percentage": {
+          "m5": "0",
+          "m15": "0",
+          "m30": "0",
+          "h1": "0",
+          "h6": "0.16",
+          "h24": "0.12"
+        },
+        "transactions": {
+          "m5": { "buys": 0, "sells": 0, "buyers": 0, "sellers": 0, "unique_traders": 0 },
+          "m15": { "buys": 1, "sells": 1, "buyers": 1, "sellers": 1, "unique_traders": 1 },
+          "m30": { "buys": 1, "sells": 1, "buyers": 1, "sellers": 1, "unique_traders": 1 },
+          "h1": { "buys": 1, "sells": 1, "buyers": 1, "sellers": 1, "unique_traders": 1 },
+          "h6": { "buys": 5, "sells": 5, "buyers": 2, "sellers": 2, "unique_traders": 2 },
+          "h24": { "buys": 27, "sells": 181, "buyers": 6, "sellers": 6, "unique_traders": 8 }
+        },
+        "volume_usd": {
+          "m5": "0.0",
+          "m15": "19.4209334296",
+          "m30": "19.4209334296",
+          "h1": "19.4209334296",
+          "h6": "85.4697702052",
+          "h24": "3511009.03513341"
+        },
+        "reserve_in_usd": "1844159036.3028"
+      },
+      "relationships": {
+        "base_token": {
+          "data": { "id": "solana_8Rmbsqn49GhVXBqHdNeoF2oNATRgXWqVGUivDG6CxXLM", "type": "token" }
+        },
+        "quote_token": {
+          "data": { "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "type": "token" }
+        },
+        "dex": { "data": { "id": "raydium-clmm", "type": "dex" } }
+      }
+    },
+    {
+      "id": "solana_FKf9idvALq9JUERae8KFwpckCukUB8epqqe1SpThsWYy",
+      "type": "pool",
+      "attributes": {
+        "base_token_price_usd": "297.0330793694718719788304228868862559445065",
+        "base_token_price_native_currency": "5.25156435718739",
+        "quote_token_price_usd": "1.000496276207741719745626040177322620421596",
+        "quote_token_price_native_currency": "0.0176835917052937",
+        "base_token_price_quote_token": "296.9738526374",
+        "quote_token_price_base_token": "0.003367299818",
+        "address": "FKf9idvALq9JUERae8KFwpckCukUB8epqqe1SpThsWYy",
+        "name": "MONERO / USDC",
+        "pool_created_at": "2026-12-09T18:20:57Z",
+        "token_price_usd": "1.000496276207741719745626040177322620421596",
+        "fdv_usd": "8403179035.47293",
+        "market_cap_usd": "69599726742.1521",
+        "price_change_percentage": {
+          "m5": "0",
+          "m15": "0",
+          "m30": "0",
+          "h1": "-0.2",
+          "h6": "-0.19",
+          "h24": "0.03"
+        },
+        "transactions": {
+          "m5": { "buys": 0, "sells": 0, "buyers": 0, "sellers": 0, "unique_traders": 0 },
+          "m15": { "buys": 0, "sells": 0, "buyers": 0, "sellers": 0, "unique_traders": 0 },
+          "m30": { "buys": 1, "sells": 1, "buyers": 1, "sellers": 1, "unique_traders": 1 },
+          "h1": { "buys": 2, "sells": 2, "buyers": 2, "sellers": 2, "unique_traders": 2 },
+          "h6": { "buys": 13, "sells": 14, "buyers": 3, "sellers": 4, "unique_traders": 4 },
+          "h24": { "buys": 296, "sells": 597, "buyers": 4, "sellers": 304, "unique_traders": 304 }
+        },
+        "volume_usd": {
+          "m5": "0.0",
+          "m15": "0.0",
+          "m30": "19.5722699571",
+          "h1": "29.2083858479",
+          "h6": "32689.4527131744",
+          "h24": "7821761.78405705"
+        },
+        "reserve_in_usd": "797881223.9125"
+      },
+      "relationships": {
+        "base_token": {
+          "data": { "id": "solana_FsxctzyfiFoHLjGkmew1is5grrBexeY5NHMnSFbL78UV", "type": "token" }
+        },
+        "quote_token": {
+          "data": { "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "type": "token" }
+        },
+        "dex": { "data": { "id": "raydium-clmm", "type": "dex" } }
+      }
+    }
+  ]
+}
