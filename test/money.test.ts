@@ -31,12 +31,38 @@ describe("parseDecimal", () => {
     expect(() => parseDecimal("9".repeat(100_000))).toThrow(/range/);
   });
 
-  it.each(["", "-1", "abc", "1.2.3", "NaN", "Infinity", "1e", "e5", "0x10", "1,000"])(
-    "rejects %s",
-    (input) => {
-      expect(() => parseDecimal(input)).toThrow(/decimal/);
-    },
-  );
+  it("accepts scale boundaries and rejects just past them", () => {
+    expect(parseDecimal("1e-40")).toEqual({ units: 1n, scale: 40 });
+    expect(parseDecimal("1e40").scale).toBe(0);
+    expect(() => parseDecimal("1e-41")).toThrow(/range/);
+    expect(() => parseDecimal("1e41")).toThrow(/range/);
+    expect(() => parseDecimal("1".repeat(64))).not.toThrow();
+    expect(() => parseDecimal("1".repeat(65))).toThrow(/range/);
+    expect(() => parseDecimal(" ".repeat(100) + "1")).toThrow(/range/);
+  });
+
+  it("accepts a trailing dot and rejects non-strings", () => {
+    expect(parseDecimal("5.")).toEqual({ units: 5n, scale: 0 });
+    expect(() => parseDecimal(5 as unknown as string)).toThrow(/decimal/);
+  });
+
+  it.each([
+    "",
+    ".",
+    "+1",
+    "-0",
+    "-1",
+    "abc",
+    "1.2.3",
+    "NaN",
+    "Infinity",
+    "1e",
+    "e5",
+    "0x10",
+    "1,000",
+  ])("rejects %s", (input) => {
+    expect(() => parseDecimal(input)).toThrow(/decimal/);
+  });
 });
 
 describe("valueMicroUsd", () => {
@@ -81,6 +107,12 @@ describe("microUsdToBaseUnits", () => {
     expect(microUsdToBaseUnits(value, 6, "0.4567") <= amount).toBe(true);
   });
 
+  it("rejects negative values and impossible decimals", () => {
+    expect(() => microUsdToBaseUnits(-1n, 6, "1")).toThrow(/negative/);
+    expect(() => valueMicroUsd(1n, 256, "1")).toThrow(/exponent/);
+    expect(() => valueMicroUsd(1n, 1.5, "1")).toThrow(/exponent/);
+  });
+
   it("rejects a zero price", () => {
     expect(() => microUsdToBaseUnits(1n, 6, "0")).toThrow(/price/);
   });
@@ -99,6 +131,7 @@ describe("shareBps", () => {
 
   it("rejects negatives and part > total", () => {
     expect(() => shareBps(-1n, 10n)).toThrow();
+    expect(() => shareBps(0n, -10n)).toThrow();
     expect(() => shareBps(11n, 10n)).toThrow();
   });
 });
@@ -116,6 +149,9 @@ describe("formatting", () => {
     expect(formatMicroUsd(850_000_000n)).toBe("$850.00");
     expect(formatMicroUsd(1_234_567_891n)).toBe("$1,234.56");
     expect(formatMicroUsd(0n)).toBe("$0.00");
+    expect(formatMicroUsd(9_999n)).toBe("$0.00");
+    expect(formatMicroUsd(1_234_567_890_123_456_789n)).toBe("$1,234,567,890,123.45");
+    expect(() => formatMicroUsd(-50_000n)).toThrow(/negative/);
   });
 
   it("formats token base units", () => {
@@ -123,5 +159,8 @@ describe("formatting", () => {
     expect(formatUnits(1_500_000n, 6)).toBe("1.5");
     expect(formatUnits(5n, 5)).toBe("0.00005");
     expect(formatUnits(42n, 0)).toBe("42");
+    expect(formatUnits(0n, 6)).toBe("0");
+    expect(formatUnits(12_345_678_000_000n, 6)).toBe("12,345,678");
+    expect(() => formatUnits(-5n, 5)).toThrow(/negative/);
   });
 });

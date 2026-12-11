@@ -37,13 +37,16 @@ LLM, citation check, spending limits and Telegram are _planned_ (D2–D4).
 ## On-chain account model (Squads v4)
 
 - **Multisig account = the rules.** Members and their permissions (Initiate, Vote, Execute), the
-  threshold (2), a proposal counter, time lock, config authority (none) and rent collector. It holds
-  no funds.
+  threshold, a proposal counter, the time lock, an optional config authority and the rent collector.
+  It holds no funds.
 - **Vaults = where funds sit.** Each vault is an address derived from the multisig + an index (0–255).
-  A vault has **no private key**: only the Squads program can sign for it, and only while executing a
-  proposal that reached the threshold. Tokens sit in token accounts owned by the vault.
+  A vault has **no private key**: only the Squads program can sign for it, in two cases: when a member
+  with Execute permission executes an approved proposal (after any time lock), or when a spending-limit
+  member uses a spending limit the members configured (capped amount, listed destinations).
 - **Members control vaults together, through proposals.** All vaults share the same members and
   threshold. Vault 0 (operating) and vault 1 (reserve) are our convention, not a program concept.
+- **Our devnet setup:** threshold 2 of 3 humans, the agent with Initiate only, no config authority,
+  rent collector = the agent key, time lock 0 (60 s planned, see the D2 plan).
 
 ```mermaid
 flowchart TB
@@ -65,14 +68,15 @@ flowchart TB
   AG -->|creates| P
   M1 -->|approves| P
   M2 -->|approves| P
-  P -->|"approved + executed: program signs as vault 0"| V0
+  M1 -->|"executes (Execute permission)"| P
+  P -->|"approved, after time lock: program signs as vault 0"| V0
   V0 -->|transfer| V1
   MS -. "derives index 0" .-> V0
   MS -. "derives index 1" .-> V1
 ```
 
 The agent can only create proposals; approving and executing need Vote and Execute, which only the
-humans hold.
+humans hold. The planned spending limit (ADR 0001) is the one capped exception.
 
 ## Trust boundaries
 

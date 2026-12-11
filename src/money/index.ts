@@ -15,8 +15,9 @@ const DECIMAL_RE = /^(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/;
 
 /** Parses a non-negative decimal string (plain or exponent form) into units / 10^scale. */
 export function parseDecimal(input: string): Decimal {
+  if (typeof input !== "string") throw new Error("not a decimal: expected a string");
+  if (input.length > 64) throw new Error(`decimal out of range: "${input.trim().slice(0, 20)}…"`);
   const text = input.trim();
-  if (text.length > 64) throw new Error(`decimal out of range: "${input.slice(0, 20)}…"`);
   const match = DECIMAL_RE.exec(text);
   const [, whole = "", fraction = "", exponent = "0"] = match ?? [];
   if (!match || whole + fraction === "") throw new Error(`not a decimal: "${input}"`);
@@ -55,12 +56,14 @@ export function parseUsdToMicro(usd: string): bigint {
 
 /** "$1,234.56" (rounded down to the cent). */
 export function formatMicroUsd(microUsd: bigint): string {
+  if (microUsd < 0n) throw new Error("value must not be negative");
   const cents = microUsd / 10_000n;
   return `$${groupThousands(cents / 100n)}.${(cents % 100n).toString().padStart(2, "0")}`;
 }
 
 /** Base units as a human token amount: "1,000", "1.5", "0.00005". */
 export function formatUnits(amount: bigint, decimals: number): string {
+  if (amount < 0n) throw new Error("amount must not be negative");
   const base = pow10(decimals);
   const fraction = (amount % base).toString().padStart(decimals, "0").replace(/0+$/, "");
   const whole = groupThousands(amount / base);
@@ -71,8 +74,11 @@ function groupThousands(value: bigint): string {
   return value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
+/** Token decimals are a u8 on Solana; decimal scales are capped at MAX_SCALE. */
+const MAX_POW10 = 255;
+
 function pow10(exponent: number): bigint {
-  if (!Number.isInteger(exponent) || exponent < 0)
-    throw new Error("exponent must be a natural number");
+  if (!Number.isInteger(exponent) || exponent < 0 || exponent > MAX_POW10)
+    throw new Error("exponent must be an integer 0..255");
   return 10n ** BigInt(exponent);
 }
