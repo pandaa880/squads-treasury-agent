@@ -34,6 +34,46 @@ flowchart LR
 Only the parts on the D1 path exist today: building a transfer and proposing it. Reads, policy,
 LLM, citation check, spending limits and Telegram are _planned_ (D2–D4).
 
+## On-chain account model (Squads v4)
+
+- **Multisig account = the rules.** Members and their permissions (Initiate, Vote, Execute), the
+  threshold (2), a proposal counter, time lock, config authority (none) and rent collector. It holds
+  no funds.
+- **Vaults = where funds sit.** Each vault is an address derived from the multisig + an index (0–255).
+  A vault has **no private key**: only the Squads program can sign for it, and only while executing a
+  proposal that reached the threshold. Tokens sit in token accounts owned by the vault.
+- **Members control vaults together, through proposals.** All vaults share the same members and
+  threshold. Vault 0 (operating) and vault 1 (reserve) are our convention, not a program concept.
+
+```mermaid
+flowchart TB
+  subgraph MS["Multisig account (rules, no funds)"]
+    direction TB
+    M1["member-1: Initiate, Vote, Execute"]
+    M2["member-2: Initiate, Vote, Execute"]
+    M3["member-3: Initiate, Vote, Execute"]
+    AG["agent key: Initiate only"]
+    TH["threshold 2 · proposal counter · time lock"]
+  end
+  subgraph V0["Vault 0 (operating), no private key"]
+    T0["token accounts: tUSDC, tJUP, tBONK"]
+  end
+  subgraph V1["Vault 1 (reserve), no private key"]
+    T1["token accounts: tUSDC, tJUP, tBONK"]
+  end
+  P["Proposal #n + vault transaction"]
+  AG -->|creates| P
+  M1 -->|approves| P
+  M2 -->|approves| P
+  P -->|"approved + executed: program signs as vault 0"| V0
+  V0 -->|transfer| V1
+  MS -. "derives index 0" .-> V0
+  MS -. "derives index 1" .-> V1
+```
+
+The agent can only create proposals; approving and executing need Vote and Execute, which only the
+humans hold.
+
 ## Trust boundaries
 
 - **Trusted:** the members' keys, the Squads program, the policy file the members wrote.
@@ -43,16 +83,17 @@ LLM, citation check, spending limits and Telegram are _planned_ (D2–D4).
 
 ## Modules
 
-| Path                        | Role                                                                                |
-| --------------------------- | ----------------------------------------------------------------------------------- |
-| `src/config.ts`             | Settings, keypair loading (never logged), Explorer links                            |
-| `src/solana/send.ts`        | Send one v0 transaction (optional lookup tables), confirm, throw on error           |
-| `src/squads/permissions.ts` | `memberAll` (humans), `memberInitiateOnly` (agent)                                  |
-| `src/squads/transfer.ts`    | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts        |
-| `src/squads/propose.ts`     | Vault transaction + proposal in one atomic transaction; vault/message check; status |
-| `src/squads/vote.ts`        | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)        |
-| `src/devnet-state.ts`       | Public addresses from setup (`.devnet/state.json`, git-ignored)                     |
-| `scripts/*.ts`              | Devnet setup, propose, vote, `prove-agent-limits` (what the agent key can do)       |
+| Path                        | Role                                                                                                 |
+| --------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `src/config.ts`             | Settings, keypair loading (never logged), Explorer links                                             |
+| `src/money/index.ts`        | Exact price × amount maths: decimal strings → `bigint` micro-USD, bps, USD → base units (round down) |
+| `src/solana/send.ts`        | Send one v0 transaction (optional lookup tables), confirm, throw on error                            |
+| `src/squads/permissions.ts` | `memberAll` (humans), `memberInitiateOnly` (agent)                                                   |
+| `src/squads/transfer.ts`    | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts                         |
+| `src/squads/propose.ts`     | Vault transaction + proposal in one atomic transaction; vault/message check; status                  |
+| `src/squads/vote.ts`        | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)                         |
+| `src/devnet-state.ts`       | Public addresses from setup (`.devnet/state.json`, git-ignored)                                      |
+| `scripts/*.ts`              | Devnet setup, propose, vote, `prove-agent-limits` (what the agent key can do)                        |
 
 ## Proposal flow
 
@@ -102,6 +143,14 @@ One multisig: 3 human members (all permissions), the agent key (Initiate only), 
 0, no config authority (config changes need the threshold), rent collector = agent key. Vault 0 =
 operating, vault 1 = reserve. Test tokens stand in for mainnet tokens (prices come from the mainnet
 token on CoinGecko): `tUSDC` → USDC, `tJUP` → JUP, `tBONK` → BONK.
+
+## Viewing it in a Squads UI (devnet)
+
+The main Squads app (app.squads.so) runs on mainnet. Squads' open-source minimal client
+([public-v4-client](https://github.com/Squads-Protocol/public-v4-client), hosted at
+backup.app.squads.so) reads everything from the RPC set on its Settings page: set it to
+`https://api.devnet.solana.com`, connect a member wallet on devnet, and it shows the members,
+permissions, vault balances (vault selector next to the vault address) and proposals.
 
 ## Squads SDK usage vs the docs (checked 2026-12-11)
 
