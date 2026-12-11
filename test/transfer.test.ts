@@ -5,6 +5,7 @@ import {
   getAssociatedTokenAddressSync,
   TOKEN_PROGRAM_ID,
 } from "@solana/spl-token";
+import * as multisig from "@sqds/multisig";
 import { buildVaultTransfer } from "../src/squads/transfer.ts";
 
 const vault0 = Keypair.generate().publicKey;
@@ -73,6 +74,24 @@ describe("buildVaultTransfer", () => {
   it("rejects invalid decimals", () => {
     expect(() => buildVaultTransfer(input({ decimals: 256 }))).toThrow(/decimals/);
     expect(() => buildVaultTransfer(input({ decimals: 1.5 }))).toThrow(/decimals/);
+  });
+
+  it("works with real off-curve vault PDAs", () => {
+    const multisigPda = Keypair.generate().publicKey;
+    const [pda0] = multisig.getVaultPda({ multisigPda, index: 0 });
+    const [pda1] = multisig.getVaultPda({ multisigPda, index: 1 });
+    expect(PublicKey.isOnCurve(pda0.toBytes())).toBe(false);
+    const msg = buildVaultTransfer(
+      input({ vault: pda0, destinationOwner: pda1, allowedDestinations: [pda1] }),
+    );
+    const decoded = decodeTransferCheckedInstruction(msg.instructions[0]!);
+    expect(decoded.keys.owner.pubkey.equals(pda0)).toBe(true);
+    expect(decoded.keys.owner.isSigner).toBe(true);
+  });
+
+  it("accepts boundary amounts 1 and u64 max", () => {
+    expect(() => buildVaultTransfer(input({ amount: 1n }))).not.toThrow();
+    expect(() => buildVaultTransfer(input({ amount: 2n ** 64n - 1n }))).not.toThrow();
   });
 
   it("compares keys by value, not reference", () => {

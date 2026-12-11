@@ -1,6 +1,6 @@
 // One-shot, idempotent devnet setup: fund keys, create the multisig, test mints and vault balances.
 import * as multisig from "@sqds/multisig";
-import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web3.js";
+import { Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
 import { createMint, getOrCreateAssociatedTokenAccount, mintTo } from "@solana/spl-token";
 import { connect, explorerUrl, loadKeypair } from "../src/config.ts";
 import { readState, writeState, type DevnetState, type TestMint } from "../src/devnet-state.ts";
@@ -8,8 +8,8 @@ import { sendInstructions } from "../src/solana/send.ts";
 import { memberAll, memberInitiateOnly } from "../src/squads/permissions.ts";
 
 const THRESHOLD = 2;
-const TOP_UP_LAMPORTS = BigInt(0.2 * LAMPORTS_PER_SOL);
-const MIN_LAMPORTS = BigInt(0.1 * LAMPORTS_PER_SOL);
+const TOP_UP_LAMPORTS = 200_000_000n; // 0.2 SOL
+const MIN_LAMPORTS = 100_000_000n; // 0.1 SOL
 
 // Test mints stand in for mainnet tokens; CoinGecko prices come from `standsFor`.
 const TEST_MINTS: {
@@ -69,9 +69,10 @@ async function ensureMultisig(s: DevnetState): Promise<PublicKey> {
     ],
     timeLock: 0,
     createKey: createKey.publicKey,
-    rentCollector: null,
+    // Proposal rent can be reclaimed back to the proposer that paid it (ADR 0001).
+    rentCollector: proposer.publicKey,
   });
-  const sig = await sendInstructions(connection, creator, [ix], [createKey]);
+  const sig = await sendInstructions(connection, creator, [ix], { extraSigners: [createKey] });
   writeState({ ...s, multisigPda: pda.toBase58() });
   s.multisigPda = pda.toBase58();
   console.log(`multisig ${explorerUrl("address", pda.toBase58())}\n  tx ${explorerUrl("tx", sig)}`);
@@ -82,22 +83,29 @@ async function ensureMints(s: DevnetState, msPda: PublicKey): Promise<void> {
   const [vault0] = multisig.getVaultPda({ multisigPda: msPda, index: 0 });
   const [vault1] = multisig.getVaultPda({ multisigPda: msPda, index: 1 });
   for (const spec of TEST_MINTS) {
-    if (s.mints.some((m) => m.symbol === spec.symbol)) continue;
-    const mint = await createMint(connection, creator, creator.publicKey, null, spec.decimals);
+    const mint = await ensureMint(s, spec);
     const ata0 = await getOrCreateAssociatedTokenAccount(connection, creator, mint, vault0, true);
     await getOrCreateAssociatedTokenAccount(connection, creator, mint, vault1, true);
+    if (ata0.amount > 0n) continue;
     const amount = spec.initialWhole * 10n ** BigInt(spec.decimals);
     await mintTo(connection, creator, mint, ata0.address, creator, amount);
-    s.mints.push({
-      symbol: spec.symbol,
-      mint: mint.toBase58(),
-      decimals: spec.decimals,
-      standsFor: spec.standsFor,
-    });
-    writeState(s);
-    console.log(
-      `${spec.symbol} (${spec.standsFor}) mint ${mint.toBase58()}: ${spec.initialWhole} into vault 0`,
-    );
+    console.log(`${spec.symbol} (${spec.standsFor}): ${spec.initialWhole} into vault 0`);
   }
   console.log(`vault 0 ${vault0.toBase58()}\nvault 1 ${vault1.toBase58()}`);
+}
+
+/** Reuses a saved mint, or creates one and saves it at once so a later failure cannot orphan it. */
+async function ensureMint(s: DevnetState, spec: (typeof TEST_MINTS)[number]): Promise<PublicKey> {
+  const saved = s.mints.find((m) => m.symbol === spec.symbol);
+  if (saved) return new PublicKey(saved.mint);
+  const mint = await createMint(connection, creator, creator.publicKey, null, spec.decimals);
+  s.mints.push({
+    symbol: spec.symbol,
+    mint: mint.toBase58(),
+    decimals: spec.decimals,
+    standsFor: spec.standsFor,
+  });
+  writeState(s);
+  console.log(`${spec.symbol} mint ${mint.toBase58()}`);
+  return mint;
 }

@@ -7,13 +7,25 @@ const DEFAULT_RPC_URL = "https://api.devnet.solana.com";
 
 export type KeyName = "creator" | "member-1" | "member-2" | "member-3" | "proposer";
 
+/** Expands a leading `~` (Node's --env-file does not). */
+export function expandHome(path: string): string {
+  return path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path;
+}
+
+/** Empty env values (e.g. a copied `.env.example`) fall back to the default. */
 export function keypairDir(): string {
-  return process.env.KEYPAIR_DIR ?? join(homedir(), ".config", "treasury-agent");
+  return expandHome(process.env.KEYPAIR_DIR || join(homedir(), ".config", "treasury-agent"));
+}
+
+export function keypairPath(name: KeyName): string {
+  const proposerPath = process.env.PROPOSER_KEYPAIR_PATH;
+  if (name === "proposer" && proposerPath) return expandHome(proposerPath);
+  return join(keypairDir(), `${name}.json`);
 }
 
 /** Loads a Solana CLI keypair file. Never logs key material. */
 export function loadKeypair(name: KeyName): Keypair {
-  const raw = readFileSync(join(keypairDir(), `${name}.json`), "utf8");
+  const raw = readFileSync(keypairPath(name), "utf8");
   return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(raw) as number[]));
 }
 

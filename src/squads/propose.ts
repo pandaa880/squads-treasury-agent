@@ -30,6 +30,7 @@ export async function proposeVaultTransaction(args: {
   memo?: string;
 }): Promise<ProposalRef> {
   const { connection, multisigPda, proposer } = args;
+  assertMessageFromVault(multisigPda, args.vaultIndex, args.message);
   const transactionIndex = await nextTransactionIndex(connection, multisigPda);
   const createTx = multisig.instructions.vaultTransactionCreate({
     multisigPda,
@@ -48,6 +49,21 @@ export async function proposeVaultTransaction(args: {
   const signature = await sendInstructions(connection, proposer, [createTx, createProposal]);
   const [proposalPda] = multisig.getProposalPda({ multisigPda, transactionIndex });
   return { multisigPda, transactionIndex, proposalPda, signature };
+}
+
+/**
+ * The inner message must be paid and signed by the vault the proposal executes from; otherwise
+ * members could approve a proposal that can only fail at execution.
+ */
+export function assertMessageFromVault(
+  multisigPda: PublicKey,
+  vaultIndex: number,
+  message: TransactionMessage,
+): void {
+  const [vault] = multisig.getVaultPda({ multisigPda, index: vaultIndex });
+  if (!message.payerKey.equals(vault)) {
+    throw new Error(`message is not from vault ${vaultIndex}`);
+  }
 }
 
 export async function proposalStatus(

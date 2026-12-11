@@ -19,11 +19,21 @@ export function approve({ connection, multisigPda, transactionIndex, member }: V
 }
 
 export async function execute({ connection, multisigPda, transactionIndex, member }: VoteArgs) {
-  const { instruction } = await multisig.instructions.vaultTransactionExecute({
+  const { instruction, lookupTableAccounts } = await multisig.instructions.vaultTransactionExecute({
     connection,
     multisigPda,
     transactionIndex,
     member: member.publicKey,
   });
-  return sendInstructions(connection, member, [instruction]);
+  return sendInstructions(connection, member, [instruction], { lookupTables: lookupTableAccounts });
+}
+
+/** Closes a finished vault transaction + proposal; rent goes to the multisig's rent collector. */
+export function closeAccounts(args: VoteArgs & { rentCollector: PublicKey }) {
+  const ix = multisig.instructions.vaultTransactionAccountsClose({
+    multisigPda: args.multisigPda,
+    rentCollector: args.rentCollector,
+    transactionIndex: args.transactionIndex,
+  });
+  return sendInstructions(args.connection, args.member, [ix]);
 }
