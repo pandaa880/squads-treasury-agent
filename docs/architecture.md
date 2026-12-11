@@ -88,23 +88,23 @@ humans hold. The planned spending limit (ADR 0001) is the one capped exception.
 
 ## Modules
 
-| Path                          | Role                                                                                                   |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `src/config.ts`               | Settings, keypair loading (never logged), Explorer links                                               |
-| `src/money/index.ts`          | Exact price × amount maths: decimal strings → `bigint` micro-USD, bps, USD → base units (round down)   |
-| `src/solana/send.ts`          | Send one v0 transaction (optional lookup tables), confirm, throw on error                              |
-| `src/squads/permissions.ts`   | `memberAll` (humans), `memberInitiateOnly` (agent)                                                     |
-| `src/squads/transfer.ts`      | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts                           |
-| `src/squads/propose.ts`       | Vault transaction + proposal in one atomic transaction; vault/message check; status                    |
-| `src/squads/vote.ts`          | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)                           |
-| `src/coingecko/client.ts`     | Pro API GET: key only in the header, 429 backoff, 30 s timeout retried once, exact number text         |
-| `src/coingecko/parse.ts`      | Runtime checks for the 3 onchain responses; bad fields → missing, never $0                             |
-| `src/coingecko/market.ts`     | Prices (1 batched call) + risk + liquidity per token, in parallel; failures and null fields → problems |
-| `src/treasury/balances.ts`    | Vault SOL + SPL balances from RPC; decimals from the mint account                                      |
-| `src/treasury/snapshot.ts`    | Holdings valued at CoinGecko prices + market data + problems (pure builder)                            |
-| `src/treasury/price-mints.ts` | Mainnet mint each devnet test token is priced by                                                       |
-| `src/devnet-state.ts`         | Public addresses from setup (`.devnet/state.json`, git-ignored)                                        |
-| `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, CoinGecko fixtures and spec subset      |
+| Path                          | Role                                                                                                              |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `src/config.ts`               | Settings, keypair loading (never logged), Explorer links                                                          |
+| `src/money/index.ts`          | Exact price × amount maths: decimal strings → `bigint` micro-USD, bps, USD → base units (round down)              |
+| `src/solana/send.ts`          | Send one v0 transaction (optional lookup tables), confirm, throw on error                                         |
+| `src/squads/permissions.ts`   | `memberAll` (humans), `memberInitiateOnly` (agent)                                                                |
+| `src/squads/transfer.ts`      | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts                                      |
+| `src/squads/propose.ts`       | Vault transaction + proposal in one atomic transaction; vault/message check; status                               |
+| `src/squads/vote.ts`          | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)                                      |
+| `src/coingecko/client.ts`     | Pro or Demo GET: key only in the header, per-run cache, 429 backoff, 30 s timeout retried once, exact number text |
+| `src/coingecko/parse.ts`      | Runtime checks for the 3 onchain responses; bad fields → missing, never $0                                        |
+| `src/coingecko/market.ts`     | Prices (1 batched call) + risk + liquidity per token, in parallel; failures and null fields → problems            |
+| `src/treasury/balances.ts`    | Vault SOL + SPL balances from RPC; decimals from the mint account                                                 |
+| `src/treasury/snapshot.ts`    | Holdings valued at CoinGecko prices + market data + problems (pure builder)                                       |
+| `src/treasury/price-mints.ts` | Mainnet mint each devnet test token is priced by                                                                  |
+| `src/devnet-state.ts`         | Public addresses from setup (`.devnet/state.json`, git-ignored)                                                   |
+| `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, CoinGecko fixtures and spec subset                 |
 
 ## Proposal flow
 
@@ -147,6 +147,56 @@ type ProposalRef = {
 ```
 
 Amounts are integer base units (`bigint`) everywhere.
+
+```ts
+// src/treasury/snapshot.ts
+type ValuedHolding = {
+  vaultIndex: number;
+  symbol: string;
+  mint: string; // on this cluster ("native" for SOL)
+  priceMint: string; // mainnet mint CoinGecko prices it by
+  decimals: number; // from the mint account
+  amount: bigint; // base units, summed over every token account the vault owns
+  priceUsd: string | null; // exact decimal string; null = missing (never treated as $0)
+  valueMicroUsd: bigint | null;
+};
+type Snapshot = {
+  takenAt: string;
+  holdings: ValuedHolding[];
+  market: MarketData;
+  problems: string[];
+};
+
+// src/coingecko/market.ts: keyed by mainnet mint; every value carries its Source
+type MarketData = {
+  prices: { prices: Map<string, string>; missing: string[]; source: Source } | null;
+  risk: Map<string, TokenRisk>; // gtScore, mint/freeze authority "yes" | "no" | "unknown", holdersCount
+  liquidity: Map<string, TokenLiquidity>; // largest top-pool reserve, total reserve (USD strings)
+  problems: string[]; // failed calls and null/unknown fields; each becomes an alert
+};
+type Source = { endpoint: string; fetchedAt: string }; // cited in alerts (invariant 4)
+```
+
+## CoinGecko data (checked 2026-12-12)
+
+- Pro and Demo keys both work (`COINGECKO_API_PLAN`). The Demo spec has the same 3 endpoints at
+  `api.coingecko.com` with the header `x-cg-demo-api-key`.
+- Shapes come from the official OpenAPI spec, trimmed to our 3 endpoints in
+  `docs/coingecko/openapi-subset.json` (`pnpm coingecko:spec`). A test fails if a field we read
+  changes type there. Real responses are in `test/fixtures/coingecko/` (`pnpm coingecko:capture`).
+- Numbers are kept as exact source text: the client parses JSON with a reviver that returns each
+  number's original digits, so no price passes through a float.
+- One client per run: identical requests are fetched once (failed ones are not cached).
+- Differences from the spec seen in real responses:
+  - `mint_authority` / `freeze_authority` are `"yes"` / `"no"` (the spec only says "string"). USDC
+    has both `"yes"` (the issuer can mint and freeze), hence the policy's `trustedIssuers`.
+  - `last_trade_timestamp` is absent from both token_price and token data, so freshness is our own
+    fetch time.
+  - Prices carry up to ~63 fraction digits and `total_reserve_in_usd` up to ~150 characters. The
+    money module keeps 40 fraction digits (rounded down) and accepts up to 256 characters.
+- Unknown mints are left out of token_price; the info and token endpoints return 404.
+- Onchain endpoints can be slow: 17–32 s per call were measured on 2026-12-12 (the same key answered
+  `/simple/price` in 0.3 s). Hence the 30 s timeout, one retry and parallel calls.
 
 ## Devnet setup
 

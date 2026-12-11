@@ -1,7 +1,7 @@
 // Prints a treasury snapshot: vault balances (devnet) valued with live CoinGecko prices, plus the
 // risk and liquidity data the policy will read. Usage: pnpm snapshot
 import { PublicKey } from "@solana/web3.js";
-import { createCoinGeckoClient } from "../src/coingecko/client.ts";
+import { coinGeckoFromEnv } from "../src/coingecko/client.ts";
 import { connect } from "../src/config.ts";
 import { readState, requireMultisig } from "../src/devnet-state.ts";
 import { formatMicroUsd, formatUnits, parseUsdToMicro } from "../src/money/index.ts";
@@ -17,7 +17,7 @@ const tokens = state.mints.map((m) => {
 
 const snap = await takeSnapshot({
   connection: connect(),
-  client: createCoinGeckoClient({ apiKey: process.env.COINGECKO_API_KEY ?? "" }),
+  client: coinGeckoFromEnv(),
   multisigPda: new PublicKey(requireMultisig(state)),
   vaultIndexes: [0, 1],
   tokens,

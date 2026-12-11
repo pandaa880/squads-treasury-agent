@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { createCoinGeckoClient, parseJsonExact } from "../src/coingecko/client.ts";
+import {
+  coinGeckoFromEnv,
+  createCoinGeckoClient,
+  parseJsonExact,
+} from "../src/coingecko/client.ts";
 
 const KEY = "test-key-not-real";
 
@@ -93,6 +97,44 @@ describe("createCoinGeckoClient", () => {
       createCoinGeckoClient({ apiKey: KEY, fetchImpl: always }).get("/x"),
     ).rejects.toThrow("aborted");
     expect(always).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses the Demo base URL and header for a Demo key", async () => {
+    const fetchImpl = fakeFetch(new Response("{}"));
+    await createCoinGeckoClient({ apiKey: KEY, plan: "demo", fetchImpl }).get("/onchain/x");
+    const [url, init] = fetchImpl.mock.calls[0] ?? [];
+    expect(String(url)).toBe("https://api.coingecko.com/api/v3/onchain/x");
+    const headers = new Headers(init?.headers);
+    expect(headers.get("x-cg-demo-api-key")).toBe(KEY);
+    expect(headers.get("x-cg-pro-api-key")).toBeNull();
+  });
+
+  // Invariant 9: one run never spends credits twice on the same request.
+  it("fetches an identical request once per client, including concurrent calls", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response('{"n":1}'));
+    const client = createCoinGeckoClient({ apiKey: KEY, fetchImpl });
+    const [a, b] = await Promise.all([client.get("/x", { q: "1" }), client.get("/x", { q: "1" })]);
+    await client.get("/x", { q: "1" });
+    expect(a).toBe(b);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await client.get("/x", { q: "2" });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not cache a failed request", async () => {
+    const fetchImpl = fakeFetch(new Response("", { status: 500 }), new Response("{}"));
+    const client = createCoinGeckoClient({ apiKey: KEY, fetchImpl });
+    await expect(client.get("/x")).rejects.toThrow(/500/);
+    await expect(client.get("/x")).resolves.toMatchObject({ body: {} });
+  });
+
+  it("reads the plan from the environment and rejects unknown plans", () => {
+    expect(() =>
+      coinGeckoFromEnv({ COINGECKO_API_KEY: KEY, COINGECKO_API_PLAN: "demo" }),
+    ).not.toThrow();
+    expect(() => coinGeckoFromEnv({ COINGECKO_API_KEY: KEY, COINGECKO_API_PLAN: "free" })).toThrow(
+      /pro" or "demo/,
+    );
   });
 
   it("refuses to start without a key", () => {
