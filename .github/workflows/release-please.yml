@@ -1,0 +1,21 @@
+name: release-please
+
+# Opens or updates a release PR on main from conventional commits; merging it tags the version and
+# publishes a GitHub release with the changelog. Milestones reach main through a develop → main PR
+# merged with a merge commit (not squash), so each feature commit appears in the changelog.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
