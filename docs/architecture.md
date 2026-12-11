@@ -231,6 +231,18 @@ Deliberate differences:
   rely on.
 - Close accounts and spending-limit use are not covered by the docs; we follow the SDK types.
 
+## Releases
+
+[release-please](https://github.com/googleapis/release-please-action) runs on `main`
+(`.github/workflows/release-please.yml`). Work lands on `develop` through squashed PRs with
+conventional titles. At a milestone, a `develop` → `main` PR is merged **with a merge commit**, so each
+feature stays a separate changelog entry. release-please then opens a release PR (version bump +
+`CHANGELOG.md`); merging it tags `vX.Y.Z` and publishes the GitHub release. Before 1.0,
+`bump-minor-pre-major` makes breaking changes bump the minor version.
+
+Planned: 0.1.0 after the policy engine, 0.2.0 after D3/D4 (LLM, Telegram, proposal review, spending
+limits), 1.0.0 at hackathon submission.
+
 ## Known limits / next
 
 - The destination token account must exist (setup creates it). D2: check or create it before proposing.
