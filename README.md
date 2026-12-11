@@ -43,6 +43,9 @@ pnpm devnet:vote close 1 member-1       # anyone can close; rent goes back to th
 pnpm devnet:prove                       # checks every agent-key limit from ADR 0001 on devnet
 ```
 
+To approve in a real Squads UI instead of the CLI: open backup.app.squads.so (Squads' open-source
+client), set Settings → RPC to `https://api.devnet.solana.com`, and connect a member wallet on devnet.
+
 Devnet tokens have no market, so test tokens stand in for mainnet ones: `tUSDC` → USDC,
 `tJUP` → JUP, `tBONK` → BONK. Prices and risk data will come from the mainnet token on CoinGecko.
 
