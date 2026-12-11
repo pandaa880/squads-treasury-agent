@@ -9,22 +9,53 @@ export type Decimal = { units: bigint; scale: number };
 
 const MICRO = 1_000_000n;
 const BPS = 10_000n;
-/** Bounds untrusted input: no real price or amount needs more than 40 digits of scale. */
+/**
+ * Digits kept after the decimal point. CoinGecko sends prices with 60+ fraction digits (see the JUP
+ * fixture); digits past this are dropped (rounded down), which is far below any amount we move.
+ */
 const MAX_SCALE = 40;
+/** Bounds untrusted input length (observed: prices ~65 characters, `total_reserve_in_usd` ~150). */
+const MAX_INPUT_LENGTH = 256;
 const DECIMAL_RE = /^(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/;
 
-/** Parses a non-negative decimal string (plain or exponent form) into units / 10^scale. */
+/**
+ * Parses a non-negative decimal string (plain or exponent form) into units / 10^scale.
+ * More than MAX_SCALE fraction digits are truncated (rounded down); values above 10^MAX_SCALE throw.
+ */
 export function parseDecimal(input: string): Decimal {
   if (typeof input !== "string") throw new Error("not a decimal: expected a string");
-  if (input.length > 64) throw new Error(`decimal out of range: "${input.trim().slice(0, 20)}…"`);
+  if (input.length > MAX_INPUT_LENGTH)
+    throw new Error(`decimal out of range: "${input.trim().slice(0, 20)}…"`);
   const text = input.trim();
   const match = DECIMAL_RE.exec(text);
   const [, whole = "", fraction = "", exponent = "0"] = match ?? [];
   if (!match || whole + fraction === "") throw new Error(`not a decimal: "${input}"`);
   const digits = BigInt(whole + fraction);
   const scale = fraction.length - Number(exponent);
-  if (Math.abs(scale) > MAX_SCALE) throw new Error(`decimal out of range: "${input}"`);
-  return scale >= 0 ? { units: digits, scale } : { units: digits * pow10(-scale), scale: 0 };
+  if (scale < -MAX_SCALE) throw new Error(`decimal out of range: "${input}"`);
+  if (scale < 0) return checkMagnitude({ units: digits * pow10(-scale), scale: 0 }, input);
+  if (scale <= MAX_SCALE + MAX_INPUT_LENGTH) checkMagnitude({ units: digits, scale }, input);
+  const excess = scale - MAX_SCALE;
+  if (excess <= 0) return { units: digits, scale };
+  // Dropping more digits than the number has leaves 0 (also guards huge negative exponents).
+  if (excess > whole.length + fraction.length) return { units: 0n, scale: MAX_SCALE };
+  return { units: digits / pow10(excess), scale: MAX_SCALE };
+}
+
+/** Rejects values above 10^MAX_SCALE: no real price or amount is that large. */
+function checkMagnitude(value: Decimal, input: string): Decimal {
+  if (value.units > pow10(MAX_SCALE + value.scale))
+    throw new Error(`decimal out of range: "${input.trim().slice(0, 20)}…"`);
+  return value;
+}
+
+/** Exact comparison of two decimal strings: -1, 0 or 1. */
+export function compareDecimal(a: string, b: string): -1 | 0 | 1 {
+  const x = parseDecimal(a);
+  const y = parseDecimal(b);
+  const left = x.units * pow10(MAX_SCALE - x.scale);
+  const right = y.units * pow10(MAX_SCALE - y.scale);
+  return left === right ? 0 : left > right ? 1 : -1;
 }
 
 /** USD value of a token amount, in micro-dollars, rounded down. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  compareDecimal,
   formatMicroUsd,
   formatUnits,
   microUsdToBaseUnits,
@@ -27,18 +28,34 @@ describe("parseDecimal", () => {
 
   it("rejects absurd exponents from untrusted input", () => {
     expect(() => parseDecimal("1e999999999")).toThrow(/range/);
-    expect(() => parseDecimal("1e-999999999")).toThrow(/range/);
+    expect(parseDecimal("1e-999999999")).toEqual({ units: 0n, scale: 40 });
     expect(() => parseDecimal("9".repeat(100_000))).toThrow(/range/);
   });
 
   it("accepts scale boundaries and rejects just past them", () => {
     expect(parseDecimal("1e-40")).toEqual({ units: 1n, scale: 40 });
     expect(parseDecimal("1e40").scale).toBe(0);
-    expect(() => parseDecimal("1e-41")).toThrow(/range/);
+    expect(parseDecimal("1e-41")).toEqual({ units: 0n, scale: 40 });
     expect(() => parseDecimal("1e41")).toThrow(/range/);
-    expect(() => parseDecimal("1".repeat(64))).not.toThrow();
-    expect(() => parseDecimal("1".repeat(65))).toThrow(/range/);
-    expect(() => parseDecimal(" ".repeat(100) + "1")).toThrow(/range/);
+    expect(() => parseDecimal("1".repeat(128))).toThrow(/range/); // > 10^40
+    expect(() => parseDecimal("0." + "1".repeat(255))).toThrow(/range/);
+    expect(() => parseDecimal(" ".repeat(300) + "1")).toThrow(/range/);
+  });
+
+  it("truncates fraction digits past 40 (real CoinGecko JUP price has 63)", () => {
+    // Bug found with the captured fixture: a 65-character price used to be rejected.
+    const jup = "0.190545930974919439559446648997365527845254614685978170240517664";
+    expect(parseDecimal(jup)).toEqual({
+      units: 1905459309749194395594466489973655278452n,
+      scale: 40,
+    });
+    // Captured BONK total_reserve_in_usd: 150 characters.
+    const reserve = "1294879." + "2".repeat(142);
+    expect(parseDecimal(reserve).units / 10n ** 40n).toBe(1294879n);
+    expect(parseDecimal("0.99999999999999999999999999999999999999999")).toEqual({
+      units: 10n ** 40n - 1n,
+      scale: 40,
+    });
   });
 
   it("accepts a trailing dot and rejects non-strings", () => {
@@ -162,5 +179,13 @@ describe("formatting", () => {
     expect(formatUnits(0n, 6)).toBe("0");
     expect(formatUnits(12_345_678_000_000n, 6)).toBe("12,345,678");
     expect(() => formatUnits(-5n, 5)).toThrow(/negative/);
+  });
+});
+
+describe("compareDecimal", () => {
+  it("compares exactly across scales and forms", () => {
+    expect(compareDecimal("1.10", "1.1")).toBe(0);
+    expect(compareDecimal("179917.8122", "190086.2267")).toBe(-1);
+    expect(compareDecimal("2e3", "1999.9999")).toBe(1);
   });
 });

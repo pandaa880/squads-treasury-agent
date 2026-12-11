@@ -2,8 +2,9 @@
 
 Guidance for AI coding agents (and humans) working in this repo. Private notes live outside it (`../`).
 
-> **Status (2026-12-11): D1 Squads devnet spike.** TypeScript on Node 24 (runs `.ts` directly), pnpm,
-> vitest, oxlint + oxfmt. `src/squads/` builds and proposes vault transfers; `scripts/` drive devnet. Start with `README.md`
+> **Status (2026-12-12): D2.** TypeScript on Node 24 (runs `.ts` directly), pnpm, vitest, oxlint +
+> oxfmt. `src/squads/` builds and proposes vault transfers; `src/money/` does exact price maths;
+> `src/coingecko/` + `src/treasury/` build snapshots; `scripts/` drive devnet. Start with `README.md`
 > and `docs/architecture.md`; update `docs/architecture.md` in every PR that changes structure.
 
 ## What this project is
