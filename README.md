@@ -53,7 +53,3 @@ pnpm test && pnpm typecheck && pnpm lint && pnpm fmt:check
 
 Stack: TypeScript on Node 24 (runs `.ts` directly), `@sqds/multisig`, `@solana/web3.js` v1,
 `@solana/spl-token`, vitest, oxlint, oxfmt.
-
-## Built with AI tools
-
-Written with help from AI coding assistants (Claude Code, with reviews from Gemini via Antigravity).
