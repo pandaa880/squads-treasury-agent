@@ -38,17 +38,21 @@ Options considered:
   treasury's own vaults. Everything else needs the human threshold.
 - The cap is enforced on-chain, so a bug in our policy engine cannot raise it.
 - Members can change or remove the limit through a normal multisig vote.
-- Still possible with a leaked key (unverified items marked):
-  - Spend the proposer's own SOL on proposal rent. Keep that balance small and rate-limit proposals.
-  - Flood members with junk proposals, which members must reject. An Initiate-only key likely cannot
-    cancel its own proposals (unverified).
-  - Create config-change proposals (Initiate likely allows `configTransactionCreate`; unverified).
-    They still need the human threshold.
+- Still possible with a leaked agent key (verified on devnet 2026-12-11, `pnpm devnet:prove`):
+  - Spend the agent's own SOL on proposal rent. Keep that balance small and rate-limit proposals.
+    Closing finished proposals is permissionless, so the agent can reclaim its rent itself.
+  - Flood members with junk proposals. The agent cannot reject or cancel them (both refused with
+    `Unauthorized`), so members must reject them.
+  - Create config-change proposals (allowed), for example adding a member or lowering the threshold.
+    They still need the human threshold, so members must read config proposals carefully.
 - Our multisig has no config authority (`configAuthority: null`), so the spending limit is added by a
   config proposal (`configTransactionCreate` with an `AddSpendingLimit` action) that the human threshold
   approves. The docs' `multisigAddSpendingLimit` helper only works for a controlled multisig (one with
   a config authority), which we don't use.
 - `spendingLimitUse` in `@sqds/multisig` 2.1.4 takes `amount` as a JS `number`. Convert from `bigint`
   with a checked conversion (reject above `Number.MAX_SAFE_INTEGER`).
-- Squads proof on devnet (2026-12-11): the agent key's `proposalApprove` and
-  `vaultTransactionExecute` both fail with `Unauthorized` (6004).
+- Squads proof on devnet (2026-12-11, `pnpm devnet:prove`): the agent key's `proposalReject`,
+  `proposalApprove`, `proposalCancel` and `vaultTransactionExecute` all fail with `Unauthorized`
+  (6004); `vaultTransactionAccountsClose` and `configTransactionCreate` succeed.
+- D4 checks for spending limits: `spendingLimitUse` likely needs the destination token account to
+  exist already, and removing a limit likely sends its rent to the rent collector (both unverified).

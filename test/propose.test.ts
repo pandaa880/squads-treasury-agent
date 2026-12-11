@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Keypair, PublicKey } from "@solana/web3.js";
+import { Keypair } from "@solana/web3.js";
 import * as multisig from "@sqds/multisig";
 import { assertMessageFromVault } from "../src/squads/propose.ts";
 import { buildVaultTransfer } from "../src/squads/transfer.ts";
@@ -15,7 +15,6 @@ const message = buildVaultTransfer({
   destinationOwner: vault1,
   amount: 1n,
   allowedDestinations: [vault1],
-  recentBlockhash: PublicKey.default.toBase58(),
 });
 
 describe("assertMessageFromVault", () => {

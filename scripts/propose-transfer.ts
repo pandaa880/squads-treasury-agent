@@ -24,7 +24,6 @@ const message = buildVaultTransfer({
   destinationOwner: vault1,
   amount: SPIKE_WHOLE_AMOUNT * 10n ** BigInt(token.decimals),
   allowedDestinations: [vault1],
-  recentBlockhash: (await connection.getLatestBlockhash()).blockhash,
 });
 
 const ref = await proposeVaultTransaction({

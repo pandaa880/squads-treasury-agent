@@ -50,9 +50,9 @@ LLM, citation check, spending limits and Telegram are _planned_ (D2–D4).
 | `src/squads/permissions.ts` | `memberAll` (humans), `memberInitiateOnly` (agent)                                  |
 | `src/squads/transfer.ts`    | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts        |
 | `src/squads/propose.ts`     | Vault transaction + proposal in one atomic transaction; vault/message check; status |
-| `src/squads/vote.ts`        | Approve, execute, close (reclaim rent): the human side, demo fallback               |
+| `src/squads/vote.ts`        | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)        |
 | `src/devnet-state.ts`       | Public addresses from setup (`.devnet/state.json`, git-ignored)                     |
-| `scripts/*.ts`              | Devnet setup, propose, vote                                                         |
+| `scripts/*.ts`              | Devnet setup, propose, vote, `prove-agent-limits` (what the agent key can do)       |
 
 ## Proposal flow
 
@@ -68,7 +68,7 @@ sequenceDiagram
   Note over S: Proposal Approved
   M->>S: vaultTransactionExecute (vault PDA signs the transfer)
   Note over S: Executed
-  M->>S: vaultTransactionAccountsClose → rent to the rent collector
+  A->>S: vaultTransactionAccountsClose (permissionless) → rent back to the agent key
 ```
 
 ## Data model
@@ -128,3 +128,5 @@ Deliberate differences:
 - Two proposals racing for the same index: the second fails (`InvalidTransactionIndex`). D2: bounded
   retry after re-checking open proposals.
 - Errors are raw (`{"Custom":6004}`). Later: decode with the SDK's error helpers.
+- Classic SPL Token only (`TOKEN_PROGRAM_ID`). A Token-2022 mint would derive the wrong token account;
+  add a `tokenProgramId` (read from the mint's owner) before supporting such tokens on mainnet.

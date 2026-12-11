@@ -85,8 +85,9 @@ async function ensureMints(s: DevnetState, msPda: PublicKey): Promise<void> {
   for (const spec of TEST_MINTS) {
     const mint = await ensureMint(s, spec);
     const ata0 = await getOrCreateAssociatedTokenAccount(connection, creator, mint, vault0, true);
-    await getOrCreateAssociatedTokenAccount(connection, creator, mint, vault1, true);
-    if (ata0.amount > 0n) continue;
+    const ata1 = await getOrCreateAssociatedTokenAccount(connection, creator, mint, vault1, true);
+    // Already funded once (even if everything has since moved to vault 1): don't mint again.
+    if (ata0.amount + ata1.amount > 0n) continue;
     const amount = spec.initialWhole * 10n ** BigInt(spec.decimals);
     await mintTo(connection, creator, mint, ata0.address, creator, amount);
     console.log(`${spec.symbol} (${spec.standsFor}): ${spec.initialWhole} into vault 0`);

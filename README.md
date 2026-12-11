@@ -39,7 +39,8 @@ pnpm devnet:vote approve 1 proposer     # rejected: Unauthorized (the agent cann
 pnpm devnet:vote approve 1 member-1
 pnpm devnet:vote approve 1 member-2     # threshold reached
 pnpm devnet:vote execute 1 member-1
-pnpm devnet:vote close 1 member-1       # rent goes back to the agent key
+pnpm devnet:vote close 1 member-1       # anyone can close; rent goes back to the agent key
+pnpm devnet:prove                       # checks every agent-key limit from ADR 0001 on devnet
 ```
 
 Devnet tokens have no market, so test tokens stand in for mainnet ones: `tUSDC` → USDC,

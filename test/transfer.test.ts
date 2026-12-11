@@ -11,7 +11,6 @@ import { buildVaultTransfer } from "../src/squads/transfer.ts";
 const vault0 = Keypair.generate().publicKey;
 const vault1 = Keypair.generate().publicKey;
 const mint = Keypair.generate().publicKey;
-const blockhash = Keypair.generate().publicKey.toBase58();
 
 function input(overrides: Partial<Parameters<typeof buildVaultTransfer>[0]> = {}) {
   return {
@@ -21,7 +20,6 @@ function input(overrides: Partial<Parameters<typeof buildVaultTransfer>[0]> = {}
     destinationOwner: vault1,
     amount: 1_000_000_000n,
     allowedDestinations: [vault1],
-    recentBlockhash: blockhash,
     ...overrides,
   };
 }

@@ -36,7 +36,7 @@ try {
 }
 const [proposalPda] = multisig.getProposalPda({ multisigPda, transactionIndex });
 console.log(
-  `status: ${await proposalStatus(connection, proposalPda).catch(() => "closed or missing")}`,
+  `status: ${await proposalStatus(connection, proposalPda).catch((e: Error) => `unavailable (${e.message})`)}`,
 );
 
 async function run(a: Action): Promise<string> {
@@ -44,5 +44,5 @@ async function run(a: Action): Promise<string> {
   if (a === "execute") return execute(args);
   const account = await multisig.accounts.Multisig.fromAccountAddress(connection, multisigPda);
   if (!account.rentCollector) throw new Error("rent reclamation is disabled for this multisig");
-  return closeAccounts({ ...args, rentCollector: account.rentCollector });
+  return closeAccounts({ ...args, payer: args.member, rentCollector: account.rentCollector });
 }

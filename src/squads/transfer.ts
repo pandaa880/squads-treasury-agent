@@ -13,8 +13,13 @@ export type VaultTransferInput = {
   /** Integer base units. */
   amount: bigint;
   allowedDestinations: readonly PublicKey[];
-  recentBlockhash: string;
 };
+
+/**
+ * Squads stores the inner message without its blockhash (the vault executes it later via CPI), so a
+ * fixed placeholder avoids an RPC call and any impression that the proposal can expire.
+ */
+const UNUSED_BLOCKHASH = PublicKey.default.toBase58();
 
 /**
  * Builds the inner message a Squads vault transaction will execute: one SPL `transferChecked`
@@ -34,7 +39,7 @@ export function buildVaultTransfer(input: VaultTransferInput): TransactionMessag
   );
   return new TransactionMessage({
     payerKey: input.vault,
-    recentBlockhash: input.recentBlockhash,
+    recentBlockhash: UNUSED_BLOCKHASH,
     instructions: [transfer],
   });
 }
