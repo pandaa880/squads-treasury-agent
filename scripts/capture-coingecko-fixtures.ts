@@ -1,7 +1,7 @@
 // Captures real CoinGecko responses for the tokens our test mints stand for, as test fixtures.
 // Needs COINGECKO_API_KEY in .env (never printed or saved). Usage: pnpm coingecko:capture
 import { mkdirSync, writeFileSync } from "node:fs";
-import { createCoinGeckoClient, type Fetched } from "../src/coingecko/client.ts";
+import { coinGeckoFromEnv, type Fetched } from "../src/coingecko/client.ts";
 import { SOL } from "../src/treasury/balances.ts";
 
 const DIR = "test/fixtures/coingecko";
@@ -9,7 +9,7 @@ const COIN_IDS = { USDC: "usd-coin", JUP: "jupiter-exchange-solana", BONK: "bonk
 // A devnet-only mint CoinGecko cannot know: shows how unknown tokens come back.
 const UNKNOWN_MINT = "So11111111111111111111111111111111111111111";
 
-const client = createCoinGeckoClient({ apiKey: process.env.COINGECKO_API_KEY ?? "" });
+const client = coinGeckoFromEnv();
 mkdirSync(DIR, { recursive: true });
 
 function save(name: string, fetched: Fetched): void {

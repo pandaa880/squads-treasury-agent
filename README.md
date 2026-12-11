@@ -56,8 +56,8 @@ pnpm devnet:prove                       # checks every agent-key limit from ADR 
 pnpm snapshot                           # vault balances valued with live CoinGecko data
 ```
 
-`pnpm snapshot` needs a CoinGecko Pro API key in `.env` (`COINGECKO_API_KEY`, sent only as the
-`x-cg-pro-api-key` header).
+`pnpm snapshot` needs a CoinGecko API key in `.env` (`COINGECKO_API_KEY`). A free Demo key works:
+set `COINGECKO_API_PLAN=demo`. The key is sent only as a request header.
 
 To approve in a real Squads UI instead of the CLI: open backup.app.squads.so (Squads' open-source
 client), set Settings → RPC to `https://api.devnet.solana.com`, and connect a member wallet on devnet.
