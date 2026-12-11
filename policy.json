@@ -1,0 +1,14 @@
+{
+  "vaults": { "operating": 0, "reserve": 1 },
+  "stablecoins": ["tUSDC"],
+  "monthlyBurnUsd": "20000",
+  "operatingRunwayMonths": 3,
+  "operatingVolatileMaxBps": 3000,
+  "maxTokenShareBps": 5000,
+  "minGtScore": "50",
+  "minPoolLiquidityUsd": "250000",
+  "blockFreezeAuthority": true,
+  "trustedIssuers": ["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"],
+  "maxDataAgeSeconds": 300,
+  "minTimeLockSeconds": 60
+}

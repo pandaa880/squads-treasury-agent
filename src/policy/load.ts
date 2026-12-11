@@ -1,0 +1,115 @@
+/**
+ * Reads and validates the members' policy file. Hand-written checks (no schema package): every key
+ * is required, unknown keys are rejected so a typo can't silently disable a rule, and each error
+ * names the field.
+ */
+import { readFileSync } from "node:fs";
+import { parseDecimal } from "../money/index.ts";
+import type { Policy } from "./types.ts";
+
+type Obj = Record<string, unknown>;
+
+const KEYS: (keyof Policy)[] = [
+  "vaults",
+  "stablecoins",
+  "monthlyBurnUsd",
+  "operatingRunwayMonths",
+  "operatingVolatileMaxBps",
+  "maxTokenShareBps",
+  "minGtScore",
+  "minPoolLiquidityUsd",
+  "blockFreezeAuthority",
+  "trustedIssuers",
+  "maxDataAgeSeconds",
+  "minTimeLockSeconds",
+];
+const BASE58_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const MAX_VAULT_INDEX = 255;
+const MAX_BPS = 10_000;
+
+export function loadPolicy(path: string): Policy {
+  return parsePolicy(JSON.parse(readFileSync(path, "utf8")));
+}
+
+export function parsePolicy(input: unknown): Policy {
+  const raw = object(input, "policy");
+  checkKeys(raw, KEYS, "policy");
+  const vaults = object(raw.vaults, "policy.vaults");
+  checkKeys(vaults, ["operating", "reserve"], "policy.vaults");
+  const operating = integer(vaults.operating, "policy.vaults.operating", 0, MAX_VAULT_INDEX);
+  const reserve = integer(vaults.reserve, "policy.vaults.reserve", 0, MAX_VAULT_INDEX);
+  if (operating === reserve) fail("policy.vaults", "operating and reserve must differ");
+  return {
+    vaults: { operating, reserve },
+    stablecoins: stablecoins(raw.stablecoins),
+    monthlyBurnUsd: decimal(raw.monthlyBurnUsd, "policy.monthlyBurnUsd"),
+    operatingRunwayMonths: integer(raw.operatingRunwayMonths, "policy.operatingRunwayMonths", 0),
+    operatingVolatileMaxBps: bps(raw.operatingVolatileMaxBps, "policy.operatingVolatileMaxBps"),
+    maxTokenShareBps: bps(raw.maxTokenShareBps, "policy.maxTokenShareBps"),
+    minGtScore: decimal(raw.minGtScore, "policy.minGtScore"),
+    minPoolLiquidityUsd: decimal(raw.minPoolLiquidityUsd, "policy.minPoolLiquidityUsd"),
+    blockFreezeAuthority: boolean(raw.blockFreezeAuthority, "policy.blockFreezeAuthority"),
+    trustedIssuers: strings(raw.trustedIssuers, "policy.trustedIssuers").map((mint, i) =>
+      BASE58_ADDRESS.test(mint) ? mint : fail(`policy.trustedIssuers[${i}]`, "not a mint address"),
+    ),
+    maxDataAgeSeconds: integer(raw.maxDataAgeSeconds, "policy.maxDataAgeSeconds", 1),
+    minTimeLockSeconds: integer(raw.minTimeLockSeconds, "policy.minTimeLockSeconds", 0),
+  };
+}
+
+function fail(path: string, message: string): never {
+  throw new Error(`${path}: ${message}`);
+}
+
+function object(value: unknown, path: string): Obj {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    fail(path, "must be an object");
+  return value as Obj;
+}
+
+function checkKeys(raw: Obj, keys: readonly string[], path: string): void {
+  for (const key of keys) if (!Object.hasOwn(raw, key)) fail(`${path}.${key}`, "is required");
+  for (const key of Object.keys(raw))
+    if (!keys.includes(key)) fail(`${path}.${key}`, "is not a known setting");
+}
+
+function integer(value: unknown, path: string, min: number, max = Number.MAX_SAFE_INTEGER): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max)
+    fail(path, `must be an integer from ${min} to ${max}`);
+  return value;
+}
+
+function bps(value: unknown, path: string): bigint {
+  return BigInt(integer(value, path, 0, MAX_BPS));
+}
+
+function boolean(value: unknown, path: string): boolean {
+  if (typeof value !== "boolean") fail(path, "must be true or false");
+  return value;
+}
+
+/** A non-negative decimal string, e.g. "20000" or "0.5" (strings keep exact precision). */
+function decimal(value: unknown, path: string): string {
+  if (typeof value !== "string") fail(path, 'must be a decimal string, e.g. "20000"');
+  try {
+    parseDecimal(value);
+  } catch {
+    fail(path, 'must be a decimal string, e.g. "20000"');
+  }
+  return value;
+}
+
+function strings(value: unknown, path: string): string[] {
+  if (!Array.isArray(value)) fail(path, "must be a list");
+  return value.map((item, i) =>
+    typeof item === "string" ? item : fail(`${path}[${i}]`, "must be a string"),
+  );
+}
+
+/** At least one; SOL pays fees and is never a stablecoin. */
+function stablecoins(value: unknown): string[] {
+  const list = strings(value, "policy.stablecoins");
+  if (list.length === 0) fail("policy.stablecoins", "must list at least one stablecoin");
+  if (list.includes("SOL")) fail("policy.stablecoins", "SOL is not a stablecoin");
+  return list;
+}
