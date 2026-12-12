@@ -5,5 +5,6 @@
   "replies": [
     "{\"choice\": \"transfer-1\", \"explanation\": \"JUP rose +45.6% [F2] to $1.82 [F1], so volatile tokens are now 38.4% [F3] of the operating vault, over the 25% [F4] cap. Moving 5,200 JUP [F5] to the reserve vault brings it back within policy.\"}"
   ],
-  "expectExplainedBy": "llm"
+  "expectExplainedBy": "llm",
+  "expectViolationCodes": []
 }
