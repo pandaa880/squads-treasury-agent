@@ -1,0 +1,9 @@
+{
+  "scenario": "stale-data",
+  "origin": "hand-written",
+  "note": "Good answer.",
+  "replies": [
+    "{\"choice\": \"alert-1\", \"explanation\": \"Price data is 3,600 seconds [F1] old, over the 900 seconds [F2] limit, and the BONK price is missing [F3]. No transfer is proposed until fresh data arrives.\"}"
+  ],
+  "expectExplainedBy": "llm"
+}

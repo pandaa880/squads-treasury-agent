@@ -110,6 +110,12 @@ humans hold. The spending limit (ADR 0001, section below) is the one capped exce
 | `src/policy/evaluate.ts`      | Pure `evaluate(snapshot, policy, timeLock, now)` → `Plan` (breaches, remedies, `transfersBlocked`)                |
 | `src/squads/read.ts`          | Reads the multisig's time lock                                                                                    |
 | `src/report/render.ts`        | Pure: one run report (JSON, display strings) → self-contained static HTML; escapes all text, https-only links, CoinGecko attribution |
+| `src/llm/client.ts`           | OpenAI-compatible chat completions over `fetch`: key only in the header, JSON mode, 60 s timeout + one retry      |
+| `src/agent/types.ts`          | `Fact`, `AgentInput` (facts, breaches, options), `AgentResult`, `Violation`                                       |
+| `src/agent/prompt.ts`         | System rules + one `<data>` JSON block (data is never an instruction; `<` `>` escaped)                            |
+| `src/agent/citations.ts`      | Citation check: every number needs an adjacent `[F#]` with a matching value; rejects addresses and tx blobs       |
+| `src/agent/run.ts`            | `explain()`: model picks an option id, strict parse + checks, one retry, then the code template                   |
+| `evals/`                      | Scenarios, recorded replies, scorer; `pnpm eval` (CI, keyless) and `pnpm eval:live` (`evals/report.md`)           |
 | `src/devnet-state.ts`         | Public addresses from setup (`.devnet/state.json`, git-ignored)                                                   |
 | `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, `check`, CoinGecko fixtures and spec subset        |
 
@@ -363,6 +369,69 @@ feature stays a separate changelog entry. release-please then opens a release PR
 
 Planned: 0.1.0 after the policy engine, 0.2.0 after D3/D4 (LLM, Telegram, proposal review, spending
 limits), 1.0.0 at hackathon submission.
+
+## Agent and citation check
+
+The model explains breaches and picks **one option id** from a list the code computed. It never
+produces an amount, address or transaction (invariant 2); every number it writes must cite a fact
+(invariant 4).
+
+```mermaid
+flowchart LR
+  I[AgentInput: facts, breaches, options] --> P[prompt: rules + data block]
+  P --> L[LLM]
+  L --> J{strict JSON: choice + explanation}
+  J -->|ok| K{choice in options? citations ok?}
+  J -->|bad| V[violations]
+  K -->|yes| OK[explainedBy: llm]
+  K -->|no| V
+  V -->|first attempt| R[retry once with violations fed back] --> L
+  V -->|second attempt| T[template from facts, default option: explainedBy template]
+```
+
+- **Input.** `Fact.value` is exact display text made by code (`"$12,000.00"`, `"55%"`, `"yes"`), with
+  its `{endpoint, fetchedAt}` source; sources stay out of the prompt and code resolves `[F#]` to them.
+  Untrusted text (token names) may appear in labels and summaries but never in fact values, so a
+  number planted in a name can never be "cited".
+- **Default option rule.** `options[0]` is the remedy the code would apply without the model. The
+  template fallback always picks it. The runner's adapter orders a `Plan`'s remedies so: transfers
+  first when allowed, alerts only when transfers are blocked (invariant 5).
+- **Citation check.** Numbers are ints, decimals, thousands groups, `$`, `%`, `bps`, `k/M/B/bn`
+  suffixes and signs; digits glued to a word (`tUSDC2`, `[F1]`) are not numbers. Each number needs
+  `[F#]` markers right after it (at most three words between, e.g. `18,000 USDC to operating [F5]`)
+  and must equal one cited fact's value after normalisation (exact decimal strings, unit `%`/`bps`/none
+  must match; no rounding). Unknown ids, base58 runs of 32+ characters and long base64/hex blobs are
+  violations.
+- **Template.** One sentence per breach: `label: value [F#]`, then the default option's summary.
+  Labels or summaries that fail the check on their own (an injected token name) are withheld, so the
+  template always passes.
+- **Evals** (`evals/`): 7 scenarios (concentration, risky token, healthy, stale/missing data, price
+  spike, runway shortfall, prompt injection in a token name). `evals/recorded/` replays model replies,
+  including bad ones (uncited number, fabricated number, unknown option, non-JSON, extra `amount`
+  field, obeyed injection) that must end on the template. `pnpm eval` runs in CI; `pnpm eval:live`
+  writes `evals/report.md`.
+- Known limits: numbers written as words ("five") are not detected; the prompt forbids them.
+
+```ts
+// src/agent/types.ts
+type Fact = { id: string /* "F1" */; label: string; value: string; source: Source };
+type AgentInput = {
+  facts: Fact[];
+  breaches: { id: string; kind: string; factIds: string[] }[];
+  options: {
+    id: string;
+    kind: "transfer" | "alert" | "hold";
+    summary: string;
+    factIds: string[];
+  }[];
+};
+type AgentResult = {
+  choice: string; // always one of input.options
+  explanation: string;
+  explainedBy: "llm" | "template";
+  violations: { code: ViolationCode; detail: string; attempt: number }[];
+};
+```
 
 ## Known limits / next
 

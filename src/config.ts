@@ -36,3 +36,21 @@ export function connect(): Connection {
 export function explorerUrl(kind: "address" | "tx", value: string): string {
   return `https://explorer.solana.com/${kind}/${value}?cluster=devnet`;
 }
+
+export type LlmSettings = { baseUrl: string; apiKey: string; model: string };
+
+/** LLM_BASE_URL, LLM_API_KEY, LLM_MODEL (OpenAI-compatible). Throws naming what is missing, never the key. */
+export function llmSettings(env: NodeJS.ProcessEnv = process.env): LlmSettings {
+  const settings = {
+    baseUrl: env.LLM_BASE_URL ?? "",
+    apiKey: env.LLM_API_KEY ?? "",
+    model: env.LLM_MODEL ?? "",
+  };
+  const missing = Object.entries({
+    LLM_BASE_URL: settings.baseUrl,
+    LLM_API_KEY: settings.apiKey,
+    LLM_MODEL: settings.model,
+  }).flatMap(([name, value]) => (value ? [] : [name]));
+  if (missing.length > 0) throw new Error(`${missing.join(", ")} not set`);
+  return settings;
+}
