@@ -228,7 +228,8 @@ the multisig count as outside); every index from 1 is read on each run (fine at 
 ## Runner (D4)
 
 `pnpm run:agent [--dry-run]` (`scripts/run-agent.ts` wires the real dependencies into
-`src/runner/run.ts`). The cron (`.github/workflows/agent.yml`) runs it every 6 hours, one run at a
+`src/runner/run.ts`; the script first runs `pnpm report:css`, so `site/report.css` sits next to the
+page). The cron (`.github/workflows/agent.yml`) runs it every 6 hours, one run at a
 time (concurrency group), and deploys `site/` to GitHub Pages.
 
 ```mermaid

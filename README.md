@@ -85,7 +85,7 @@ Market data: [CoinGecko](https://www.coingecko.com) onchain API (GeckoTerminal d
 
 One agent run: read the treasury, evaluate `policy.json`, review pending proposals, explain (LLM,
 or the code template when `LLM_*` is unset), act within limits, write `site/report.json` and
-`site/index.html`, and notify.
+`site/index.html` (styled by `site/report.css`, built with the Tailwind CLI first), and notify.
 
 ```sh
 pnpm run:agent --dry-run   # builds and prints every action, sends nothing on chain

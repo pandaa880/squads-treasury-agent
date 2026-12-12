@@ -43,7 +43,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # Exit code is non-zero only on infrastructure failure; breaches are not failures.
+      # `pnpm run:agent` first builds site/report.css (Tailwind CLI, dev dependency), then runs the
+      # agent, which writes site/index.html + site/report.json. Exit code is non-zero only on
+      # infrastructure failure; breaches are not failures.
       - name: Agent run
         env:
           DRY_RUN: ${{ inputs.dry_run }}
@@ -65,7 +67,7 @@ jobs:
             pnpm run:agent
           fi
 
-      # Only a successful, real run replaces the public page.
+      # Only a successful, real run replaces the public page (index.html, report.json, report.css).
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         if: ${{ success() && inputs.dry_run != true }}
         with:
