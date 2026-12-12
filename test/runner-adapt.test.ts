@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { checkCitations } from "../src/agent/citations.ts";
-import { assertValidInput, checkAnswer, templateAnswer } from "../src/agent/run.ts";
+import {
+  assertValidInput,
+  checkAnswer,
+  staticExplanation,
+  templateAnswer,
+} from "../src/agent/run.ts";
 import type { AgentInput } from "../src/agent/types.ts";
 import { evaluate } from "../src/policy/evaluate.ts";
 import type { Plan } from "../src/policy/types.ts";
-import type { ProposalReview } from "../src/review/types.ts";
+import type { Finding, ProposalReview } from "../src/review/types.ts";
 import {
   ALERT_OPTION_ID,
   HOLD_OPTION_ID,
@@ -23,7 +28,9 @@ function runwayPlan(now = NOW): Plan {
 }
 
 function expectTemplatePasses(input: AgentInput) {
+  assertValidInput(input); // includes: every fact value holds at most one number
   const answer = templateAnswer(input);
+  expect(answer.explanation).not.toBe(staticExplanation(input.options[0]!.kind));
   expect(checkCitations(answer.explanation, input.facts)).toEqual([]);
   expect(checkAnswer(answer, input)).toEqual([]);
 }
@@ -38,8 +45,9 @@ describe("planToAgentInput", () => {
     assertValidInput(input);
     expect(input.options.map((o) => o.id)).toEqual([PLAN_OPTION_ID, ALERT_OPTION_ID]);
     expect(input.options[0]!.kind).toBe("transfer");
-    expect(input.options[0]!.summary).toMatch(/50,000 tUSDC \[F\d+\]/);
+    expect(input.options[0]!.summary).toMatch(/move tUSDC 50,000 \[F\d+\] to the operating vault/);
     expectTemplatePasses(input);
+    expect(templateAnswer(input).explanation).toContain(input.options[0]!.summary);
   });
 
   it("offers no transfer option when the plan is blocked by stale data", () => {
@@ -117,6 +125,7 @@ describe("planToAgentInput", () => {
             facts: [
               { label: "destination owner", value: address, source: SOURCE },
               { label: "amount", value: "25,000", source: SOURCE },
+              { label: "approvals", value: "1 of 2", source: SOURCE },
             ],
           },
         ],
@@ -128,6 +137,47 @@ describe("planToAgentInput", () => {
     const values = review.factIds.map((id) => input.facts.find((f) => f.id === id)!.value);
     expect(values).toEqual(["7", "25,000"]);
     expectTemplatePasses(input);
+  });
+});
+
+function finding(i: number): Finding {
+  return {
+    proposalIndex: BigInt(i),
+    severity: "high" as const,
+    kind: "outside_destination" as const,
+    message: "outside",
+    facts: [
+      { label: "amount moved out of the treasury", value: "1,234,567.891234", source: SOURCE },
+      { label: "value of the outgoing transfer", value: "$9,876,543.21", source: SOURCE },
+    ],
+  };
+}
+
+describe("planToAgentInput with many review findings", () => {
+  it("keeps the template within its length limit by dropping findings", () => {
+    const reviews: ProposalReview[] = [1, 2, 3].map((i) => ({
+      index: BigInt(i),
+      transactionKind: "vault",
+      status: "Active",
+      approvals: 0,
+      threshold: 2,
+      stage: "needs_approvals",
+      findings: [finding(i)],
+    }));
+    const snapshot = testSnapshot([
+      holdWhole(0, "tUSDC", 10_000n),
+      holdWhole(0, "tJUP", 100_000n),
+      holdWhole(1, "tUSDC", 100_000n),
+    ]);
+    const plan = evaluate({
+      snapshot,
+      policy,
+      timeLock: { ...TIME_LOCK_OK, seconds: 0 },
+      now: NOW,
+    });
+    const input = planToAgentInput({ plan, policy, reviews });
+    expectTemplatePasses(input);
+    expect(input.breaches.some((b) => b.kind.startsWith("review_"))).toBe(true);
   });
 });
 

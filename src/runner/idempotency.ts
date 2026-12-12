@@ -11,7 +11,7 @@ import { getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID } from "@solana/sp
 import type { PublicKey } from "@solana/web3.js";
 import * as multisig from "@sqds/multisig";
 import type { BreachKind } from "../policy/types.ts";
-import { decodeVaultInstructions } from "../review/decode-vault.ts";
+import { decodeVaultInstructions, type VaultAction } from "../review/decode-vault.ts";
 import { type LookupTables, resolveAccountKeys } from "../review/keys.ts";
 import {
   loadLookupTables,
@@ -36,7 +36,7 @@ export function transferMemo(t: TransferKeyInput & { breach: BreachKind }): stri
 }
 
 /**
- * Keys of every token transfer in the pending (Active or Approved) vault proposals that moves a mint
+ * Keys of every token transfer in the open (Active, Approved, Executing) vault or batch proposals that moves a mint
  * from one listed vault's token account to another listed vault's associated token account.
  */
 export function openTransferKeys(args: {
@@ -51,29 +51,35 @@ export function openTransferKeys(args: {
   }));
   const open: OpenKeys = new Map();
   for (const p of args.pending) {
-    if (p.transaction.kind !== "vault") continue;
-    const { vaultIndex, message } = p.transaction;
-    const { keys } = resolveAccountKeys(message, args.tables);
-    for (const action of decodeVaultInstructions(message.instructions, keys)) {
-      if (action.kind !== "token_transfer" || !action.mint || !action.destination) continue;
-      const programId = action.program === "token-2022" ? TOKEN_2022_PROGRAM_ID : undefined;
-      const to = vaults.find(
-        (v) =>
-          v.index !== vaultIndex &&
-          getAssociatedTokenAddressSync(action.mint!, v.key, true, programId).equals(
-            action.destination!,
-          ),
-      );
-      if (!to) continue;
-      const key = transferKey({
-        mint: action.mint.toBase58(),
-        fromVault: vaultIndex,
-        toVault: to.index,
-      });
-      if (!open.has(key)) open.set(key, p.index);
+    if (p.transaction.kind !== "vault" && p.transaction.kind !== "batch") continue;
+    const { vaultIndex, messages } = p.transaction;
+    for (const { message } of messages) {
+      const { keys } = resolveAccountKeys(message, args.tables);
+      for (const action of decodeVaultInstructions(message.instructions, keys)) {
+        const key = keyOf(action, vaultIndex, vaults);
+        if (key && !open.has(key)) open.set(key, p.index);
+      }
     }
   }
   return open;
+}
+
+function keyOf(
+  action: VaultAction,
+  vaultIndex: number,
+  vaults: { index: number; key: PublicKey }[],
+): string | null {
+  if (action.kind !== "token_transfer" || !action.mint || !action.destination) return null;
+  const { mint, destination } = action;
+  const programId = action.program === "token-2022" ? TOKEN_2022_PROGRAM_ID : undefined;
+  const to = vaults.find(
+    (v) =>
+      v.index !== vaultIndex &&
+      getAssociatedTokenAddressSync(mint, v.key, true, programId).equals(destination),
+  );
+  return to
+    ? transferKey({ mint: mint.toBase58(), fromVault: vaultIndex, toVault: to.index })
+    : null;
 }
 
 /** Reads the pending proposals (PR #11 loader, batched and owner-checked) and returns open keys. */
@@ -85,8 +91,10 @@ export async function readOpenTransferKeys(
   const info = await loadMultisig(read, multisigPda);
   const pending = await loadPendingProposals(read, multisigPda, info);
   const tableKeys = pending.flatMap((p) =>
-    p.transaction.kind === "vault"
-      ? p.transaction.message.addressTableLookups.map((l) => l.accountKey)
+    p.transaction.kind === "vault" || p.transaction.kind === "batch"
+      ? p.transaction.messages.flatMap((m) =>
+          m.message.addressTableLookups.map((l) => l.accountKey),
+        )
       : [],
   );
   const tables = await loadLookupTables(read, tableKeys);

@@ -5,6 +5,7 @@
  * decision 4), so a number planted in a token name can never be "cited".
  */
 import { checkCitations } from "../agent/citations.ts";
+import { staticExplanation, templateAnswer } from "../agent/run.ts";
 import type { AgentBreach, AgentInput, AgentOption, Fact } from "../agent/types.ts";
 import type { Source } from "../coingecko/parse.ts";
 import { formatBps, formatMicroUsd, formatUnits } from "../money/index.ts";
@@ -19,8 +20,8 @@ export const PLAN_OPTION_ID = "apply-plan";
 export const ALERT_OPTION_ID = "alerts-only";
 export const HOLD_OPTION_ID = "hold";
 
-/** Review findings shown to the model (most severe first), to keep the prompt small. */
-export const MAX_REVIEW_FINDINGS = 5;
+/** Review findings shown to the model (most severe first, info left out), to keep the prompt small. */
+export const MAX_REVIEW_FINDINGS = 3;
 
 export type AdaptInput = {
   plan: Plan;
@@ -40,14 +41,29 @@ class FactList {
   }
 }
 
+/**
+ * Review findings are dropped (least severe first) until the code template fits its length limit,
+ * so the fallback always explains the policy breaches instead of a static sentence.
+ */
 export function planToAgentInput({ plan, policy, reviews = [] }: AdaptInput): AgentInput {
+  const findings = topFindings(reviews);
+  for (let n = findings.length; n > 0; n -= 1) {
+    const input = buildInput(plan, policy, findings.slice(0, n));
+    if (templateAnswer(input).explanation !== staticExplanation(input.options[0]!.kind)) {
+      return input;
+    }
+  }
+  return buildInput(plan, policy, []);
+}
+
+function buildInput(plan: Plan, policy: Pick<Policy, "vaults">, top: Finding[]): AgentInput {
   const list = new FactList();
   const breaches: AgentBreach[] = plan.breaches.map((b, i) => ({
     id: `B${i + 1}`,
     kind: b.kind,
     factIds: breachFacts(b, policy, plan.evaluatedAt).map((d) => list.add(d)),
   }));
-  const findings = topFindings(reviews).map((f, i): AgentBreach => ({
+  const findings = top.map((f, i): AgentBreach => ({
     id: `R${i + 1}`,
     kind: `review_${f.kind}`,
     factIds: findingFacts(f, plan.evaluatedAt).map((d) => list.add(d)),
@@ -95,20 +111,21 @@ function transferPart(
   at: string,
   list: FactList,
 ): { text: string; factIds: string[] } {
-  const route = `from the ${vaultName(policy, t.fromVault)} to the ${vaultName(policy, t.toVault)}`;
+  const to = `to the ${vaultName(policy, t.toVault)}`;
   const source = engineSource(at);
   const amount = list.add({
-    label: `Planned move of ${t.symbol} ${route} (token amount)`,
+    label: `${t.symbol} to move ${to}`,
     value: formatUnits(t.amount, t.decimals),
     source,
   });
   const value = list.add({
-    label: `Planned move of ${t.symbol} ${route} (USD value)`,
+    label: `USD value of the ${t.symbol} move`,
     value: formatMicroUsd(t.valueMicroUsd),
     source,
   });
   return {
-    text: `move ${formatUnits(t.amount, t.decimals)} ${t.symbol} [${amount}] worth ${formatMicroUsd(t.valueMicroUsd)} [${value}] ${route}`,
+    // The marker must follow the number directly (the symbol is not a unit word the checker knows).
+    text: `move ${t.symbol} ${formatUnits(t.amount, t.decimals)} [${amount}] ${to}`,
     factIds: [amount, value],
   };
 }
@@ -126,44 +143,41 @@ function breachFacts(b: Breach, policy: Pick<Policy, "vaults">, at: string): Dra
   switch (b.kind) {
     case "operating_runway":
       return [
-        usd(`${operating} stablecoin value`, b.haveMicroUsd),
-        usd(`Needed in the ${operating.toLowerCase()} (policy runway)`, b.needMicroUsd),
+        usd(`${operating} stablecoins`, b.haveMicroUsd),
+        usd("Runway needed (policy)", b.needMicroUsd),
         ...(b.shortfallAfterPlanMicroUsd > 0n
-          ? [usd("Still missing after the planned transfers", b.shortfallAfterPlanMicroUsd)]
+          ? [usd("Not covered by the plan", b.shortfallAfterPlanMicroUsd)]
           : []),
       ];
     case "operating_volatility":
       return [
         usd(`${operating} non-stable value`, b.volatileMicroUsd),
-        usd(`${operating} total value`, b.totalMicroUsd),
-        pct(`${operating} non-stable share`, b.shareBps),
-        pct("Policy maximum non-stable share", b.maxBps),
+        usd(`${operating} total`, b.totalMicroUsd),
+        pct("Non-stable share", b.shareBps),
+        pct("Max non-stable share (policy)", b.maxBps),
         ...(b.excessAfterPlanMicroUsd > 0n
-          ? [usd("Excess left after the planned transfers", b.excessAfterPlanMicroUsd)]
+          ? [usd("Excess not covered by the plan", b.excessAfterPlanMicroUsd)]
           : []),
       ];
     case "concentration":
       return [
-        pct(`${b.symbol} share of the treasury`, b.shareBps),
-        pct("Policy maximum share per token", b.maxBps),
+        pct(`${b.symbol} share of treasury`, b.shareBps),
+        pct("Max token share (policy)", b.maxBps),
       ];
     case "risky_token":
       return [{ label: `${b.symbol} risk`, value: riskText(b.reason), source: src }];
     case "thin_liquidity":
       return [
         usd(`${b.symbol} top pool liquidity`, b.liquidityMicroUsd),
-        usd("Policy minimum pool liquidity", b.minMicroUsd),
+        usd("Min pool liquidity (policy)", b.minMicroUsd),
       ];
     case "missing_data":
       // `what` can hold mints and API text: it goes to the report, not to the model.
       return [{ label: "Market or chain data", value: "missing", source: src }];
     case "stale_data":
-      return [secs("Data age", b.ageSeconds), secs("Policy maximum data age", b.maxSeconds)];
+      return [secs("Data age", b.ageSeconds), secs("Max data age (policy)", b.maxSeconds)];
     case "weak_time_lock":
-      return [
-        secs("Multisig time lock", b.seconds),
-        secs("Policy minimum time lock", b.minSeconds),
-      ];
+      return [secs("Time lock", b.seconds), secs("Min time lock (policy)", b.minSeconds)];
   }
 }
 
@@ -177,6 +191,7 @@ function riskText(reason: string): string {
 function topFindings(reviews: ProposalReview[]): Finding[] {
   return reviews
     .flatMap((r) => r.findings)
+    .filter((f) => f.severity !== "info")
     .toSorted((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity))
     .slice(0, MAX_REVIEW_FINDINGS);
 }

@@ -268,11 +268,13 @@ sequenceDiagram
 - **The model can only narrow.** Transfers happen only when the chosen option is `apply-plan`;
   amounts, mints and vaults come from the plan. Choosing `alerts-only` sends nothing.
 - **Facts.** Values are exact `src/money` text (`$12,000.00`, `30.00%`, `1.5`); token symbols and
-  review messages only appear in labels and summaries. Review facts whose value is an address are
-  left out, so the template always passes the citation check.
+  review messages only appear in labels and summaries. Each value holds one number (PR #10 rule);
+  review facts that hold an address or several numbers are left out. Up to 3 non-info review
+  findings are added, dropped least severe first until the code template fits its length limit.
 - **Idempotency (invariant 6).** Key = `mint:fromVault->toVault` (the runway and volatility moves
   never share one). Squads does not store a vault transaction's memo, and any member can write any
-  memo, so open keys come from decoding the pending (Active or Approved) proposals' token transfers
+  memo, so open keys come from decoding the open (Active, Approved, Executing) vault and batch
+  proposals' token transfers
   (PR #11 loader). The memo still carries `treasury-agent <breach> <key>` for logs.
 - **Routing.** `chooseRoute` with the plan's real `transfersBlocked`; the spending limit is used only
   if it exists on chain and covers the move; otherwise a proposal. Live runs refuse to sign unless
