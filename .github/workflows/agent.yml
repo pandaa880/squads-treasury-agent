@@ -1,0 +1,87 @@
+name: agent
+
+# One unattended agent run every 6 hours (and on demand): read the devnet treasury, evaluate the
+# policy, review pending proposals, explain, act within limits, notify on Telegram, and publish the
+# report page to GitHub Pages. Secrets stay in GitHub secrets; nothing is echoed.
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and print actions, send nothing on chain"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Two runs never overlap (a second run waits), so a rerun can't race the idempotency check.
+concurrency:
+  group: agent
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      site: ${{ steps.site.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # Exit code is non-zero only on infrastructure failure; breaches are not failures.
+      - name: Agent run
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+          COINGECKO_API_PLAN: ${{ vars.COINGECKO_API_PLAN }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PROPOSER_KEYPAIR_JSON: ${{ secrets.PROPOSER_KEYPAIR_JSON }}
+          DEVNET_STATE_JSON: ${{ secrets.DEVNET_STATE_JSON }}
+          SOLANA_RPC_URL: ${{ secrets.SOLANA_RPC_URL }}
+        run: |
+          export REPORT_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          if [ "$DRY_RUN" = "true" ]; then
+            pnpm run:agent --dry-run
+          else
+            pnpm run:agent
+          fi
+
+      - name: Check for a report page
+        id: site
+        if: ${{ !cancelled() }}
+        run: |
+          if [ -f site/index.html ]; then echo "exists=true" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/upload-pages-artifact@v3
+        if: ${{ !cancelled() && steps.site.outputs.exists == 'true' }}
+        with:
+          path: site
+
+  deploy:
+    needs: run
+    if: ${{ !cancelled() && needs.run.outputs.site == 'true' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
