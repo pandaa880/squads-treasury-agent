@@ -28,3 +28,7 @@ CLAUDE.local.md
 
 # OS
 .DS_Store
+
+# Local devnet state (public addresses only)
+.devnet/
+.vitest/

@@ -3,15 +3,20 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=24"
-  },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint",
     "fmt": "oxfmt",
-    "fmt:check": "oxfmt --check"
+    "fmt:check": "oxfmt --check",
+    "devnet:setup": "node --env-file-if-exists=.env scripts/setup-devnet.ts",
+    "devnet:propose": "node --env-file-if-exists=.env scripts/propose-transfer.ts",
+    "devnet:vote": "node --env-file-if-exists=.env scripts/vote.ts",
+    "devnet:prove": "node --env-file-if-exists=.env scripts/prove-agent-limits.ts",
+    "coingecko:capture": "node --env-file-if-exists=.env scripts/capture-coingecko-fixtures.ts",
+    "coingecko:spec": "node scripts/coingecko-spec-subset.ts",
+    "snapshot": "node --env-file-if-exists=.env scripts/snapshot.ts",
+    "devnet:check": "node --env-file-if-exists=.env scripts/check.ts"
   },
   "dependencies": {
     "@solana/spl-token": "0.4.15",
@@ -24,5 +29,9 @@
     "oxlint": "1.97.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
-  }
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@12.6.0"
 }

@@ -1,0 +1,200 @@
+{
+  "data": {
+    "id": "solana_JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    "type": "token",
+    "attributes": {
+      "address": "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+      "name": "Jupiter",
+      "symbol": "JUP",
+      "decimals": 6,
+      "image_url": "https://coin-images.coingecko.com/coins/images/34188/large/jup.png?1704266489",
+      "coingecko_coin_id": "jupiter-exchange-solana",
+      "total_supply": "6861485326764151.0",
+      "normalized_total_supply": "6861485326.76415",
+      "price_usd": "0.190545931",
+      "fdv_usd": "1307428109.45902",
+      "total_reserve_in_usd": "3030837.13140494603151427838593639095070925825576922695509953548586869496581946915279866691065",
+      "volume_usd": { "h24": "2386299.41224003" },
+      "market_cap_usd": "632492295.296159"
+    },
+    "relationships": {
+      "top_pools": {
+        "data": [
+          { "id": "solana_C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg", "type": "pool" },
+          { "id": "solana_C1MgLojNLWBKADvu9BHdtgzz1oZX4dZ5zGdGcgvvW8Wz", "type": "pool" },
+          { "id": "solana_HfgjZDmexhFVD28Vkb1NbQwWeXP3uDcVTLPjSGHmRHhL", "type": "pool" }
+        ]
+      }
+    }
+  },
+  "included": [
+    {
+      "id": "solana_C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg",
+      "type": "pool",
+      "attributes": {
+        "base_token_price_usd": "0.190545930974919439559446648997365527845254614685978170240517664",
+        "base_token_price_native_currency": "0.00338932605213046",
+        "quote_token_price_usd": "56.219415908701492853082751551172070985557502752",
+        "quote_token_price_native_currency": "1.0",
+        "base_token_price_quote_token": "0.003389326052",
+        "quote_token_price_base_token": "295.043906847",
+        "address": "C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg",
+        "name": "JUP / SOL",
+        "pool_created_at": "2024-03-19T03:11:43Z",
+        "token_price_usd": "0.190545930974919439559446648997365527845254614685978170240517664",
+        "fdv_usd": "1307428090.41896",
+        "market_cap_usd": "632492286.085177",
+        "price_change_percentage": {
+          "m5": "0",
+          "m15": "-0.19",
+          "m30": "-0.19",
+          "h1": "-1.14",
+          "h6": "0.03",
+          "h24": "-5.17"
+        },
+        "transactions": {
+          "m5": { "buys": 0, "sells": 0, "buyers": 0, "sellers": 0, "unique_traders": 0 },
+          "m15": { "buys": 26, "sells": 0, "buyers": 8, "sellers": 0, "unique_traders": 8 },
+          "m30": { "buys": 26, "sells": 0, "buyers": 8, "sellers": 0, "unique_traders": 8 },
+          "h1": { "buys": 42, "sells": 38, "buyers": 14, "sellers": 11, "unique_traders": 20 },
+          "h6": { "buys": 223, "sells": 124, "buyers": 68, "sellers": 33, "unique_traders": 81 },
+          "h24": { "buys": 566, "sells": 512, "buyers": 128, "sellers": 118, "unique_traders": 191 }
+        },
+        "volume_usd": {
+          "m5": "0.0",
+          "m15": "20241.1424032423",
+          "m30": "20241.1424032423",
+          "h1": "60113.5723385796",
+          "h6": "254205.01244769",
+          "h24": "747139.113963971"
+        },
+        "reserve_in_usd": "1311198.9677"
+      },
+      "relationships": {
+        "base_token": {
+          "data": { "id": "solana_JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", "type": "token" }
+        },
+        "quote_token": {
+          "data": { "id": "solana_So11111111111111111111111111111111111111112", "type": "token" }
+        },
+        "dex": { "data": { "id": "meteora", "type": "dex" } }
+      }
+    },
+    {
+      "id": "solana_C1MgLojNLWBKADvu9BHdtgzz1oZX4dZ5zGdGcgvvW8Wz",
+      "type": "pool",
+      "attributes": {
+        "base_token_price_usd": "0.19014017550809707033972766308787401256079802",
+        "base_token_price_native_currency": "0.00338932600324741",
+        "quote_token_price_usd": "56.167859969213210624289821369",
+        "quote_token_price_native_currency": "1.0",
+        "base_token_price_quote_token": "0.003389326003",
+        "quote_token_price_base_token": "295.043911103",
+        "address": "C1MgLojNLWBKADvu9BHdtgzz1oZX4dZ5zGdGcgvvW8Wz",
+        "name": "JUP / SOL",
+        "pool_created_at": "2026-05-01T00:00:03Z",
+        "token_price_usd": "0.19014017550809707033972766308787401256079802",
+        "fdv_usd": "1304644024.22161",
+        "market_cap_usd": "631145443.068207",
+        "price_change_percentage": {
+          "m5": "-0.08",
+          "m15": "-0.59",
+          "m30": "-0.73",
+          "h1": "-0.98",
+          "h6": "-1.11",
+          "h24": "-4.44"
+        },
+        "transactions": {
+          "m5": { "buys": 2, "sells": 17, "buyers": 2, "sellers": 6, "unique_traders": 8 },
+          "m15": { "buys": 54, "sells": 26, "buyers": 14, "sellers": 13, "unique_traders": 23 },
+          "m30": { "buys": 81, "sells": 59, "buyers": 19, "sellers": 24, "unique_traders": 36 },
+          "h1": { "buys": 184, "sells": 183, "buyers": 38, "sellers": 45, "unique_traders": 67 },
+          "h6": {
+            "buys": 1825,
+            "sells": 1435,
+            "buyers": 320,
+            "sellers": 233,
+            "unique_traders": 454
+          },
+          "h24": {
+            "buys": 5738,
+            "sells": 4404,
+            "buyers": 959,
+            "sellers": 676,
+            "unique_traders": 1426
+          }
+        },
+        "volume_usd": {
+          "m5": "2570.7044261129",
+          "m15": "7162.8939468884",
+          "m30": "13025.0357651639",
+          "h1": "41362.3867099403",
+          "h6": "378654.190314217",
+          "h24": "1011361.6992798"
+        },
+        "reserve_in_usd": "401609.8907"
+      },
+      "relationships": {
+        "base_token": {
+          "data": { "id": "solana_JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", "type": "token" }
+        },
+        "quote_token": {
+          "data": { "id": "solana_So11111111111111111111111111111111111111112", "type": "token" }
+        },
+        "dex": { "data": { "id": "orca", "type": "dex" } }
+      }
+    },
+    {
+      "id": "solana_HfgjZDmexhFVD28Vkb1NbQwWeXP3uDcVTLPjSGHmRHhL",
+      "type": "pool",
+      "attributes": {
+        "base_token_price_usd": "0.19083247564709972908889647570977782728069832652320269682001999",
+        "base_token_price_native_currency": "0.00338932600324741",
+        "quote_token_price_usd": "1.0020705996279706931192732904942305333369571765753980539549614",
+        "quote_token_price_native_currency": "0.0177975154852026",
+        "base_token_price_quote_token": "0.1904381545",
+        "quote_token_price_base_token": "5.2510485767",
+        "address": "HfgjZDmexhFVD28Vkb1NbQwWeXP3uDcVTLPjSGHmRHhL",
+        "name": "JUP / USDC",
+        "pool_created_at": "2024-05-27T22:12:00Z",
+        "token_price_usd": "0.19083247564709972908889647570977782728069832652320269682001999",
+        "fdv_usd": "1309394231.19948",
+        "market_cap_usd": "633443442.700329",
+        "price_change_percentage": {
+          "m5": "0.22",
+          "m15": "-0.13",
+          "m30": "-0.13",
+          "h1": "-0.33",
+          "h6": "0.09",
+          "h24": "-4.14"
+        },
+        "transactions": {
+          "m5": { "buys": 1, "sells": 1, "buyers": 1, "sellers": 1, "unique_traders": 2 },
+          "m15": { "buys": 1, "sells": 5, "buyers": 1, "sellers": 5, "unique_traders": 6 },
+          "m30": { "buys": 1, "sells": 5, "buyers": 1, "sellers": 5, "unique_traders": 6 },
+          "h1": { "buys": 9, "sells": 9, "buyers": 5, "sellers": 7, "unique_traders": 10 },
+          "h6": { "buys": 126, "sells": 129, "buyers": 65, "sellers": 51, "unique_traders": 96 },
+          "h24": { "buys": 258, "sells": 300, "buyers": 108, "sellers": 122, "unique_traders": 187 }
+        },
+        "volume_usd": {
+          "m5": "758.156214212",
+          "m15": "1508.9555050496",
+          "m30": "1508.9555050496",
+          "h1": "4314.1436458383",
+          "h6": "41185.9848609912",
+          "h24": "90345.7720370929"
+        },
+        "reserve_in_usd": "173269.6555"
+      },
+      "relationships": {
+        "base_token": {
+          "data": { "id": "solana_JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", "type": "token" }
+        },
+        "quote_token": {
+          "data": { "id": "solana_EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "type": "token" }
+        },
+        "dex": { "data": { "id": "meteora", "type": "dex" } }
+      }
+    }
+  ]
+}

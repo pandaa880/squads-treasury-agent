@@ -1,0 +1,302 @@
+# Architecture
+
+Status: D2 (devnet): Squads proposals, money maths, CoinGecko reads and treasury snapshots. Sections marked _planned_ are not built yet. Each PR
+updates this file.
+
+## System view
+
+```mermaid
+flowchart LR
+  subgraph Untrusted
+    CG[CoinGecko API]
+    LLM[LLM]
+    RPC[Solana RPC]
+    TG[Telegram]
+  end
+  subgraph Agent["Agent run (cron)"]
+    R[Read balances + prices] --> P[Policy engine: code]
+    P -->|breaches + allowed remedies| E[LLM explains, picks a remedy]
+    E --> C[Citation check]
+    C --> B[Build transfer: code]
+  end
+  subgraph Squads["Squads v4 multisig (on-chain)"]
+    PR[Proposal] -->|threshold of humans| X[Execute]
+    SL[Spending limit: capped]
+  end
+  CG --> R
+  RPC --> R
+  LLM <--> E
+  B -->|over the cap| PR
+  B -->|within the cap, planned| SL
+  C --> TG
+```
+
+Built so far: building and proposing a transfer, exact money maths, CoinGecko reads, the treasury
+snapshot and the policy engine (breaches + one combined remedy plan, `pnpm devnet:check`). Proposal
+review, LLM, citation check, spending limits and Telegram are _planned_ (D3–D4).
+
+## On-chain account model (Squads v4)
+
+- **Multisig account = the rules.** Members and their permissions (Initiate, Vote, Execute), the
+  threshold, a proposal counter, the time lock, an optional config authority and the rent collector.
+  It holds no funds.
+- **Vaults = where funds sit.** Each vault is an address derived from the multisig + an index (0–255).
+  A vault has **no private key**: only the Squads program can sign for it, in two cases: when a member
+  with Execute permission executes an approved proposal (after any time lock), or when a spending-limit
+  member uses a spending limit the members configured (capped amount, listed destinations).
+- **Members control vaults together, through proposals.** All vaults share the same members and
+  threshold. Vault 0 (operating) and vault 1 (reserve) are our convention, not a program concept.
+- **Our devnet setup:** threshold 2 of 3 humans, the agent with Initiate only, no config authority,
+  rent collector = the agent key, time lock 0 (60 s planned, see the D2 plan).
+
+```mermaid
+flowchart TB
+  subgraph MS["Multisig account (rules, no funds)"]
+    direction TB
+    M1["member-1: Initiate, Vote, Execute"]
+    M2["member-2: Initiate, Vote, Execute"]
+    M3["member-3: Initiate, Vote, Execute"]
+    AG["agent key: Initiate only"]
+    TH["threshold 2 · proposal counter · time lock"]
+  end
+  subgraph V0["Vault 0 (operating), no private key"]
+    T0["token accounts: tUSDC, tJUP, tBONK"]
+  end
+  subgraph V1["Vault 1 (reserve), no private key"]
+    T1["token accounts: tUSDC, tJUP, tBONK"]
+  end
+  P["Proposal #n + vault transaction"]
+  AG -->|creates| P
+  M1 -->|approves| P
+  M2 -->|approves| P
+  M1 -->|"executes (Execute permission)"| P
+  P -->|"approved, after time lock: program signs as vault 0"| V0
+  V0 -->|transfer| V1
+  MS -. "derives index 0" .-> V0
+  MS -. "derives index 1" .-> V1
+```
+
+The agent can only create proposals; approving and executing need Vote and Execute, which only the
+humans hold. The planned spending limit (ADR 0001) is the one capped exception.
+
+## Trust boundaries
+
+- **Trusted:** the members' keys, the Squads program, the policy file the members wrote.
+- **Untrusted:** the LLM, CoinGecko data, RPC, our cron runner, Telegram.
+- The agent key can only propose (and, later, spend within a member-set cap). See
+  [ADR 0001](adr/0001-agent-permissions.md).
+
+## Modules
+
+| Path                          | Role                                                                                                              |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `src/config.ts`               | Settings, keypair loading (never logged), Explorer links                                                          |
+| `src/money/index.ts`          | Exact price × amount maths: decimal strings → `bigint` micro-USD, bps, USD → base units (round down)              |
+| `src/solana/send.ts`          | Send one v0 transaction (optional lookup tables), confirm, throw on error                                         |
+| `src/squads/permissions.ts`   | `memberAll` (humans), `memberInitiateOnly` (agent)                                                                |
+| `src/squads/transfer.ts`      | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts                                      |
+| `src/squads/propose.ts`       | Vault transaction + proposal in one atomic transaction; vault/message check; status                               |
+| `src/squads/vote.ts`          | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)                                      |
+| `src/coingecko/client.ts`     | Pro or Demo GET: key only in the header, per-run cache, 429 backoff, 30 s timeout retried once, exact number text |
+| `src/coingecko/parse.ts`      | Runtime checks for the 3 onchain responses; bad fields → missing, never $0                                        |
+| `src/coingecko/market.ts`     | Prices (1 batched call) + risk + liquidity per token, in parallel; failures and null fields → problems            |
+| `src/treasury/balances.ts`    | Vault SOL + SPL balances from RPC; decimals from the mint account                                                 |
+| `src/treasury/snapshot.ts`    | Holdings valued at CoinGecko prices + market data + problems (pure builder)                                       |
+| `src/treasury/price-mints.ts` | Mainnet mint each devnet test token is priced by                                                                  |
+| `src/policy/load.ts`          | `policy.json` → typed `Policy`; every key required, unknown keys rejected, errors name the field                  |
+| `src/policy/freshness.ts`     | Snapshot problems → `missing_data`; sources older than `maxDataAgeSeconds` → `stale_data` (block transfers)       |
+| `src/policy/rebalance.ts`     | Runway then volatility: breaches + transfer remedies, rounded up, capped by balance, never SOL                    |
+| `src/policy/risk.ts`          | Alert-only rules: concentration, risky token (trusted issuers), thin liquidity, weak time lock                    |
+| `src/policy/evaluate.ts`      | Pure `evaluate(snapshot, policy, timeLock, now)` → `Plan` (breaches, remedies, `transfersBlocked`)                |
+| `src/squads/read.ts`          | Reads the multisig's time lock                                                                                    |
+| `src/devnet-state.ts`         | Public addresses from setup (`.devnet/state.json`, git-ignored)                                                   |
+| `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, `check`, CoinGecko fixtures and spec subset        |
+
+## Proposal flow
+
+```mermaid
+sequenceDiagram
+  participant A as Agent key (Initiate only)
+  participant S as Squads program
+  participant M as Members (2 of 3)
+  A->>S: vaultTransactionCreate + proposalCreate (one tx)
+  Note over S: Proposal Active
+  A--xS: proposalApprove / execute → Unauthorized (6004)
+  M->>S: proposalApprove × 2
+  Note over S: Proposal Approved
+  M->>S: vaultTransactionExecute (vault PDA signs the transfer)
+  Note over S: Executed
+  A->>S: vaultTransactionAccountsClose (permissionless) → rent back to the agent key
+```
+
+## Data model
+
+```ts
+// .devnet/state.json (public addresses only)
+type DevnetState = {
+  multisigPda?: string;
+  mints: {
+    symbol: "tUSDC" | "tJUP" | "tBONK";
+    mint: string;
+    decimals: number;
+    standsFor: string;
+  }[];
+};
+
+// Result of proposing
+type ProposalRef = {
+  multisigPda: PublicKey;
+  transactionIndex: bigint;
+  proposalPda: PublicKey;
+  signature: string;
+};
+```
+
+Amounts are integer base units (`bigint`) everywhere.
+
+```ts
+// src/treasury/snapshot.ts
+type ValuedHolding = {
+  vaultIndex: number;
+  symbol: string;
+  mint: string; // on this cluster ("native" for SOL)
+  priceMint: string; // mainnet mint CoinGecko prices it by
+  decimals: number; // from the mint account
+  amount: bigint; // base units, summed over every token account the vault owns
+  priceUsd: string | null; // exact decimal string; null = missing (never treated as $0)
+  valueMicroUsd: bigint | null;
+};
+type Snapshot = {
+  takenAt: string;
+  holdings: ValuedHolding[];
+  market: MarketData;
+  problems: string[];
+};
+
+// src/coingecko/market.ts: keyed by mainnet mint; every value carries its Source
+type MarketData = {
+  prices: { prices: Map<string, string>; missing: string[]; source: Source } | null;
+  risk: Map<string, TokenRisk>; // gtScore, mint/freeze authority "yes" | "no" | "unknown", holdersCount
+  liquidity: Map<string, TokenLiquidity>; // largest top-pool reserve, total reserve (USD strings)
+  problems: string[]; // failed calls and null/unknown fields; each becomes an alert
+};
+type Source = { endpoint: string; fetchedAt: string }; // cited in alerts (invariant 4)
+```
+
+## CoinGecko data (checked 2026-12-12)
+
+- Pro and Demo keys both work (`COINGECKO_API_PLAN`). The Demo spec has the same 3 endpoints at
+  `api.coingecko.com` with the header `x-cg-demo-api-key`.
+- Shapes come from the official OpenAPI spec, trimmed to our 3 endpoints in
+  `docs/coingecko/openapi-subset.json` (`pnpm coingecko:spec`). A test fails if a field we read
+  changes type there. Real responses are in `test/fixtures/coingecko/` (`pnpm coingecko:capture`).
+- Numbers are kept as exact source text: the client parses JSON with a reviver that returns each
+  number's original digits, so no price passes through a float.
+- One client per run: identical requests are fetched once (failed ones are not cached).
+- Differences from the spec seen in real responses:
+  - `mint_authority` / `freeze_authority` are `"yes"` / `"no"` (the spec only says "string"). USDC
+    has both `"yes"` (the issuer can mint and freeze), hence the policy's `trustedIssuers`.
+  - `last_trade_timestamp` is absent from both token_price and token data, so freshness is our own
+    fetch time.
+  - Prices carry up to ~63 fraction digits and `total_reserve_in_usd` up to ~150 characters. The
+    money module keeps 40 fraction digits (rounded down) and accepts up to 256 characters.
+- Unknown mints are left out of token_price; the info and token endpoints return 404.
+- Onchain endpoints can be slow: 17–32 s per call were measured on 2026-12-12 (the same key answered
+  `/simple/price` in 0.3 s). Hence the 30 s timeout, one retry and parallel calls.
+
+## Policy engine
+
+`policy.json` (repo root) is the members' policy; `evaluate` turns a snapshot into breaches and one
+combined plan. Vault 0 = operating, vault 1 = reserve; transfers only ever go between these two
+(invariant 3). A transfer between vaults cannot change the treasury's overall mix, so treasury-wide
+rules only alert.
+
+| Rule                                                                              | Breach                        | Remedy                                                                                                                                          |
+| --------------------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stablecoins in vault 0 ≥ `monthlyBurnUsd` × `operatingRunwayMonths`               | `operating_runway`            | transfer stablecoin reserve → operating, rounded up, capped by the reserve; alert if not fully covered                                          |
+| Non-stable share of vault 0 ≤ `operatingVolatileMaxBps` (after the runway top-up) | `operating_volatility`        | transfer the excess E = ⌈(10000·V − X·T) / (10000 − X)⌉ operating → reserve, largest holding first; SOL never moves; alert if not fully covered |
+| A non-stable token ≤ `maxTokenShareBps` of the whole treasury                     | `concentration`               | alert (a fix needs a swap)                                                                                                                      |
+| Freeze/mint authority (unless in `trustedIssuers`), GT score < `minGtScore`       | `risky_token`                 | alert                                                                                                                                           |
+| Top-pool liquidity ≥ `minPoolLiquidityUsd`                                        | `thin_liquidity`              | alert                                                                                                                                           |
+| Multisig time lock ≥ `minTimeLockSeconds`                                         | `weak_time_lock`              | alert                                                                                                                                           |
+| Any snapshot problem / source older than `maxDataAgeSeconds`                      | `missing_data` / `stale_data` | alert, and **every transfer is dropped** (invariant 5)                                                                                          |
+
+Every breach lists its `sources` (endpoint + fetch time) for the D3 citation check. All maths goes
+through `src/money` (`bigint` micro-USD, bps, base units). Stablecoins are exempt from the
+concentration rule (a mostly-stablecoin treasury is the goal). A `stablecoins` entry that is not a
+tracked token is `missing_data` (blocks transfers), so a typo can't turn the stablecoin into a
+"volatile" token the plan moves out. An unpriced holding and a policy vault missing from the snapshot
+are `missing_data` as well, so `evaluate` fails safe by itself; valuation helpers still throw on an
+unpriced holding as a backstop, and none treats it as $0. Tokens are grouped by mint (symbols are not
+unique on Solana); stablecoins are still named by symbol in `policy.json`.
+
+```mermaid
+flowchart LR
+  P[policy.json] --> L[loadPolicy]
+  S[snapshot] --> E[evaluate]
+  T[time lock] --> E
+  L --> E
+  E --> G{data fresh and complete?}
+  G -- no --> A[alerts only]
+  G -- yes --> R[runway] --> V[volatility on post-runway vault 0] --> PL[Plan]
+  A --> PL
+```
+
+## Devnet setup
+
+One multisig: 3 human members (all permissions), the agent key (Initiate only), threshold 2, time lock
+0, no config authority (config changes need the threshold), rent collector = agent key. Vault 0 =
+operating, vault 1 = reserve. Test tokens stand in for mainnet tokens (prices come from the mainnet
+token on CoinGecko): `tUSDC` → USDC, `tJUP` → JUP, `tBONK` → BONK. Vault 0 starts with 50,000 tUSDC,
+400,000 tJUP and 2,000,000,000 tBONK; vault 1 (reserve) gets 40,000 tUSDC once (recorded in
+`.devnet/state.json` as `reserveFunded`; setup always funds vault 1, so the devnet `policy.json`
+keeps `"reserve": 1`), so the demo shows runway, volatility, thin-liquidity and
+time-lock breaches.
+
+## Viewing it in a Squads UI (devnet)
+
+The main Squads app (app.squads.so) runs on mainnet. Squads' open-source minimal client
+([public-v4-client](https://github.com/Squads-Protocol/public-v4-client), hosted at
+backup.app.squads.so) reads everything from the RPC set on its Settings page: set it to
+`https://api.devnet.solana.com`, connect a member wallet on devnet, and it shows the members,
+permissions, vault balances (vault selector next to the vault address) and proposals.
+
+## Squads SDK usage vs the docs (checked 2026-12-11)
+
+Matches the [Squads TypeScript docs](https://docs.squads.so/main/development/typescript/overview):
+`multisigCreateV2` (not the deprecated `multisigCreate`) with the `createKey` and the creator both
+signing; `treasury` read from the program config account; vault PDA from `getVaultPda`; the inner
+message uses the vault PDA as `payerKey`; `ephemeralSigners: 0`; next index = multisig
+`transactionIndex + 1` (we keep it a `bigint`; the docs' examples convert through `Number`).
+
+Deliberate differences:
+
+- `vaultTransactionCreate` and `proposalCreate` go in one transaction (the docs send them
+  separately), so there is never a vault transaction without its proposal.
+- `rentCollector` is the agent key, not `null`, so proposal rent can be reclaimed (ADR 0001).
+- The docs' comment says creating a proposal needs Vote permission "at minimum"; on devnet our
+  Initiate-only key creates proposals and is refused on vote and execute, which is the behaviour we
+  rely on.
+- Close accounts and spending-limit use are not covered by the docs; we follow the SDK types.
+
+## Releases
+
+[release-please](https://github.com/googleapis/release-please-action) runs on `main`
+(`.github/workflows/release-please.yml`). Work lands on `develop` through squashed PRs with
+conventional titles. At a milestone, a `develop` → `main` PR is merged **with a merge commit**, so each
+feature stays a separate changelog entry. release-please then opens a release PR (version bump +
+`CHANGELOG.md`); merging it tags `vX.Y.Z` and publishes the GitHub release. Before 1.0,
+`bump-minor-pre-major` makes breaking changes bump the minor version.
+
+Planned: 0.1.0 after the policy engine, 0.2.0 after D3/D4 (LLM, Telegram, proposal review, spending
+limits), 1.0.0 at hackathon submission.
+
+## Known limits / next
+
+- The destination token account must exist (setup creates it). D2: check or create it before proposing.
+- Open-proposal detection (invariant 6) must treat `transactionIndex <= staleTransactionIndex` as stale.
+- Two proposals racing for the same index: the second fails (`InvalidTransactionIndex`). D2: bounded
+  retry after re-checking open proposals.
+- Errors are raw (`{"Custom":6004}`). Later: decode with the SDK's error helpers.
+- Classic SPL Token only (`TOKEN_PROGRAM_ID`). A Token-2022 mint would derive the wrong token account;
+  add a `tokenProgramId` (read from the mint's owner) before supporting such tokens on mainnet.
