@@ -17,7 +17,8 @@
     "coingecko:spec": "node scripts/coingecko-spec-subset.ts",
     "snapshot": "node --env-file-if-exists=.env scripts/snapshot.ts",
     "eval": "node evals/run.ts",
-    "eval:live": "node --env-file-if-exists=.env evals/run.ts --live"
+    "eval:live": "node --env-file-if-exists=.env evals/run.ts --live",
+    "devnet:check": "node --env-file-if-exists=.env scripts/check.ts"
   },
   "dependencies": {
     "@solana/spl-token": "0.4.15",
