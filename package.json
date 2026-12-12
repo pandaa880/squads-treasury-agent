@@ -13,6 +13,8 @@
     "devnet:propose": "node --env-file-if-exists=.env scripts/propose-transfer.ts",
     "devnet:vote": "node --env-file-if-exists=.env scripts/vote.ts",
     "devnet:prove": "node --env-file-if-exists=.env scripts/prove-agent-limits.ts",
+    "devnet:review": "node --env-file-if-exists=.env scripts/review.ts",
+    "devnet:demo-suspicious": "node --env-file-if-exists=.env scripts/propose-suspicious.ts",
     "coingecko:capture": "node --env-file-if-exists=.env scripts/capture-coingecko-fixtures.ts",
     "coingecko:spec": "node scripts/coingecko-spec-subset.ts",
     "snapshot": "node --env-file-if-exists=.env scripts/snapshot.ts",

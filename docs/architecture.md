@@ -32,8 +32,9 @@ flowchart LR
 ```
 
 Built so far: building and proposing a transfer, exact money maths, CoinGecko reads, the treasury
-snapshot and the policy engine (breaches + one combined remedy plan, `pnpm devnet:check`). Proposal
-review, LLM, citation check, spending limits and Telegram are _planned_ (D3–D4).
+snapshot, the policy engine (breaches + one combined remedy plan, `pnpm devnet:check`) and proposal
+review (`pnpm devnet:review`). LLM, citation check, spending limits and Telegram are _planned_
+(D3–D4).
 
 ## On-chain account model (Squads v4)
 
@@ -88,29 +89,117 @@ humans hold. The planned spending limit (ADR 0001) is the one capped exception.
 
 ## Modules
 
-| Path                          | Role                                                                                                              |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `src/config.ts`               | Settings, keypair loading (never logged), Explorer links                                                          |
-| `src/money/index.ts`          | Exact price × amount maths: decimal strings → `bigint` micro-USD, bps, USD → base units (round down)              |
-| `src/solana/send.ts`          | Send one v0 transaction (optional lookup tables), confirm, throw on error                                         |
-| `src/squads/permissions.ts`   | `memberAll` (humans), `memberInitiateOnly` (agent)                                                                |
-| `src/squads/transfer.ts`      | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts                                      |
-| `src/squads/propose.ts`       | Vault transaction + proposal in one atomic transaction; vault/message check; status                               |
-| `src/squads/vote.ts`          | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)                                      |
-| `src/coingecko/client.ts`     | Pro or Demo GET: key only in the header, per-run cache, 429 backoff, 30 s timeout retried once, exact number text |
-| `src/coingecko/parse.ts`      | Runtime checks for the 3 onchain responses; bad fields → missing, never $0                                        |
-| `src/coingecko/market.ts`     | Prices (1 batched call) + risk + liquidity per token, in parallel; failures and null fields → problems            |
-| `src/treasury/balances.ts`    | Vault SOL + SPL balances from RPC; decimals from the mint account                                                 |
-| `src/treasury/snapshot.ts`    | Holdings valued at CoinGecko prices + market data + problems (pure builder)                                       |
-| `src/treasury/price-mints.ts` | Mainnet mint each devnet test token is priced by                                                                  |
-| `src/policy/load.ts`          | `policy.json` → typed `Policy`; every key required, unknown keys rejected, errors name the field                  |
-| `src/policy/freshness.ts`     | Snapshot problems → `missing_data`; sources older than `maxDataAgeSeconds` → `stale_data` (block transfers)       |
-| `src/policy/rebalance.ts`     | Runway then volatility: breaches + transfer remedies, rounded up, capped by balance, never SOL                    |
-| `src/policy/risk.ts`          | Alert-only rules: concentration, risky token (trusted issuers), thin liquidity, weak time lock                    |
-| `src/policy/evaluate.ts`      | Pure `evaluate(snapshot, policy, timeLock, now)` → `Plan` (breaches, remedies, `transfersBlocked`)                |
-| `src/squads/read.ts`          | Reads the multisig's time lock                                                                                    |
-| `src/devnet-state.ts`         | Public addresses from setup (`.devnet/state.json`, git-ignored)                                                   |
-| `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, `check`, CoinGecko fixtures and spec subset        |
+| Path                          | Role                                                                                                                                                           |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/config.ts`               | Settings, keypair loading (never logged), Explorer links                                                                                                       |
+| `src/money/index.ts`          | Exact price × amount maths: decimal strings → `bigint` micro-USD, bps, USD → base units (round down)                                                           |
+| `src/solana/send.ts`          | Send one v0 transaction (optional lookup tables), confirm, throw on error                                                                                      |
+| `src/squads/permissions.ts`   | `memberAll` (humans), `memberInitiateOnly` (agent)                                                                                                             |
+| `src/squads/transfer.ts`      | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts                                                                                   |
+| `src/squads/propose.ts`       | Vault transaction + proposal in one atomic transaction; vault/message check; status                                                                            |
+| `src/squads/vote.ts`          | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)                                                                                   |
+| `src/coingecko/client.ts`     | Pro or Demo GET: key only in the header, per-run cache, 429 backoff, 30 s timeout retried once, exact number text                                              |
+| `src/coingecko/parse.ts`      | Runtime checks for the 3 onchain responses; bad fields → missing, never $0                                                                                     |
+| `src/coingecko/market.ts`     | Prices (1 batched call) + risk + liquidity per token, in parallel; failures and null fields → problems                                                         |
+| `src/treasury/balances.ts`    | Vault SOL + SPL balances from RPC; decimals from the mint account                                                                                              |
+| `src/treasury/snapshot.ts`    | Holdings valued at CoinGecko prices + market data + problems (pure builder)                                                                                    |
+| `src/treasury/price-mints.ts` | Mainnet mint each devnet test token is priced by                                                                                                               |
+| `src/policy/load.ts`          | `policy.json` → typed `Policy`; every key required, unknown keys rejected, errors name the field                                                               |
+| `src/policy/freshness.ts`     | Snapshot problems → `missing_data`; sources older than `maxDataAgeSeconds` → `stale_data` (block transfers)                                                    |
+| `src/policy/rebalance.ts`     | Runway then volatility: breaches + transfer remedies, rounded up, capped by balance, never SOL                                                                 |
+| `src/policy/risk.ts`          | Alert-only rules: concentration, risky token (trusted issuers), thin liquidity, weak time lock                                                                 |
+| `src/policy/evaluate.ts`      | Pure `evaluate(snapshot, policy, timeLock, now)` → `Plan` (breaches, remedies, `transfersBlocked`)                                                             |
+| `src/squads/read.ts`          | Reads the multisig's time lock                                                                                                                                 |
+| `src/review/load.ts`          | Batched reads: multisig, open proposals + vault/config/batch transactions, lookup tables, touched accounts; owner and discriminator checked                    |
+| `src/review/keys.ts`          | Account keys of a stored vault message, incl. lookup tables; unreadable entries stay `null`                                                                    |
+| `src/review/decode-vault.ts`  | Inner instructions → actions: Token / Token-2022 transfers (incl. with fee), approve, setAuthority, close, burn, mint; System SOL moves and assign; ATA create |
+| `src/review/rules-vault.ts`   | Destination allowlist, transfer size vs treasury, vault token-account control, unknown programs                                                                |
+| `src/review/rules-config.ts`  | Config actions vs current settings (threshold, members, time lock, spending limits, rent collector)                                                            |
+| `src/review/review.ts`        | `reviewPendingProposals`: load → decode → rules → findings with cited facts, approval stage                                                                    |
+| `src/review/policy.ts`        | `ReviewPolicy` from the policy's `vaults` + `maxSingleTransferBps` (default 10%); validator                                                                    |
+| `src/review/pricing.ts`       | Treasury total and prices from a snapshot, for the size rule                                                                                                   |
+| `src/demo/suspicious.ts`      | Demo-only builders: vault → outside transfer, add-member + lower-threshold config actions                                                                      |
+| `src/devnet-state.ts`         | Public addresses from setup (`.devnet/state.json`, git-ignored)                                                                                                |
+| `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, `check`, `review`, `propose-suspicious`, CoinGecko fixtures and spec subset                     |
+
+## Proposal review
+
+A second pair of eyes on every pending proposal, before the second approval. Read-only: it never
+votes. `pnpm devnet:review` prints the findings for the devnet multisig.
+
+```mermaid
+flowchart LR
+  MS[Multisig account] --> IDX["indexes stale+1 .. transactionIndex"]
+  IDX --> P["Proposal + transaction accounts (one batched read)"]
+  P -->|Active or Approved| T{kind}
+  T -->|vault| K[Resolve keys + lookup tables] --> D[Decode inner instructions]
+  D --> O[Destination owners: created ATA, vault ATA, else token account read]
+  O --> RV[Vault rules]
+  T -->|config| RC[Config rules vs current settings]
+  SNAP[Treasury snapshot: CoinGecko prices] -.optional.-> RV
+  RV --> F["Findings + facts (source, fetchedAt)"]
+  RC --> F
+```
+
+| Rule                                                                                                | Severity |
+| --------------------------------------------------------------------------------------------------- | -------- |
+| Threshold lowered; member added with Vote or Execute; time lock reduced                             | critical |
+| Spending limit added; rent collector changed                                                        | critical |
+| `setAuthority` / `approve` / `closeAccount` on a vault token account or signed by the vault         | critical |
+| Burn from a vault account; mint with the vault as authority; System `assign` on a vault             | critical |
+| Unknown program with a vault or vault token account among its accounts                              | critical |
+| Destination owner (read on chain) not an allowlisted vault (policy `vaults`)                        | high     |
+| Destination owner unreadable; vault destination with an outside delegate or close authority         | high     |
+| Outside transfer > `maxSingleTransferBps`; several outside transfers summing above it               | high     |
+| Other unknown programs; undecoded Token/System instructions; confidential transfers; mint by others | high     |
+| Unknown Token-2022 transfer-hook program; unresolved lookup table or program                        | high     |
+| Missing or unreadable proposal, transaction or batch transaction; unknown config action             | high     |
+| Threshold or time lock raised; member removed; vault pays rent for an outsider's ATA                | medium   |
+| Own-vault transfer above the limit; unpriced transfer                                               | info     |
+| Initiate-only member; limit removed; no-op change; approvals ≥ threshold − 1; approved              | info     |
+
+- Every finding carries `facts` (`label`, `value`, `source: { endpoint, fetchedAt }`): chain facts
+  cite `rpc:<account kind>`, prices cite the CoinGecko endpoint, so the D3 citation checker can check
+  numbers the LLM repeats.
+- RPC is untrusted: accounts are decoded only after their owner program and discriminator match;
+  one that fails to decode becomes a high finding, never a silent skip.
+- Owners always come from the chain: a destination's owner, mint, delegate and close authority are
+  read from its token account (a vault ATA can be reassigned on classic SPL Token). The only exception
+  is an account created in the same message by an associated-token-account create whose token program
+  and derivation check out.
+- All indexes `1..transactionIndex` are read: stale Active proposals are dropped, but Approved and
+  Executing ones at or below the stale index stay (they can still execute). Batches are decoded
+  transaction by transaction with the same rules.
+- SOL moves: System `transfer`, `createAccount(WithSeed)`, `transferWithSeed`, `withdrawNonceAccount`.
+- Account order of a stored message: static keys, then every lookup table's writable entries, then
+  every readonly entry (how `@solana/web3.js` compiles the indexes).
+- Sizes compare exactly (`value × 10000 > limit × total`) in `bigint` micro-USD; a missing price or an
+  incomplete treasury total is "unpriced", never $0.
+- `pnpm devnet:demo-suspicious` (demo video only) has a member propose a vault 0 → outside-address
+  transfer and an add-member + lower-threshold config change. Members reject both afterwards.
+
+```ts
+type Finding = {
+  proposalIndex: bigint;
+  severity: "critical" | "high" | "medium" | "info";
+  kind: FindingKind; // e.g. "outside_destination", "threshold_lowered"
+  message: string;
+  facts: { label: string; value: string; source: { endpoint: string; fetchedAt: string } }[];
+};
+type ProposalReview = {
+  index: bigint;
+  transactionKind: "vault" | "batch" | "config" | "unreadable";
+  status: "Active" | "Approved" | "Executing" | "Unreadable";
+  approvals: number;
+  threshold: number;
+  stage: "needs_approvals" | "one_approval_from_execution" | "approved";
+  findings: Finding[]; // most severe first
+};
+type ReviewPolicy = { allowedVaultIndexes: number[]; maxSingleTransferBps: bigint };
+```
+
+Limits: "vault" means the allowlisted vaults plus the proposal's own vault (other vault indexes of
+the multisig count as outside); every index from 1 is read on each run (fine at devnet scale).
 
 ## Proposal flow
 
