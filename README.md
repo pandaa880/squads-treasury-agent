@@ -15,11 +15,11 @@ never decoded it. The agent:
 - **drafts the fix** as a Squads proposal (for example, top up the operating vault from the reserve)
   that members approve; small routine moves can run within an on-chain cap the members set.
 
-> **Status: D2 (devnet).** Agent proposals work end to end; treasury snapshots with live CoinGecko
-> data work (`pnpm snapshot`), and the policy engine turns them into breaches and a remedy plan
-> (`pnpm devnet:check`). Proposal review, LLM explanation, Telegram alerts and spending limits are
-> being built. Entry for the Long Tail hackathon (CoinGecko × Superteam),
-> AI Agents track.
+> **Status: D4 (devnet).** One command runs the whole agent: snapshot with live CoinGecko data,
+> policy check, review of pending proposals, a cited explanation, idempotent proposals or a capped
+> spending-limit move, a Telegram alert and a static report page (`pnpm run:agent`). A GitHub
+> Actions cron runs it every 6 hours. Entry for the Long Tail hackathon (CoinGecko × Superteam), AI
+> Agents track.
 
 ## Why you can trust it with a treasury
 
@@ -76,6 +76,44 @@ Devnet tokens have no market, so test tokens stand in for mainnet ones: `tUSDC` 
 `tJUP` → JUP, `tBONK` → BONK. Prices and risk data come from the mainnet token on CoinGecko.
 
 Market data: [CoinGecko](https://www.coingecko.com) onchain API (GeckoTerminal data).
+
+## Run it
+
+One agent run: read the treasury, evaluate `policy.json`, review pending proposals, explain (LLM,
+or the code template when `LLM_*` is unset), act within limits, write `site/report.json` and
+`site/index.html`, and notify.
+
+```sh
+pnpm run:agent --dry-run   # builds and prints every action, sends nothing on chain
+pnpm run:agent             # proposes on devnet (or moves within the spending limit, if one exists)
+pnpm telegram:test         # sends one test message
+```
+
+- Without `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` the message is printed instead.
+- A transfer already covered by an open proposal is reported as "already proposed #n", never
+  proposed twice. Stale or missing data means alerts only.
+- The exit code is non-zero only when something broke (a read, a send, the notification); a breach
+  is not a failure.
+
+**Cron (GitHub Actions).** `.github/workflows/agent.yml` runs every 6 hours and on demand (Actions →
+agent → Run workflow, with a dry-run switch), then publishes `site/` to GitHub Pages. Set the
+secrets once (each command prompts for the value; nothing goes in the repo):
+
+```sh
+gh secret set COINGECKO_API_KEY
+gh variable set COINGECKO_API_PLAN --body demo   # or pro
+gh secret set LLM_BASE_URL
+gh secret set LLM_API_KEY
+gh secret set LLM_MODEL
+gh secret set TELEGRAM_BOT_TOKEN
+gh secret set TELEGRAM_CHAT_ID
+gh secret set PROPOSER_KEYPAIR_JSON < ~/.config/treasury-agent/proposer.json
+gh secret set DEVNET_STATE_JSON < .devnet/state.json
+gh secret set SOLANA_RPC_URL
+```
+
+Then enable Pages with "GitHub Actions" as the source (Settings → Pages). `DEVNET_STATE_JSON` holds
+only public addresses; it replaces the git-ignored `.devnet/state.json` on the runner.
 
 ## Evals
 
