@@ -27,13 +27,13 @@ flowchart LR
   RPC --> R
   LLM <--> E
   B -->|over the cap| PR
-  B -->|within the cap, planned| SL
+  B -->|within the cap| SL
   C --> TG
 ```
 
 Built so far: building and proposing a transfer, exact money maths, CoinGecko reads and the
-treasury snapshot. Policy, proposal review, LLM, citation check, spending limits and Telegram are
-_planned_ (D2–D4).
+treasury snapshot, the spending-limit route (built, not yet run on devnet). Policy, proposal review,
+LLM, citation check and Telegram are _planned_ (D2–D4).
 
 ## On-chain account model (Squads v4)
 
@@ -77,7 +77,7 @@ flowchart TB
 ```
 
 The agent can only create proposals; approving and executing need Vote and Execute, which only the
-humans hold. The planned spending limit (ADR 0001) is the one capped exception.
+humans hold. The spending limit (ADR 0001, section below) is the one capped exception.
 
 ## Trust boundaries
 
@@ -113,15 +113,44 @@ sequenceDiagram
   participant A as Agent key (Initiate only)
   participant S as Squads program
   participant M as Members (2 of 3)
-  A->>S: vaultTransactionCreate + proposalCreate (one tx)
-  Note over S: Proposal Active
-  A--xS: proposalApprove / execute → Unauthorized (6004)
-  M->>S: proposalApprove × 2
-  Note over S: Proposal Approved
-  M->>S: vaultTransactionExecute (vault PDA signs the transfer)
-  Note over S: Executed
-  A->>S: vaultTransactionAccountsClose (permissionless) → rent back to the agent key
+  A->>A: chooseRoute(transfer, spending limit)
+  alt runway top-up within the cap (tUSDC, vault 1 → 0)
+    A->>S: spendingLimitUse (agent signs alone)
+    Note over S: checks member, mint, destination, cap after reset; vault PDA signs the transfer
+  else anything else (over the cap, volatility move, no limit, data blocked)
+    A->>S: vaultTransactionCreate + proposalCreate (one tx)
+    Note over S: Proposal Active
+    A--xS: proposalApprove / execute → Unauthorized (6004)
+    M->>S: proposalApprove × 2
+    Note over S: Proposal Approved
+    M->>S: vaultTransactionExecute (vault PDA signs the transfer)
+    Note over S: Executed
+    A->>S: vaultTransactionAccountsClose (permissionless) → rent back to the agent key
+  end
 ```
+
+## Spending limit (ADR 0001, option B)
+
+- **Set by members only.** `pnpm devnet:spending-limit`: member-1 creates a config proposal with one
+  `AddSpendingLimit` action (`configTransactionCreate` + `proposalCreate` in one transaction), two
+  members approve, member-1 executes and pays the limit account's rent. Our multisig has no config
+  authority, so the threshold vote is the only way to add, change or remove a limit.
+- **What it allows.** One mint (tUSDC), from the reserve vault 1, to the operating vault 0 only
+  (destination = vault 0 PDA, the owner of its token account), up to the cap per day (default 2,000
+  tUSDC, to be confirmed). Its only member is the agent key. This is the runway top-up; volatility
+  moves (volatile tokens, vault 0 → 1) stay proposals.
+- **Routing.** `chooseRoute` (pure) picks the limit only when the program would accept the move:
+  same multisig, agent is a limit member, same mint and source vault, destination listed (a limit
+  with no destination list is never used), amount within what is left after the period reset
+  (strictly more than one period since `lastReset`, cluster time), amount exact as a JS number, and
+  the policy run has fresh data. Otherwise it returns `proposal` with a reason for the alert.
+- **Use.** `pnpm devnet:spend <amount>`: the agent signs `spendingLimitUse` alone (no Vote/Execute);
+  decimals come from the mint account; the destination token account must exist.
+- **Files:** `src/squads/spending-limit.ts` (add-limit config proposal + execute, read state,
+  period reset, `chooseRoute`, agent `spendingLimitUse`), `scripts/add-spending-limit.ts`,
+  `scripts/spend.ts`, `parseUnits` in `src/money/index.ts` (kept out of the module table to avoid
+  re-aligning it).
+- **Worst case with a leaked agent key:** the cap per day, reserve → operating, inside the multisig.
 
 ## Data model
 
@@ -137,6 +166,14 @@ type DevnetState = {
   }[];
 };
 
+// .devnet/state.json, after `pnpm devnet:spending-limit`
+type SpendingLimitRef = {
+  address: string;
+  symbol: string;
+  vaultIndex: number;
+  destinationVaultIndex: number;
+};
+
 // Result of proposing
 type ProposalRef = {
   multisigPda: PublicKey;
@@ -147,6 +184,30 @@ type ProposalRef = {
 ```
 
 Amounts are integer base units (`bigint`) everywhere.
+
+```ts
+// src/squads/spending-limit.ts
+type TransferIntent = {
+  mint: string;
+  decimals: number;
+  amount: bigint;
+  fromVault: number;
+  toVault: number;
+}; // policy Transfer fits
+type SpendingLimitState = {
+  address: PublicKey;
+  multisig: PublicKey;
+  vaultIndex: number;
+  mint: PublicKey;
+  amount: bigint;
+  remainingAmount: bigint;
+  lastReset: bigint; // unix seconds
+  period: "OneTime" | "Day" | "Week" | "Month";
+  members: PublicKey[];
+  destinations: PublicKey[];
+};
+type RouteDecision = { route: "spending_limit" } | { route: "proposal"; reason: ProposalReason };
+```
 
 ```ts
 // src/treasury/snapshot.ts

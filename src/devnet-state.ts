@@ -9,8 +9,17 @@ export type TestMint = {
   standsFor: string;
 };
 
+/** The spending limit added by scripts/add-spending-limit.ts (public addresses only). */
+export type SpendingLimitRef = {
+  address: string;
+  symbol: string;
+  vaultIndex: number;
+  destinationVaultIndex: number;
+};
+
 export type DevnetState = {
   multisigPda?: string;
+  spendingLimit?: SpendingLimitRef;
   mints: TestMint[];
 };
 
