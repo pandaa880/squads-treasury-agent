@@ -75,6 +75,10 @@ client), set Settings → RPC to `https://api.devnet.solana.com`, and connect a 
 Devnet tokens have no market, so test tokens stand in for mainnet ones: `tUSDC` → USDC,
 `tJUP` → JUP, `tBONK` → BONK. Prices and risk data come from the mainnet token on CoinGecko.
 
+Report page: `pnpm report:render report.json site/index.html` validates a run report and writes a
+static page plus `site/report.css` (Tailwind CSS 4, built by its CLI; no hand-written CSS). Try it
+with `test/fixtures/report/sample-report.json`.
+
 Market data: [CoinGecko](https://www.coingecko.com) onchain API (GeckoTerminal data).
 
 ## Run it

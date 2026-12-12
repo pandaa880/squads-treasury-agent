@@ -33,5 +33,5 @@ CLAUDE.local.md
 .devnet/
 .vitest/
 
-# Agent run output (published to GitHub Pages by the cron)
+# Agent run output and the generated report page (pnpm run:agent, pnpm report:render)
 site/

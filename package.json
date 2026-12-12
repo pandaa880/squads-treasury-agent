@@ -21,10 +21,11 @@
     "coingecko:spec": "node scripts/coingecko-spec-subset.ts",
     "snapshot": "node --env-file-if-exists=.env scripts/snapshot.ts",
     "devnet:check": "node --env-file-if-exists=.env scripts/check.ts",
-    "report:render": "node scripts/render-report.ts",
+    "report:css": "tailwindcss -i src/report/tailwind.css -o site/report.css --minify",
+    "report:render": "pnpm report:css && node scripts/render-report.ts",
     "eval": "node evals/run.ts",
     "eval:live": "node --env-file-if-exists=.env evals/run.ts --live",
-    "run:agent": "node --env-file-if-exists=.env scripts/run-agent.ts",
+    "run:agent": "pnpm report:css && node --env-file-if-exists=.env scripts/run-agent.ts",
     "telegram:test": "node --env-file-if-exists=.env scripts/telegram-test.ts"
   },
   "dependencies": {
@@ -33,9 +34,11 @@
     "@sqds/multisig": "2.1.4"
   },
   "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
     "@types/node": "24.19.4",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
+    "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },
