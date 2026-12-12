@@ -16,7 +16,8 @@
     "coingecko:capture": "node --env-file-if-exists=.env scripts/capture-coingecko-fixtures.ts",
     "coingecko:spec": "node scripts/coingecko-spec-subset.ts",
     "snapshot": "node --env-file-if-exists=.env scripts/snapshot.ts",
-    "devnet:check": "node --env-file-if-exists=.env scripts/check.ts"
+    "devnet:check": "node --env-file-if-exists=.env scripts/check.ts",
+    "report:render": "node scripts/render-report.ts"
   },
   "dependencies": {
     "@solana/spl-token": "0.4.15",

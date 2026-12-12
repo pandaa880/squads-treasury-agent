@@ -109,6 +109,7 @@ humans hold. The planned spending limit (ADR 0001) is the one capped exception.
 | `src/policy/risk.ts`          | Alert-only rules: concentration, risky token (trusted issuers), thin liquidity, weak time lock                    |
 | `src/policy/evaluate.ts`      | Pure `evaluate(snapshot, policy, timeLock, now)` → `Plan` (breaches, remedies, `transfersBlocked`)                |
 | `src/squads/read.ts`          | Reads the multisig's time lock                                                                                    |
+| `src/report/render.ts`        | Pure: one run report (JSON, display strings) → self-contained static HTML; escapes all text, https-only links, CoinGecko attribution |
 | `src/devnet-state.ts`         | Public addresses from setup (`.devnet/state.json`, git-ignored)                                                   |
 | `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, `check`, CoinGecko fixtures and spec subset        |
 

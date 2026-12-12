@@ -1,0 +1,73 @@
+{
+  "generatedAt": "2026-12-12T09:30:00.000Z",
+  "cluster": "devnet",
+  "multisigLabel": "Demo treasury (devnet)",
+  "holdings": [
+    {
+      "vault": 0,
+      "symbol": "tUSDC",
+      "standsFor": "USDC",
+      "amount": "1,250.00",
+      "valueUsd": "1,250.50"
+    },
+    {
+      "vault": 0,
+      "symbol": "tJUP",
+      "standsFor": "JUP",
+      "amount": "800.000000",
+      "valueUsd": "720.00"
+    },
+    {
+      "vault": 1,
+      "symbol": "tUSDC",
+      "standsFor": "USDC",
+      "amount": "5,000.00",
+      "valueUsd": "5,000.00"
+    },
+    { "vault": 1, "symbol": "tBONK", "standsFor": "BONK", "amount": "50,000,000", "valueUsd": null }
+  ],
+  "breaches": [
+    {
+      "kind": "concentration",
+      "text": "tUSDC is 61% of vault 0, over the 50% cap the policy allows.",
+      "sources": [
+        {
+          "endpoint": "https://api.coingecko.com/api/v3/onchain/simple/networks/solana/token_price/ExampleMultisig1111111111111111111111111111",
+          "fetchedAt": "2026-12-12T09:29:58.000Z"
+        }
+      ]
+    }
+  ],
+  "remedies": [
+    {
+      "kind": "transfer",
+      "text": "Move 1,000 tUSDC from vault 0 to vault 1 to bring the concentration back under 50%."
+    },
+    { "kind": "alert", "text": "tBONK has no usable price; review it before any transfer." }
+  ],
+  "transfersBlocked": false,
+  "explanation": {
+    "text": "Vault 0 holds most of the treasury in tUSDC. Shifting a portion into the reserve keeps the operating vault below the concentration cap.",
+    "explainedBy": "template"
+  },
+  "proposals": [
+    {
+      "index": "3",
+      "status": "Active",
+      "url": "https://app.squads.so/example-proposal-3",
+      "summary": "Top up the vault 1 reserve from the vault 0 operating balance."
+    }
+  ],
+  "reviewFindings": [
+    {
+      "proposalIndex": "3",
+      "severity": "medium",
+      "message": "Destination is an allowlisted vault; verify the amount before the second approval."
+    },
+    {
+      "proposalIndex": "3",
+      "severity": "info",
+      "message": "Proposal status read from the Squads program on devnet."
+    }
+  ]
+}
