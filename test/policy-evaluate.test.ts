@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fetchMarket } from "../src/coingecko/market.ts";
 import { shareBps, valueMicroUsd } from "../src/money/index.ts";
 import { evaluate } from "../src/policy/evaluate.ts";
+import { valueOf } from "../src/policy/values.ts";
 import type { Breach, BreachKind, Plan, Policy, Transfer } from "../src/policy/types.ts";
 import type { Holding } from "../src/treasury/balances.ts";
 import { buildSnapshot, type Snapshot } from "../src/treasury/snapshot.ts";
@@ -113,7 +114,8 @@ describe("evaluate: operating runway", () => {
     );
     const plan = run(snap);
     const [t] = transfers(plan);
-    const shortfall = 60_000n * USD - (snap.holdings[0]?.valueMicroUsd ?? 0n);
+    const usdc0 = snap.holdings.find((h) => h.vaultIndex === 0 && h.symbol === "tUSDC");
+    const shortfall = 60_000n * USD - (usdc0?.valueMicroUsd ?? 0n);
     expect(t && valueMicroUsd(t.amount, 6, "0.9997")).toBeGreaterThanOrEqual(shortfall);
     expect(t && valueMicroUsd(t.amount - 1n, 6, "0.9997")).toBeLessThan(shortfall);
     expect(breach(plan, "operating_runway").shortfallAfterPlanMicroUsd).toBe(0n);
@@ -189,6 +191,19 @@ describe("evaluate: operating volatility", () => {
       ["operating_volatility", "tJUP", 17_142_857_143n],
     ]);
     expect(vault0ShareBps(applyTransfers(holdings, plan))).toBeLessThanOrEqual(3000n);
+  });
+});
+
+describe("evaluate: tokens are told apart by mint, not symbol", () => {
+  it("two mints sharing a symbol are checked separately", () => {
+    const other = { ...holdWhole(0, "tJUP", 1_000n), mint: "devnet-other", priceMint: MINTS.BONK };
+    const market = testMarket({
+      risk: { tJUP: { freezeAuthority: "yes" } },
+      topPoolUsd: { tBONK: "1000" }, // the second "tJUP" is priced and risk-checked as BONK
+    });
+    const plan = run(testSnapshot([...HEALTHY, other], market));
+    expect(plan.breaches.filter((b) => b.kind === "risky_token")).toHaveLength(1);
+    expect(breach(plan, "thin_liquidity")).toMatchObject({ symbol: "tJUP" });
   });
 });
 
@@ -314,11 +329,45 @@ describe("evaluate: missing or stale data (invariant 5)", () => {
     expect(breach(plan, "missing_data").what).toMatch(/stablecoin "USDC"/);
   });
 
-  it("an unpriced holding that slipped past the gate throws, never counts as $0", () => {
+  it("an unpriced holding with no matching problem still blocks transfers, never $0", () => {
     const market = testMarket();
     market.prices?.prices.delete(MINTS.USDC);
     const snap = buildSnapshot(SHORT, market, FETCHED_AT); // problems left empty on purpose
-    expect(() => run(snap)).toThrow(/unpriced/);
+    const plan = run(snap);
+    expect(plan.transfersBlocked).toBe(true);
+    expect(transfers(plan)).toEqual([]);
+    expect(breach(plan, "missing_data").what).toMatch(/no price for tUSDC in vault 0/);
+  });
+
+  it("valueOf stays a hard assertion behind the gate", () => {
+    const [h] = buildSnapshot(
+      [holdWhole(0, "tUSDC", 1n)],
+      { ...testMarket(), prices: null },
+      FETCHED_AT,
+    ).holdings;
+    expect(() => h && valueOf(h)).toThrow(/unpriced/);
+  });
+
+  it("a policy vault missing from the snapshot blocks transfers (never looks like $0)", () => {
+    const plan = run(testSnapshot(SHORT), testPolicy({ vaults: { operating: 2, reserve: 1 } }));
+    expect(plan.transfersBlocked).toBe(true);
+    expect(transfers(plan)).toEqual([]);
+    expect(breach(plan, "missing_data").what).toMatch(/vault 2/);
+  });
+
+  it.each([
+    ["300 s old", -300_000, false],
+    ["300.5 s old", -300_500, true],
+    ["300.5 s in the future", 300_500, true],
+  ])("data %s: stale = %s (exact, symmetric)", (_, offsetMs, stale) => {
+    const market = testMarket();
+    if (market.prices)
+      market.prices.source = {
+        ...market.prices.source,
+        fetchedAt: new Date(NOW.getTime() + offsetMs).toISOString(),
+      };
+    const plan = run(testSnapshot(SHORT, market));
+    expect(kinds(plan).includes("stale_data")).toBe(stale);
   });
 
   it.each([
@@ -363,7 +412,7 @@ describe("evaluate: captured CoinGecko data (demo treasury)", () => {
   it("finds runway, volatility, thin BONK liquidity and the weak time lock; USDC is trusted", async () => {
     const market = await fetchMarket(fixtureClient, [MINTS.USDC, MINTS.JUP, MINTS.BONK, MINTS.SOL]);
     const holdings = [
-      hold(0, "SOL", 0n),
+      holdWhole(0, "SOL", 1n), // held SOL is risk-checked as wrapped SOL: no authority alerts
       holdWhole(0, "tUSDC", 50_000n),
       holdWhole(0, "tJUP", 400_000n),
       holdWhole(0, "tBONK", 2_000_000_000n),

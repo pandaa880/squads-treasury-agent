@@ -2,7 +2,8 @@
  * The one place where prices meet amounts. Everything is exact integer maths on `bigint`:
  * token amounts are base units, USD values are micro-dollars (1e-6 USD), shares are basis points.
  * Prices arrive as decimal strings (CoinGecko) and are parsed exactly, never through a float.
- * All divisions round down, so derived amounts never exceed what the inputs support.
+ * Divisions round down, so derived values never exceed what the inputs support; the `Ceil`
+ * conversion rounds up on purpose, for amounts that must cover a need (callers cap by balance).
  */
 
 export type Decimal = { units: bigint; scale: number };

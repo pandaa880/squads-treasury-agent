@@ -4,6 +4,7 @@
  * names the field.
  */
 import { readFileSync } from "node:fs";
+import { PublicKey } from "@solana/web3.js";
 import { parseDecimal } from "../money/index.ts";
 import type { Policy } from "./types.ts";
 
@@ -23,7 +24,6 @@ const KEYS: (keyof Policy)[] = [
   "maxDataAgeSeconds",
   "minTimeLockSeconds",
 ];
-const BASE58_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const MAX_VAULT_INDEX = 255;
 const MAX_BPS = 10_000;
 
@@ -50,11 +50,20 @@ export function parsePolicy(input: unknown): Policy {
     minPoolLiquidityUsd: decimal(raw.minPoolLiquidityUsd, "policy.minPoolLiquidityUsd"),
     blockFreezeAuthority: boolean(raw.blockFreezeAuthority, "policy.blockFreezeAuthority"),
     trustedIssuers: strings(raw.trustedIssuers, "policy.trustedIssuers").map((mint, i) =>
-      BASE58_ADDRESS.test(mint) ? mint : fail(`policy.trustedIssuers[${i}]`, "not a mint address"),
+      isAddress(mint) ? mint : fail(`policy.trustedIssuers[${i}]`, "not a mint address"),
     ),
     maxDataAgeSeconds: integer(raw.maxDataAgeSeconds, "policy.maxDataAgeSeconds", 1),
     minTimeLockSeconds: integer(raw.minTimeLockSeconds, "policy.minTimeLockSeconds", 0),
   };
+}
+
+/** Exact check: base58 that decodes to 32 bytes. */
+function isAddress(text: string): boolean {
+  try {
+    return new PublicKey(text).toBase58() === text;
+  } catch {
+    return false;
+  }
 }
 
 function fail(path: string, message: string): never {
@@ -110,6 +119,11 @@ function strings(value: unknown, path: string): string[] {
 function stablecoins(value: unknown): string[] {
   const list = strings(value, "policy.stablecoins");
   if (list.length === 0) fail("policy.stablecoins", "must list at least one stablecoin");
-  if (list.includes("SOL")) fail("policy.stablecoins", "SOL is not a stablecoin");
+  list.forEach((symbol, i) => {
+    const path = `policy.stablecoins[${i}]`;
+    if (symbol.trim() === "") fail(path, "must not be empty");
+    if (symbol === "SOL") fail(path, "SOL is not a stablecoin");
+    if (list.indexOf(symbol) !== i) fail(path, `duplicate "${symbol}"`);
+  });
   return list;
 }

@@ -38,6 +38,9 @@ describe("parsePolicy", () => {
     ["minPoolLiquidityUsd", "-5", /minPoolLiquidityUsd/],
     ["blockFreezeAuthority", "yes", /blockFreezeAuthority/],
     ["trustedIssuers", ["not-a-mint"], /trustedIssuers\[0\]/],
+    ["trustedIssuers", ["1".repeat(44)], /trustedIssuers\[0\]/], // base58 alphabet, but 44 bytes
+    ["stablecoins", [""], /stablecoins\[0\]/],
+    ["stablecoins", ["tUSDC", "tUSDC"], /stablecoins\[1\]/],
     ["stablecoins", [], /stablecoins/],
     ["stablecoins", ["SOL"], /stablecoins/],
     ["vaults", { operating: 0, reserve: 0 }, /vaults/],
