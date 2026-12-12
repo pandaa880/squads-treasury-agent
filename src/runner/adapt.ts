@@ -22,6 +22,9 @@ export const HOLD_OPTION_ID = "hold";
 
 /** Review findings shown to the model (most severe first, info left out), to keep the prompt small. */
 export const MAX_REVIEW_FINDINGS = 3;
+/** Untrusted token symbols and review labels are cut to these lengths before the model sees them. */
+export const MAX_SYMBOL = 16;
+export const MAX_LABEL = 60;
 
 export type AdaptInput = {
   plan: Plan;
@@ -114,18 +117,18 @@ function transferPart(
   const to = `to the ${vaultName(policy, t.toVault)}`;
   const source = engineSource(at);
   const amount = list.add({
-    label: `${t.symbol} to move ${to}`,
+    label: `${sym(t.symbol)} to move ${to}`,
     value: formatUnits(t.amount, t.decimals),
     source,
   });
   const value = list.add({
-    label: `USD value of the ${t.symbol} move`,
+    label: `USD value of the ${sym(t.symbol)} move`,
     value: formatMicroUsd(t.valueMicroUsd),
     source,
   });
   return {
     // The marker must follow the number directly (the symbol is not a unit word the checker knows).
-    text: `move ${t.symbol} ${formatUnits(t.amount, t.decimals)} [${amount}] ${to}`,
+    text: `move ${sym(t.symbol)} ${formatUnits(t.amount, t.decimals)} [${amount}] ${to}`,
     factIds: [amount, value],
   };
 }
@@ -161,14 +164,14 @@ function breachFacts(b: Breach, policy: Pick<Policy, "vaults">, at: string): Dra
       ];
     case "concentration":
       return [
-        pct(`${b.symbol} share of treasury`, b.shareBps),
+        pct(`${sym(b.symbol)} share of treasury`, b.shareBps),
         pct("Max token share (policy)", b.maxBps),
       ];
     case "risky_token":
-      return [{ label: `${b.symbol} risk`, value: riskText(b.reason), source: src }];
+      return [{ label: `${sym(b.symbol)} risk`, value: riskText(b.reason), source: src }];
     case "thin_liquidity":
       return [
-        usd(`${b.symbol} top pool liquidity`, b.liquidityMicroUsd),
+        usd(`${sym(b.symbol)} top pool liquidity`, b.liquidityMicroUsd),
         usd("Min pool liquidity (policy)", b.minMicroUsd),
       ];
     case "missing_data":
@@ -206,7 +209,9 @@ function findingFacts(f: Finding, at: string): Draft[] {
     value: f.proposalIndex.toString(),
     source: f.facts[0]?.source ?? { endpoint: "rpc:proposal", fetchedAt: at },
   };
-  const safe = f.facts.filter((fact) => quotable(fact.value)).map((fact) => ({ ...fact }));
+  const safe = f.facts
+    .filter((fact) => quotable(fact.value))
+    .map((fact) => ({ ...fact, label: cleanText(fact.label, MAX_LABEL) }));
   return [index, ...safe];
 }
 
@@ -225,6 +230,19 @@ export function breachSource(sources: Source[], at: string): Source {
 
 function engineSource(at: string): Source {
   return { endpoint: "policy-engine (computed from the snapshot)", fetchedAt: at };
+}
+
+/** Untrusted text bound for the model: no control or format characters, one line, bounded. */
+export function cleanText(text: string, max: number): string {
+  const flat = text
+    .replaceAll(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ")
+    .replaceAll(/\s+/g, " ")
+    .trim();
+  return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
+}
+
+function sym(symbol: string): string {
+  return cleanText(symbol, MAX_SYMBOL) || "token";
 }
 
 function capitalise(text: string): string {

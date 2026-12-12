@@ -4,7 +4,7 @@ import * as multisig from "@sqds/multisig";
 import type { Plan, Transfer } from "../src/policy/types.ts";
 import { act, type Sender } from "../src/runner/act.ts";
 import { ALERT_OPTION_ID, PLAN_OPTION_ID } from "../src/runner/adapt.ts";
-import { transferKey } from "../src/runner/idempotency.ts";
+import { type OpenProposal, transferKey } from "../src/runner/idempotency.ts";
 import type { SpendingLimitState } from "../src/squads/spending-limit.ts";
 
 const multisigPda = Keypair.generate().publicKey;
@@ -31,6 +31,10 @@ const volatility: Transfer = {
   fromVault: 0,
   toVault: 1,
 };
+
+function cover(index: bigint, t: Transfer, amount: bigint, clean = true): OpenProposal {
+  return { index, clean, amounts: new Map([[transferKey(t), amount]]) };
+}
 
 function plan(transfers: Transfer[], transfersBlocked = false): Plan {
   return { breaches: [], remedies: transfers, transfersBlocked, evaluatedAt: "t" };
@@ -64,7 +68,7 @@ function run(overrides: Partial<Parameters<typeof act>[0]> = {}) {
   const result = act({
     plan: plan([runway, volatility]),
     result: { choice: PLAN_OPTION_ID },
-    openKeys: new Map(),
+    open: [],
     limit,
     route: { multisigPda, agent, nowSeconds: 10n },
     dryRun: false,
@@ -115,10 +119,25 @@ describe("act", () => {
   });
 
   it("skips a transfer an open proposal already covers", async () => {
-    const openKeys = new Map([[transferKey(volatility), 4n]]);
-    const { sender, result } = run({ openKeys, limit: null, plan: plan([volatility]) });
+    const open = [cover(4n, volatility, volatility.amount)];
+    const { sender, result } = run({ open, limit: null, plan: plan([volatility]) });
     expect(await result).toMatchObject([{ kind: "already_proposed", index: 4n }]);
     expect(sender.propose).not.toHaveBeenCalled();
+  });
+
+  it("proposes anyway past a decoy or partial proposal, and reports it", async () => {
+    const open = [cover(2n, volatility, 1n), cover(3n, volatility, volatility.amount, false)];
+    const { sender, result } = run({ open, limit: null, plan: plan([volatility]) });
+    expect(await result).toMatchObject([{ kind: "proposed", ignored: [2n, 3n] }]);
+    expect(sender.propose).toHaveBeenCalledTimes(1);
+  });
+
+  it("lowers what the limit has left after each spend in the same run", async () => {
+    const second = { ...runway, amount: 1_500_000_000n }; // 1,000 + 1,500 > 2,000 cap
+    const sender = fakeSender();
+    const out = await run({ plan: plan([runway, second]), sender }).result;
+    expect(out.map((a) => a.kind)).toEqual(["spent", "proposed"]);
+    expect(sender.spend).toHaveBeenCalledTimes(1);
   });
 
   it("builds routes but sends nothing on a dry run", async () => {

@@ -8,17 +8,23 @@
 import type { AgentResult } from "../agent/types.ts";
 import type { Plan, Transfer } from "../policy/types.ts";
 import {
+  availableNow,
   chooseRoute,
   type ProposalReason,
   type RouteContext,
   type SpendingLimitState,
 } from "../squads/spending-limit.ts";
 import { PLAN_OPTION_ID, planTransfers } from "./adapt.ts";
-import { type OpenKeys, transferKey, transferMemo } from "./idempotency.ts";
+import { redactSecrets } from "../redact.ts";
+import { coverage, type OpenProposal, transferKey, transferMemo } from "./idempotency.ts";
 
 export type Route = "spending_limit" | "proposal";
 
-export type ActResult = { transfer: Transfer; key: string } & (
+/**
+ * `ignored`: open proposals touching the same key that don't cover it (unclean or smaller), reported
+ * as "decoy or partial proposal #n ignored".
+ */
+export type ActResult = { transfer: Transfer; key: string; ignored: bigint[] } & (
   | { kind: "proposed"; index: bigint; signature: string }
   | { kind: "spent"; signature: string }
   | { kind: "already_proposed"; index: bigint }
@@ -35,7 +41,7 @@ export type Sender = {
 export type ActArgs = {
   plan: Plan;
   result: Pick<AgentResult, "choice">;
-  openKeys: OpenKeys;
+  open: OpenProposal[];
   limit: SpendingLimitState | null;
   route: Omit<RouteContext, "transfersBlocked">;
   dryRun: boolean;
@@ -49,16 +55,35 @@ export function approvedTransfers(plan: Plan, result: Pick<AgentResult, "choice"
 
 export async function act(args: ActArgs): Promise<ActResult[]> {
   const out: ActResult[] = [];
+  // A local copy: each successful spend lowers what is left, so the next transfer routes correctly.
+  let limit = args.limit ? { ...args.limit } : null;
   for (const transfer of approvedTransfers(args.plan, args.result)) {
-    out.push(await actOne(transfer, args));
+    const result = await actOne(transfer, { ...args, limit });
+    if (result.kind === "spent" && limit)
+      limit = spentFrom(limit, transfer.amount, args.route.nowSeconds);
+    out.push(result);
   }
   return out;
 }
 
+/**
+ * The limit after a spend, for routing the rest of this run: what was available now (period reset
+ * applied, like the program) minus the amount. `lastReset = now` keeps a reset from re-applying.
+ */
+function spentFrom(
+  limit: SpendingLimitState,
+  amount: bigint,
+  nowSeconds: bigint,
+): SpendingLimitState {
+  const left = availableNow(limit, nowSeconds) - amount;
+  return { ...limit, remainingAmount: left > 0n ? left : 0n, lastReset: nowSeconds };
+}
+
 async function actOne(transfer: Transfer, args: ActArgs): Promise<ActResult> {
   const key = transferKey(transfer);
-  const open = args.openKeys.get(key);
-  if (open !== undefined) return { transfer, key, kind: "already_proposed", index: open };
+  const { covered, ignored } = coverage(transfer, args.open);
+  const base = { transfer, key, ignored };
+  if (covered !== null) return { ...base, kind: "already_proposed", index: covered };
   const decision = chooseRoute(transfer, args.limit, {
     ...args.route,
     transfersBlocked: args.plan.transfersBlocked,
@@ -66,22 +91,22 @@ async function actOne(transfer: Transfer, args: ActArgs): Promise<ActResult> {
   const route = decision.route;
   if (args.dryRun) {
     return decision.route === "proposal"
-      ? { transfer, key, kind: "dry_run", route, reason: decision.reason }
-      : { transfer, key, kind: "dry_run", route };
+      ? { ...base, kind: "dry_run", route, reason: decision.reason }
+      : { ...base, kind: "dry_run", route };
   }
   const memo = transferMemo(transfer);
   try {
     if (route === "spending_limit" && args.limit) {
       const signature = await args.sender.spend(transfer, args.limit, memo);
-      return { transfer, key, kind: "spent", signature };
+      return { ...base, kind: "spent", signature };
     }
     const { index, signature } = await args.sender.propose(transfer, memo);
-    return { transfer, key, kind: "proposed", index, signature };
+    return { ...base, kind: "proposed", index, signature };
   } catch (error) {
-    return { transfer, key, kind: "failed", route, error: errorText(error) };
+    return { ...base, kind: "failed", route, error: errorText(error) };
   }
 }
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : "unknown error";
+  return redactSecrets(error instanceof Error ? error.message : "unknown error");
 }

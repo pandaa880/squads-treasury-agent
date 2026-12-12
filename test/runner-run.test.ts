@@ -26,7 +26,7 @@ function deps(overrides: Partial<RunDeps> = {}) {
     readTimeLock: async () => TIME_LOCK_OK,
     review: async () => [],
     llm: null,
-    readOpenKeys: async () => new Map(),
+    readOpenProposals: async () => [],
     readSpendingLimit: async () => null,
     routeContext: async () => ({ multisigPda, agent: multisigPda, nowSeconds: 0n }),
     assertCanSend: async () => {},
@@ -147,5 +147,78 @@ describe("formatRunMessage", () => {
     expect(text).toContain("https://x/5");
     expect(text).toContain("- x failed");
     expect(text.endsWith(ATTRIBUTION)).toBe(true);
+  });
+});
+
+describe("runAgent failure handling", () => {
+  it("a failed spending-limit read still proposes", async () => {
+    const { d, sender } = deps({
+      readSpendingLimit: async () => {
+        throw new Error("account closed");
+      },
+    });
+    const out = await runAgent(d, { dryRun: false });
+    expect(sender.propose).toHaveBeenCalledTimes(1);
+    expect(out.problems).toEqual(["read spending limit failed: account closed"]);
+  });
+
+  it("shows the model's alerts-only choice when the plan had transfers", async () => {
+    const llm: Llm = {
+      complete: async () => JSON.stringify({ choice: ALERT_OPTION_ID, explanation: "Alert only." }),
+    };
+    const { d, written } = deps({ llm });
+    await runAgent(d, { dryRun: false });
+    expect(written[0]!.proposals[0]!.summary).toBe(
+      "model chose alerts only; 1 planned transfer not proposed",
+    );
+    expect(formatRunMessage(written[0]!)).toContain("model chose alerts only");
+  });
+
+  it("reports whether site/ was written", async () => {
+    const ok = await runAgent(deps().d, { dryRun: true });
+    expect(ok.reportWritten).toBe(true);
+    const { d } = deps({
+      writeReport: async () => {
+        throw new Error("disk full");
+      },
+    });
+    const failed = await runAgent(d, { dryRun: true });
+    expect(failed.reportWritten).toBe(false);
+    expect(failed.exitCode).toBe(1);
+  });
+
+  it("redacts secrets from recorded problems", async () => {
+    const before = process.env.LLM_API_KEY;
+    process.env.LLM_API_KEY = "super-secret-llm-key";
+    try {
+      const { d } = deps({
+        readSnapshot: async () => {
+          throw new Error("401 for key super-secret-llm-key");
+        },
+      });
+      const out = await runAgent(d, { dryRun: false });
+      expect(out.problems.join(" ")).not.toContain("super-secret-llm-key");
+    } finally {
+      if (before === undefined) delete process.env.LLM_API_KEY;
+      else process.env.LLM_API_KEY = before;
+    }
+  });
+});
+
+describe("formatRunMessage length", () => {
+  it("cuts the explanation first so actions, problems, report link and attribution survive", async () => {
+    const { d, written } = deps();
+    await runAgent(d, { dryRun: false });
+    const long = {
+      ...written[0]!,
+      explanation: { text: "x".repeat(5000), explainedBy: "llm" as const },
+    };
+    const text = formatRunMessage(long, { problems: ["p1"], reportUrl: "https://r/" });
+    expect(text.length).toBeLessThanOrEqual(4000);
+    expect(text).toContain("Actions:");
+    expect(text).toContain("- p1");
+    expect(text).toContain("Report: https://r/");
+    expect(text.endsWith(ATTRIBUTION)).toBe(true);
+    expect(text).toContain("(cut)");
   });
 });

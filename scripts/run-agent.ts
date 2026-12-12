@@ -4,9 +4,10 @@
 import * as multisig from "@sqds/multisig";
 import { PublicKey, TransactionMessage } from "@solana/web3.js";
 import { coinGeckoFromEnv } from "../src/coingecko/client.ts";
-import { connect, explorerUrl, loadProposerKeypair } from "../src/config.ts";
+import { connect, explorerUrl, loadProposerKeypair, missingLlmSettings } from "../src/config.ts";
 import { readState, requireMultisig } from "../src/devnet-state.ts";
 import { llmFromEnv } from "../src/llm/client.ts";
+import { redactSecrets } from "../src/redact.ts";
 import { formatRunMessage } from "../src/notify/message.ts";
 import { notify } from "../src/notify/telegram.ts";
 import { loadPolicy } from "../src/policy/load.ts";
@@ -14,7 +15,7 @@ import type { Transfer } from "../src/policy/types.ts";
 import { pricingFromSnapshot } from "../src/review/pricing.ts";
 import { rpcReader } from "../src/review/reader.ts";
 import { reviewPendingProposals } from "../src/review/review.ts";
-import { readOpenTransferKeys } from "../src/runner/idempotency.ts";
+import { readOpenProposals } from "../src/runner/idempotency.ts";
 import { writeRunReport } from "../src/runner/report.ts";
 import { runAgent } from "../src/runner/run.ts";
 import { assertDevnet, readClusterTime } from "../src/solana/cluster.ts";
@@ -32,19 +33,28 @@ try {
 } catch (error) {
   // Setup failed (policy, state, RPC URL…): still tell the members, then fail the job.
   const message = error instanceof Error ? error.message : "unknown error";
-  console.error(`run failed: ${message}`);
+  console.error(redactSecrets(`run failed: ${message}`));
   await notify(`Squads Treasury Agent run failed before evaluating the policy: ${message}`).catch(
-    (notifyError: unknown) => console.error(`notify failed: ${(notifyError as Error).message}`),
+    (notifyError: unknown) =>
+      console.error(redactSecrets(`notify failed: ${(notifyError as Error).message}`)),
   );
   process.exitCode = 1;
 }
 
+/** Every line this script prints goes through the shared redaction. */
+function log(line: string): void {
+  console.log(redactSecrets(line));
+}
+
+/** Null when no LLM_* is set (the template explains); a partial setup is named, then ignored. */
 function llmOrNull() {
-  try {
-    return llmFromEnv();
-  } catch {
-    return null; // not configured: the template explains
+  const missing = missingLlmSettings();
+  if (missing.length === 3) return null;
+  if (missing.length > 0) {
+    log(`LLM partly configured (${missing.join(", ")} not set): the code template explains.`);
+    return null;
   }
+  return llmFromEnv();
 }
 
 async function main(): Promise<0 | 1> {
@@ -69,7 +79,7 @@ async function main(): Promise<0 | 1> {
         agentKey = loadProposerKeypair();
       } catch (error) {
         if (!dryRun) throw error;
-        console.log("No proposer key: the dry run assumes every transfer goes to a proposal.");
+        log("No proposer key: the dry run assumes every transfer goes to a proposal.");
         agentKey = null;
       }
     }
@@ -121,7 +131,7 @@ async function main(): Promise<0 | 1> {
           })
         ).reviews,
       llm: llmOrNull(),
-      readOpenKeys: () => readOpenTransferKeys(read, multisigPda, vaultIndexes),
+      readOpenProposals: () => readOpenProposals(read, multisigPda, vaultIndexes),
       readSpendingLimit: async () =>
         state.spendingLimit
           ? readSpendingLimit(connection, new PublicKey(state.spendingLimit.address))
@@ -160,18 +170,17 @@ async function main(): Promise<0 | 1> {
         const reportUrl = process.env.REPORT_URL || undefined;
         await notify(formatRunMessage(report, { problems, reportUrl }));
       },
-      log: (line) => console.log(line),
+      log,
     },
     { dryRun },
   );
 
   for (const a of outcome.actions) {
     const ref = "index" in a ? ` #${a.index}` : "";
-    console.log(`${a.kind}${ref}: ${a.key}${"route" in a ? ` (${a.route})` : ""}`);
+    log(`${a.kind}${ref}: ${a.key}${"route" in a ? ` (${a.route})` : ""}`);
   }
-  for (const p of outcome.problems) console.log(`problem: ${p}`);
-  console.log(
-    `wrote site/report.json and site/index.html${dryRun ? " (dry run: nothing sent)" : ""}`,
-  );
+  for (const p of outcome.problems) log(`problem: ${p}`);
+  if (outcome.reportWritten) log("wrote site/report.json and site/index.html");
+  if (dryRun) log("dry run: nothing sent on chain");
   return outcome.exitCode;
 }

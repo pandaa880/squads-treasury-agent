@@ -4,8 +4,8 @@
  * volatility move (non-stable, operating → reserve) never share a key, so the key names the breach.
  *
  * Squads does not store a vault transaction's memo in the account (the memo argument is only logged),
- * and any member could write any memo. So open keys are derived from what the pending proposals
- * would actually do: their decoded token transfers. The memo still carries the key for logs.
+ * and any member could write any memo. So coverage is derived from what the open proposals would
+ * actually do: their decoded token transfers. The memo still carries the key for logs.
  */
 import { getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
 import type { PublicKey } from "@solana/web3.js";
@@ -23,8 +23,21 @@ import type { AccountReader } from "../review/reader.ts";
 
 export type TransferKeyInput = { mint: string; fromVault: number; toVault: number };
 
-/** Open transfer keys → the pending proposal index that already covers them. */
-export type OpenKeys = Map<string, bigint>;
+/** What one open proposal would move, per transfer key, and whether it does nothing else. */
+export type OpenProposal = {
+  index: bigint;
+  /**
+   * A plain vault transaction: only token transfers from its own vault's token account to another
+   * listed vault's ATA, plus ATA creation, memo and compute budget. Anything else (a batch, another
+   * instruction, an unresolved account) makes it unclean: it never counts as covering a transfer.
+   */
+  clean: boolean;
+  /** Summed base units per transfer key. */
+  amounts: Map<string, bigint>;
+};
+
+/** The open proposal covering a transfer, if any, and the ones touching its key that don't. */
+export type Coverage = { covered: bigint | null; ignored: bigint[] };
 
 export function transferKey(t: TransferKeyInput): string {
   return `${t.mint}:${t.fromVault}->${t.toVault}`;
@@ -36,58 +49,77 @@ export function transferMemo(t: TransferKeyInput & { breach: BreachKind }): stri
 }
 
 /**
- * Keys of every token transfer in the open (Active, Approved, Executing) vault or batch proposals that moves a mint
- * from one listed vault's token account to another listed vault's associated token account.
+ * Invariant 6 without letting a member block the agent: an open proposal covers a transfer only if
+ * it is clean and moves at least the planned amount for the same key. Decoys (1 base unit, or a
+ * transfer bundled with something else) are reported and the agent proposes anyway.
  */
-export function openTransferKeys(args: {
+export function coverage(t: TransferKeyInput & { amount: bigint }, open: OpenProposal[]): Coverage {
+  const key = transferKey(t);
+  const touching = open.filter((p) => p.amounts.has(key));
+  const full = touching.find((p) => p.clean && p.amounts.get(key)! >= t.amount);
+  return {
+    covered: full?.index ?? null,
+    ignored: touching.filter((p) => p !== full).map((p) => p.index),
+  };
+}
+
+type Vault = { index: number; key: PublicKey };
+
+export function openProposals(args: {
   pending: PendingProposal[];
   multisigPda: PublicKey;
   vaultIndexes: number[];
   tables: LookupTables;
-}): OpenKeys {
-  const vaults = args.vaultIndexes.map((index) => ({
+}): OpenProposal[] {
+  const vaults: Vault[] = args.vaultIndexes.map((index) => ({
     index,
     key: multisig.getVaultPda({ multisigPda: args.multisigPda, index })[0],
   }));
-  const open: OpenKeys = new Map();
-  for (const p of args.pending) {
-    if (p.transaction.kind !== "vault" && p.transaction.kind !== "batch") continue;
-    const { vaultIndex, messages } = p.transaction;
-    for (const { message } of messages) {
-      const { keys } = resolveAccountKeys(message, args.tables);
+  return args.pending.flatMap((p) => {
+    const tx = p.transaction;
+    if (tx.kind !== "vault" && tx.kind !== "batch") return [];
+    const own = multisig.getVaultPda({ multisigPda: args.multisigPda, index: tx.vaultIndex })[0];
+    const amounts = new Map<string, bigint>();
+    let clean = tx.kind === "vault" && tx.unreadable.length === 0;
+    for (const { message } of tx.messages) {
+      const { keys, unresolvedTables } = resolveAccountKeys(message, args.tables);
+      if (unresolvedTables.length > 0) clean = false;
       for (const action of decodeVaultInstructions(message.instructions, keys)) {
-        const key = keyOf(action, vaultIndex, vaults);
-        if (key && !open.has(key)) open.set(key, p.index);
+        const transfer = vaultTransfer(action, { index: tx.vaultIndex, key: own }, vaults);
+        if (transfer)
+          amounts.set(transfer.key, (amounts.get(transfer.key) ?? 0n) + transfer.amount);
+        else if (action.kind !== "create_ata" && action.kind !== "harmless") clean = false;
       }
     }
-  }
-  return open;
+    return amounts.size > 0 ? [{ index: p.index, clean, amounts }] : [];
+  });
 }
 
-function keyOf(
+/** A token transfer from `own` vault's ATA, signed by it, to another listed vault's ATA; else null. */
+function vaultTransfer(
   action: VaultAction,
-  vaultIndex: number,
-  vaults: { index: number; key: PublicKey }[],
-): string | null {
-  if (action.kind !== "token_transfer" || !action.mint || !action.destination) return null;
-  const { mint, destination } = action;
+  own: Vault,
+  vaults: Vault[],
+): { key: string; amount: bigint } | null {
+  if (action.kind !== "token_transfer") return null;
+  const { mint, source, destination, authority } = action;
+  if (!mint || !source || !destination || !authority || action.extraAccounts.length > 0)
+    return null;
   const programId = action.program === "token-2022" ? TOKEN_2022_PROGRAM_ID : undefined;
-  const to = vaults.find(
-    (v) =>
-      v.index !== vaultIndex &&
-      getAssociatedTokenAddressSync(mint, v.key, true, programId).equals(destination),
-  );
-  return to
-    ? transferKey({ mint: mint.toBase58(), fromVault: vaultIndex, toVault: to.index })
-    : null;
+  const ata = (owner: PublicKey) => getAssociatedTokenAddressSync(mint, owner, true, programId);
+  if (!authority.equals(own.key) || !source.equals(ata(own.key))) return null;
+  const to = vaults.find((v) => v.index !== own.index && ata(v.key).equals(destination));
+  if (!to) return null;
+  const key = transferKey({ mint: mint.toBase58(), fromVault: own.index, toVault: to.index });
+  return { key, amount: action.amount };
 }
 
-/** Reads the pending proposals (PR #11 loader, batched and owner-checked) and returns open keys. */
-export async function readOpenTransferKeys(
+/** Reads the open proposals (PR #11 loader, batched and owner-checked) and what they would move. */
+export async function readOpenProposals(
   read: AccountReader,
   multisigPda: PublicKey,
   vaultIndexes: number[],
-): Promise<OpenKeys> {
+): Promise<OpenProposal[]> {
   const info = await loadMultisig(read, multisigPda);
   const pending = await loadPendingProposals(read, multisigPda, info);
   const tableKeys = pending.flatMap((p) =>
@@ -98,5 +130,5 @@ export async function readOpenTransferKeys(
       : [],
   );
   const tables = await loadLookupTables(read, tableKeys);
-  return openTransferKeys({ pending, multisigPda, vaultIndexes, tables });
+  return openProposals({ pending, multisigPda, vaultIndexes, tables });
 }

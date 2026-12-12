@@ -4,25 +4,53 @@
  * (marked llm or template), actions with links, problems, CoinGecko attribution.
  */
 import type { RunReport } from "../report/types.ts";
+import { MAX_MESSAGE_CHARS } from "./telegram.ts";
 
 export const ATTRIBUTION = "Market data: CoinGecko (onchain API, GeckoTerminal data).";
 const MAX_FINDINGS = 5;
 
 export function formatRunMessage(
   report: RunReport,
-  extras: { problems?: string[]; reportUrl?: string } = {},
+  extras: { problems?: string[]; reportUrl?: string; maxChars?: number } = {},
 ): string {
-  const sections = [
-    `Squads Treasury Agent: ${report.multisigLabel}, ${report.generatedAt}`,
-    findingsSection(report),
-    breachesSection(report),
-    explanationSection(report),
+  const header = `Squads Treasury Agent: ${report.multisigLabel}, ${report.generatedAt}`;
+  // Shrunk in this order when the message is too long; the rest always survives.
+  const shrinkable = {
+    explanation: explanationSection(report),
+    findings: findingsSection(report),
+    breaches: breachesSection(report),
+  };
+  const fixed = [
     actionsSection(report),
     list("Run problems", extras.problems ?? []),
     extras.reportUrl ? `Report: ${extras.reportUrl}` : "",
     ATTRIBUTION,
   ];
+  const fitted = fit(shrinkable, [header, ...fixed], extras.maxChars ?? MAX_MESSAGE_CHARS);
+  const sections = [header, fitted.findings, fitted.breaches, fitted.explanation, ...fixed];
   return sections.filter((s) => s !== "").join("\n\n");
+}
+
+type Shrinkable = { explanation: string; findings: string; breaches: string };
+
+/** Cuts explanation, then findings, then breaches until everything fits in `max` characters. */
+function fit(parts: Shrinkable, fixed: string[], max: number): Shrinkable {
+  const out = { ...parts };
+  const size = () =>
+    [...fixed, out.explanation, out.findings, out.breaches].filter((s) => s !== "").join("\n\n")
+      .length;
+  for (const key of ["explanation", "findings", "breaches"] as const) {
+    const over = size() - max;
+    if (over <= 0) break;
+    out[key] = cut(out[key], out[key].length - over);
+  }
+  return out;
+}
+
+function cut(text: string, keep: number): string {
+  const note = " … (cut)";
+  if (text.length <= keep) return text;
+  return keep > note.length + 20 ? `${text.slice(0, keep - note.length)}${note}` : "";
 }
 
 function findingsSection(report: RunReport): string {

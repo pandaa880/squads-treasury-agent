@@ -273,14 +273,29 @@ sequenceDiagram
   findings are added, dropped least severe first until the code template fits its length limit.
 - **Idempotency (invariant 6).** Key = `mint:fromVault->toVault` (the runway and volatility moves
   never share one). Squads does not store a vault transaction's memo, and any member can write any
-  memo, so open keys come from decoding the open (Active, Approved, Executing) vault and batch
-  proposals' token transfers
-  (PR #11 loader). The memo still carries `treasury-agent <breach> <key>` for logs.
+  memo, so coverage comes from decoding the open (Active, Approved, Executing) proposals (PR #11
+  loader). An open proposal covers a transfer only if it is a clean vault transaction (only token
+  transfers from its own vault's token account to another listed vault's ATA, plus ATA creation,
+  memo and compute budget) and its summed amount for the key is at least the plan's. Anything else
+  (a 1-unit decoy, a bundle, a batch) is reported as "decoy or partial proposal #n ignored" and the
+  agent proposes anyway, so a member can't block it. The memo carries `treasury-agent <breach> <key>`.
 - **Routing.** `chooseRoute` with the plan's real `transfersBlocked`; the spending limit is used only
   if it exists on chain and covers the move; otherwise a proposal. Live runs refuse to sign unless
   the RPC is devnet (genesis hash).
-- **Failures.** Each infrastructure step (read, review, prepare, send, write, notify) is caught and
-  recorded; the run still writes the report and notifies, then exits 1. Breaches exit 0.
+- **Failures.** Each infrastructure step (read, review, explain, prepare, spending-limit read, send,
+  write, notify) is caught and recorded; the run still writes the report and notifies, then exits 1.
+  Breaches exit 0. A failed spending-limit read only disables that route. After a spend, the run
+  lowers the limit's remaining amount before routing the next transfer.
+- **Redaction.** `src/redact.ts` removes the values of `SOLANA_RPC_URL`, `COINGECKO_API_KEY`,
+  `LLM_API_KEY`, `LLM_BASE_URL`, `TELEGRAM_BOT_TOKEN` and `PROPOSER_KEYPAIR_JSON`, URL credentials
+  and query strings (except Explorer's `?cluster=`) from every problem, send error, log line,
+  Telegram text and report string.
+- **Untrusted text.** Token symbols (16 chars) and review labels (60 chars) lose control and format
+  characters and line breaks before reaching the model. When the model picks alerts only over a
+  plan with transfers, the report and Telegram say "model chose alerts only; N planned transfers not
+  proposed".
+- **Telegram text** keeps Actions, problems, the report link and the attribution: the explanation,
+  then findings, then breaches are cut first.
 - **CI secrets.** `PROPOSER_KEYPAIR_JSON` is parsed in memory (never written to disk or logged);
   `DEVNET_STATE_JSON` replaces `.devnet/state.json` (public addresses).
 

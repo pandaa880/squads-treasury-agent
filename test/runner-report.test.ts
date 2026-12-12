@@ -51,10 +51,10 @@ describe("buildRunReport", () => {
   it("turns each action into a proposal row with a link", () => {
     const key = "k";
     const r = report([
-      { transfer, key, kind: "proposed", index: 4n, signature: "s1" },
-      { transfer, key, kind: "already_proposed", index: 2n },
-      { transfer, key, kind: "spent", signature: "s2" },
-      { transfer, key, kind: "dry_run", route: "proposal", reason: "no_limit" },
+      { transfer, key, ignored: [], kind: "proposed", index: 4n, signature: "s1" },
+      { transfer, key, ignored: [], kind: "already_proposed", index: 2n },
+      { transfer, key, ignored: [], kind: "spent", signature: "s2" },
+      { transfer, key, ignored: [], kind: "dry_run", route: "proposal", reason: "no_limit" },
     ]);
     expect(r.proposals.map((p) => [p.index, p.status, p.url])).toEqual([
       ["#4", "proposed this run", "https://p/4"],

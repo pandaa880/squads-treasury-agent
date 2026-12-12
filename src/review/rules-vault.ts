@@ -11,7 +11,7 @@ import {
 import { ComputeBudgetProgram, type PublicKey, SystemProgram } from "@solana/web3.js";
 import * as multisig from "@sqds/multisig";
 import type { Source } from "../coingecko/parse.ts";
-import { formatMicroUsd, formatUnits, valueMicroUsd } from "../money/index.ts";
+import { formatMicroUsd, formatPrice, formatUnits, valueMicroUsd } from "../money/index.ts";
 import type { VaultAction } from "./decode-vault.ts";
 import { short } from "./format.ts";
 import { type ChainAccounts, type TokenAccountInfo, tokenAccountOf } from "./load.ts";
@@ -492,7 +492,7 @@ function sizeFinding(
       `moves ${formatMicroUsd(value)}${where}, ${share} bps of the treasury (limit ${ctx.policy.maxSingleTransferBps} bps)`,
       [
         amountFact,
-        { label: `price (${symbol}, USD)`, value: price, source: priceSource },
+        { label: `price (${symbol}, USD)`, value: formatPrice(price), source: priceSource },
         { label: "transfer value (USD)", value: formatMicroUsd(value), source: priceSource },
         {
           label: "treasury value (USD)",

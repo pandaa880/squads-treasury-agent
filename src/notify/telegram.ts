@@ -3,6 +3,7 @@
  * The bot token is only ever in the URL path; it is never logged and is redacted from every error.
  * Without TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID the message goes to stdout instead.
  */
+import { redactSecrets } from "../redact.ts";
 
 /** Telegram's limit is 4096 characters; keep a margin for the truncation note. */
 export const MAX_MESSAGE_CHARS = 4000;
@@ -12,10 +13,23 @@ export type TelegramConfig = { token: string; chatId: string };
 
 export type Fetch = typeof fetch;
 
+export type TelegramSetup =
+  | { state: "on"; config: TelegramConfig }
+  | { state: "off" }
+  /** Exactly one of the two is set: named in a warning, notifications stay off. */
+  | { state: "partial"; missing: string };
+
+export function telegramSetup(env: NodeJS.ProcessEnv = process.env): TelegramSetup {
+  const token = (env.TELEGRAM_BOT_TOKEN ?? "").trim();
+  const chatId = (env.TELEGRAM_CHAT_ID ?? "").trim();
+  if (token && chatId) return { state: "on", config: { token, chatId } };
+  if (!token && !chatId) return { state: "off" };
+  return { state: "partial", missing: token ? "TELEGRAM_CHAT_ID" : "TELEGRAM_BOT_TOKEN" };
+}
+
 export function telegramFromEnv(env: NodeJS.ProcessEnv = process.env): TelegramConfig | null {
-  const token = env.TELEGRAM_BOT_TOKEN ?? "";
-  const chatId = env.TELEGRAM_CHAT_ID ?? "";
-  return token && chatId ? { token, chatId } : null;
+  const setup = telegramSetup(env);
+  return setup.state === "on" ? setup.config : null;
 }
 
 /** Replaces every occurrence of the token (raw or URL-encoded) with a marker. */
@@ -52,7 +66,7 @@ export async function sendTelegram(
     const message = error instanceof Error ? error.message : "unknown error";
     // No `cause`: the original error could carry the request URL, which holds the token.
     // oxlint-disable-next-line preserve-caught-error
-    throw new Error(redact(message, config.token));
+    throw new Error(redactSecrets(redact(message, config.token)));
   }
 }
 
@@ -64,12 +78,18 @@ export async function notify(
   options: { env?: NodeJS.ProcessEnv; fetchFn?: Fetch; log?: (line: string) => void } = {},
 ): Promise<NotifyOutcome> {
   const log = options.log ?? console.log;
-  const config = telegramFromEnv(options.env);
-  if (!config) {
-    log("Telegram notifications are off (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set):");
-    log(text);
+  const env = options.env ?? process.env;
+  const safe = redactSecrets(text, env);
+  const setup = telegramSetup(env);
+  if (setup.state !== "on") {
+    log(
+      setup.state === "partial"
+        ? `Telegram partly configured (${setup.missing} not set): notifications are off:`
+        : "Telegram notifications are off (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set):",
+    );
+    log(safe);
     return "stdout";
   }
-  await sendTelegram(text, config, options.fetchFn);
+  await sendTelegram(safe, setup.config, options.fetchFn);
   return "sent";
 }

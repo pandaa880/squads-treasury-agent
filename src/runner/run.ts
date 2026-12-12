@@ -15,8 +15,9 @@ import type { ProposalReview, ReviewPolicy } from "../review/types.ts";
 import type { SpendingLimitState } from "../squads/spending-limit.ts";
 import type { Snapshot } from "../treasury/snapshot.ts";
 import { act, approvedTransfers, type ActResult, type Sender } from "./act.ts";
-import { planToAgentInput, policyToReviewPolicy } from "./adapt.ts";
-import type { OpenKeys } from "./idempotency.ts";
+import { planToAgentInput, planTransfers, policyToReviewPolicy } from "./adapt.ts";
+import type { OpenProposal } from "./idempotency.ts";
+import { redactSecrets } from "../redact.ts";
 import { buildRunReport, type Links } from "./report.ts";
 
 export type RunDeps = {
@@ -29,7 +30,8 @@ export type RunDeps = {
   review(policy: ReviewPolicy, snapshot: Snapshot): Promise<ProposalReview[]>;
   /** Null when LLM_* is not configured: the code template explains. */
   llm: Llm | null;
-  readOpenKeys(): Promise<OpenKeys>;
+  readOpenProposals(): Promise<OpenProposal[]>;
+  /** A failure here only disables the spending-limit route (proposals still go out). */
   readSpendingLimit(): Promise<SpendingLimitState | null>;
   /** Agent public key + cluster time for `chooseRoute`. */
   routeContext(): Promise<{ multisigPda: PublicKey; agent: PublicKey; nowSeconds: bigint }>;
@@ -47,6 +49,8 @@ export type RunOutcome = {
   report: RunReport | null;
   actions: ActResult[];
   problems: string[];
+  /** False when writing `site/` failed. */
+  reportWritten: boolean;
 };
 
 export async function runAgent(deps: RunDeps, options: { dryRun: boolean }): Promise<RunOutcome> {
@@ -58,7 +62,7 @@ export async function runAgent(deps: RunDeps, options: { dryRun: boolean }): Pro
   const reviews = await step(problems, "proposal review", () =>
     deps.review(policyToReviewPolicy(deps.policy), snapshot),
   );
-  const result = await explainPlan(deps, plan, reviews ?? []);
+  const result = await explainPlan(deps, plan, reviews ?? [], problems);
   const actions = await actOnPlan(deps, plan, result, options.dryRun, problems);
   problems.push(
     ...actions.filter((a) => a.kind === "failed").map((a) => `send failed: ${a.error}`),
@@ -73,12 +77,13 @@ export async function runAgent(deps: RunDeps, options: { dryRun: boolean }): Pro
     standsFor: deps.standsFor,
     result,
     actions,
+    notProposedByModel: notProposedByModel(plan, result),
     reviews: reviews ?? [],
     links: deps.links,
   });
-  await step(problems, "write report", () => deps.writeReport(report));
+  const reportWritten = await writeReport(deps, report, problems);
   await notifyOrLog(deps, report, problems);
-  return { exitCode: problems.length > 0 ? 1 : 0, report, actions, problems };
+  return { exitCode: problems.length > 0 ? 1 : 0, report, actions, problems, reportWritten };
 }
 
 async function readTreasury(
@@ -95,13 +100,27 @@ async function explainPlan(
   deps: RunDeps,
   plan: Plan,
   reviews: ProposalReview[],
+  problems: string[],
 ): Promise<AgentResult> {
   const input = planToAgentInput({ plan, policy: deps.policy, reviews });
-  if (deps.llm) return explain(input, deps.llm);
-  deps.log(
-    "LLM not configured (LLM_BASE_URL, LLM_API_KEY, LLM_MODEL): the code template explains.",
-  );
-  return { ...templateAnswer(input), explainedBy: "template", violations: [] };
+  const template = (): AgentResult => ({
+    ...templateAnswer(input),
+    explainedBy: "template",
+    violations: [],
+  });
+  if (!deps.llm) {
+    deps.log(
+      "LLM not configured (LLM_BASE_URL, LLM_API_KEY, LLM_MODEL): the code template explains.",
+    );
+    return template();
+  }
+  const llm = deps.llm;
+  return (await step(problems, "explain", () => explain(input, llm))) ?? template();
+}
+
+/** Planned transfers the model's choice (alerts only) left out; 0 when it chose the plan. */
+function notProposedByModel(plan: Plan, result: AgentResult): number {
+  return planTransfers(plan).length - approvedTransfers(plan, result).length;
 }
 
 async function actOnPlan(
@@ -114,15 +133,12 @@ async function actOnPlan(
   if (approvedTransfers(plan, result).length === 0) return [];
   const ready = await step(problems, "prepare transfers", async () => {
     if (!dryRun) await deps.assertCanSend();
-    const [openKeys, limit, route] = await Promise.all([
-      deps.readOpenKeys(),
-      deps.readSpendingLimit(),
-      deps.routeContext(),
-    ]);
-    return { openKeys, limit, route };
+    const [open, route] = await Promise.all([deps.readOpenProposals(), deps.routeContext()]);
+    return { open, route };
   });
   if (!ready) return [];
-  return act({ plan, result, ...ready, dryRun, sender: deps.sender });
+  const limit = await step(problems, "read spending limit", () => deps.readSpendingLimit());
+  return act({ plan, result, ...ready, limit, dryRun, sender: deps.sender });
 }
 
 /** Infrastructure failed before there was anything to report: still tell the members. */
@@ -139,9 +155,16 @@ async function failEarly(deps: RunDeps, problems: string[]): Promise<RunOutcome>
     proposals: [],
     reviewFindings: [],
   };
-  await step(problems, "write report", () => deps.writeReport(report));
+  const reportWritten = await writeReport(deps, report, problems);
   await notifyOrLog(deps, report, problems);
-  return { exitCode: 1, report, actions: [], problems };
+  return { exitCode: 1, report, actions: [], problems, reportWritten };
+}
+
+async function writeReport(deps: RunDeps, report: RunReport, problems: string[]): Promise<boolean> {
+  return (
+    (await step(problems, "write report", async () => (await deps.writeReport(report), true))) ??
+    false
+  );
 }
 
 async function notifyOrLog(deps: RunDeps, report: RunReport, problems: string[]): Promise<void> {
@@ -154,7 +177,8 @@ async function step<T>(problems: string[], name: string, fn: () => Promise<T>): 
   try {
     return await fn();
   } catch (error) {
-    problems.push(`${name} failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    const message = error instanceof Error ? error.message : "unknown error";
+    problems.push(redactSecrets(`${name} failed: ${message}`));
     return null;
   }
 }

@@ -5,6 +5,7 @@ import {
   redact,
   sendTelegram,
   telegramFromEnv,
+  telegramSetup,
   truncate,
 } from "../src/notify/telegram.ts";
 
@@ -54,6 +55,34 @@ describe("telegram", () => {
     expect(lines[0]).toMatch(/notifications are off/);
     expect(lines).toContain("the message");
     expect(lines.join("\n")).not.toContain(TOKEN);
+  });
+
+  it("names the missing variable when only one is set, and trims values", async () => {
+    expect(telegramSetup({ TELEGRAM_BOT_TOKEN: " t " })).toEqual({
+      state: "partial",
+      missing: "TELEGRAM_CHAT_ID",
+    });
+    expect(telegramSetup({ TELEGRAM_BOT_TOKEN: " t ", TELEGRAM_CHAT_ID: " 42\n" })).toEqual({
+      state: "on",
+      config: { token: "t", chatId: "42" },
+    });
+    const lines: string[] = [];
+    await notify("m", { env: { TELEGRAM_CHAT_ID: "42" }, log: (l) => lines.push(l) });
+    expect(lines[0]).toMatch(/partly configured \(TELEGRAM_BOT_TOKEN not set\)/);
+  });
+
+  it("redacts configured secrets from the message it sends", async () => {
+    const fetchFn = vi.fn(async () => new Response("{}", { status: 200 }));
+    await notify("rpc https://rpc.example.com/secret-path-xyz failed", {
+      env: {
+        TELEGRAM_BOT_TOKEN: TOKEN,
+        TELEGRAM_CHAT_ID: "42",
+        SOLANA_RPC_URL: "https://rpc.example.com/secret-path-xyz",
+      },
+      fetchFn: fetchFn as unknown as typeof fetch,
+    });
+    const [, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string).text).toBe("rpc [redacted] failed");
   });
 
   it("reads both variables", () => {

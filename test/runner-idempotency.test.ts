@@ -1,26 +1,55 @@
 import { describe, expect, it } from "vitest";
-import { Keypair } from "@solana/web3.js";
-import { buildVaultTransfer } from "../src/squads/transfer.ts";
-import { readOpenTransferKeys, transferKey, transferMemo } from "../src/runner/idempotency.ts";
+import {
+  createApproveInstruction,
+  createAssociatedTokenAccountIdempotentInstruction,
+  createTransferCheckedInstruction,
+  getAssociatedTokenAddressSync,
+} from "@solana/spl-token";
+import { Keypair, PublicKey, TransactionInstruction, TransactionMessage } from "@solana/web3.js";
+import {
+  coverage,
+  readOpenProposals,
+  transferKey,
+  transferMemo,
+} from "../src/runner/idempotency.ts";
 import { FakeChain } from "./helpers/squads-chain.ts";
 
 const mint = Keypair.generate().publicKey;
+const AMOUNT = 1_000_000n;
 
-function transferMessage(
+function transferIx(
   chain: FakeChain,
   from: number,
-  to: number,
-  destinationOwner = chain.vault(to),
+  toOwner: PublicKey,
+  amount = AMOUNT,
+  sourceOwner = chain.vault(from),
 ) {
-  return buildVaultTransfer({
-    vault: chain.vault(from),
+  return createTransferCheckedInstruction(
+    getAssociatedTokenAddressSync(mint, sourceOwner, true),
     mint,
-    decimals: 6,
-    destinationOwner,
-    amount: 1_000_000n,
-    allowedDestinations: [destinationOwner],
+    getAssociatedTokenAddressSync(mint, toOwner, true),
+    chain.vault(from),
+    amount,
+    6,
+  );
+}
+
+function message(chain: FakeChain, from: number, ...instructions: TransactionInstruction[]) {
+  return new TransactionMessage({
+    payerKey: chain.vault(from),
+    recentBlockhash: PublicKey.default.toBase58(),
+    instructions,
   });
 }
+
+const key = (from: number, to: number) =>
+  transferKey({ mint: mint.toBase58(), fromVault: from, toVault: to });
+const plan = (from: number, to: number, amount = AMOUNT) => ({
+  mint: mint.toBase58(),
+  fromVault: from,
+  toVault: to,
+  amount,
+});
 
 describe("transfer keys", () => {
   it("names mint and direction; the memo adds the breach", () => {
@@ -30,36 +59,106 @@ describe("transfer keys", () => {
   });
 });
 
-describe("readOpenTransferKeys", () => {
-  it("finds the key of a pending vault transfer between listed vaults", async () => {
+describe("readOpenProposals + coverage", () => {
+  it("a clean vault-to-vault transfer of the full amount covers the plan", async () => {
     const chain = new FakeChain();
-    chain.setMultisig({ threshold: 2, transactionIndex: 3 });
-    chain.setProposal(3, "Active");
-    chain.setVaultTransaction(3, 1, transferMessage(chain, 1, 0));
-    const open = await readOpenTransferKeys(chain.read, chain.multisigPda, [0, 1]);
-    expect([...open]).toEqual([
-      [transferKey({ mint: mint.toBase58(), fromVault: 1, toVault: 0 }), 3n],
-    ]);
+    chain.setMultisig({ threshold: 2, transactionIndex: 1 });
+    chain.setProposal(1, "Active");
+    const create = createAssociatedTokenAccountIdempotentInstruction(
+      chain.vault(1),
+      getAssociatedTokenAddressSync(mint, chain.vault(0), true),
+      chain.vault(0),
+      mint,
+    );
+    chain.setVaultTransaction(
+      1,
+      1,
+      message(chain, 1, create, transferIx(chain, 1, chain.vault(0))),
+    );
+    const open = await readOpenProposals(chain.read, chain.multisigPda, [0, 1]);
+    expect(open).toEqual([{ index: 1n, clean: true, amounts: new Map([[key(1, 0), AMOUNT]]) }]);
+    expect(coverage(plan(1, 0), open)).toEqual({ covered: 1n, ignored: [] });
+  });
+
+  it("a smaller (decoy) proposal does not cover the plan", async () => {
+    const chain = new FakeChain();
+    chain.setMultisig({ threshold: 2, transactionIndex: 1 });
+    chain.setProposal(1, "Active");
+    chain.setVaultTransaction(1, 0, message(chain, 0, transferIx(chain, 0, chain.vault(1), 1n)));
+    const open = await readOpenProposals(chain.read, chain.multisigPda, [0, 1]);
+    expect(coverage(plan(0, 1), open)).toEqual({ covered: null, ignored: [1n] });
+  });
+
+  it("sums several transfers of the same key in one clean proposal", async () => {
+    const chain = new FakeChain();
+    chain.setMultisig({ threshold: 2, transactionIndex: 1 });
+    chain.setProposal(1, "Active");
+    const half = AMOUNT / 2n;
+    chain.setVaultTransaction(
+      1,
+      0,
+      message(
+        chain,
+        0,
+        transferIx(chain, 0, chain.vault(1), half),
+        transferIx(chain, 0, chain.vault(1), half),
+      ),
+    );
+    const open = await readOpenProposals(chain.read, chain.multisigPda, [0, 1]);
+    expect(coverage(plan(0, 1), open).covered).toBe(1n);
+  });
+
+  it("a transfer bundled with anything else is unclean and ignored", async () => {
+    const chain = new FakeChain();
+    chain.setMultisig({ threshold: 2, transactionIndex: 1 });
+    chain.setProposal(1, "Active");
+    const approve = createApproveInstruction(
+      getAssociatedTokenAddressSync(mint, chain.vault(0), true),
+      Keypair.generate().publicKey,
+      chain.vault(0),
+      10n ** 12n,
+    );
+    chain.setVaultTransaction(
+      1,
+      0,
+      message(chain, 0, transferIx(chain, 0, chain.vault(1)), approve),
+    );
+    const open = await readOpenProposals(chain.read, chain.multisigPda, [0, 1]);
+    expect(open[0]!.clean).toBe(false);
+    expect(coverage(plan(0, 1), open)).toEqual({ covered: null, ignored: [1n] });
+  });
+
+  it("only counts transfers out of the proposal's own vault token account", async () => {
+    const chain = new FakeChain();
+    chain.setMultisig({ threshold: 2, transactionIndex: 1 });
+    chain.setProposal(1, "Active");
+    const foreign = transferIx(chain, 0, chain.vault(1), AMOUNT, Keypair.generate().publicKey);
+    chain.setVaultTransaction(1, 0, message(chain, 0, foreign));
+    expect(await readOpenProposals(chain.read, chain.multisigPda, [0, 1])).toEqual([]);
   });
 
   it("counts Approved proposals as open, ignores executed or rejected ones", async () => {
     const chain = new FakeChain();
     chain.setMultisig({ threshold: 2, transactionIndex: 3 });
     chain.setProposal(1, "Executed");
-    chain.setVaultTransaction(1, 0, transferMessage(chain, 0, 1));
+    chain.setVaultTransaction(1, 0, message(chain, 0, transferIx(chain, 0, chain.vault(1))));
     chain.setProposal(2, "Rejected");
-    chain.setVaultTransaction(2, 1, transferMessage(chain, 1, 0));
+    chain.setVaultTransaction(2, 0, message(chain, 0, transferIx(chain, 0, chain.vault(1))));
     chain.setProposal(3, "Approved", 2);
-    chain.setVaultTransaction(3, 0, transferMessage(chain, 0, 1));
-    const open = await readOpenTransferKeys(chain.read, chain.multisigPda, [0, 1]);
-    expect([...open.entries()]).toEqual([[`${mint.toBase58()}:0->1`, 3n]]);
+    chain.setVaultTransaction(3, 0, message(chain, 0, transferIx(chain, 0, chain.vault(1))));
+    const open = await readOpenProposals(chain.read, chain.multisigPda, [0, 1]);
+    expect(open.map((p) => p.index)).toEqual([3n]);
   });
 
   it("ignores transfers to anything but a listed vault", async () => {
     const chain = new FakeChain();
     chain.setMultisig({ threshold: 2, transactionIndex: 1 });
     chain.setProposal(1, "Active");
-    chain.setVaultTransaction(1, 0, transferMessage(chain, 0, 1, Keypair.generate().publicKey));
-    expect((await readOpenTransferKeys(chain.read, chain.multisigPda, [0, 1])).size).toBe(0);
+    chain.setVaultTransaction(
+      1,
+      0,
+      message(chain, 0, transferIx(chain, 0, Keypair.generate().publicKey)),
+    );
+    expect(await readOpenProposals(chain.read, chain.multisigPda, [0, 1])).toEqual([]);
   });
 });

@@ -113,7 +113,10 @@ gh secret set SOLANA_RPC_URL
 ```
 
 Then enable Pages with "GitHub Actions" as the source (Settings → Pages). `DEVNET_STATE_JSON` holds
-only public addresses; it replaces the git-ignored `.devnet/state.json` on the runner.
+only public addresses; it replaces the git-ignored `.devnet/state.json` on the runner. Manual runs
+only start on `main`, and only a successful real run (not a dry run) updates the page. Optional:
+add the secrets to the `production` environment instead (`gh secret set NAME --env production`)
+and restrict that environment to `main` under Settings → Environments.
 
 ## Evals
 
