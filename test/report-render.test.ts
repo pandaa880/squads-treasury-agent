@@ -1,7 +1,21 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import { renderReport } from "../src/report/render.ts";
+import {
+  BADGE_BASE_CLASS,
+  BADGE_CLASSES,
+  NEUTRAL_BADGE_CLASS,
+  renderReport,
+} from "../src/report/render.ts";
 import type { RunReport } from "../src/report/types.ts";
+
+const neutralBadge = `class="${BADGE_BASE_CLASS} ${NEUTRAL_BADGE_CLASS}"`;
+
+/** Every class attribute on a badge span (they all start with the badge base). */
+function badgeClassAttrs(html: string): string[] {
+  return [...html.matchAll(/<span class="([^"]*)">/g)]
+    .map((m) => m[1])
+    .filter((cls) => cls.startsWith(`${BADGE_BASE_CLASS} `));
+}
 
 const emptyReport: RunReport = {
   generatedAt: "2026-12-12T00:00:00.000Z",
@@ -108,7 +122,7 @@ describe("renderReport", () => {
       reviewFindings: [{ proposalIndex: "1", severity: "constructor", message: "m" }],
     } as unknown as RunReport;
     const html = renderReport(report);
-    expect(html).toContain('class="badge badge-neutral"');
+    expect(html).toContain(neutralBadge);
     expect(html).not.toContain("native code");
   });
 
@@ -118,9 +132,11 @@ describe("renderReport", () => {
       reviewFindings: [{ proposalIndex: "1", severity: 'x" onmouseover="evil', message: "m" }],
     } as unknown as RunReport;
     const html = renderReport(report);
-    expect(html).toContain('class="badge badge-neutral"');
+    expect(html).toContain(neutralBadge);
     expect(html).toContain("x&quot; onmouseover=&quot;evil");
-    expect(html).not.toContain('badge-x"');
+    for (const m of html.matchAll(/class="([^"]*)"/g)) {
+      expect(m[1]).not.toMatch(/evil|onmouseover|&quot;/);
+    }
     expect(html).not.toContain('onmouseover="evil"');
   });
 
@@ -128,7 +144,7 @@ describe("renderReport", () => {
     expect(renderReport(emptyReport)).toContain("Devnet test tokens are priced");
     const mainnet = renderReport({ ...emptyReport, cluster: "mainnet-beta" });
     expect(mainnet).not.toContain("Devnet test tokens are priced");
-    expect(mainnet).toContain("badge-mainnet-beta");
+    expect(mainnet).toContain(`class="${BADGE_BASE_CLASS} ${BADGE_CLASSES["mainnet-beta"]}"`);
   });
 
   it("renders an accessible holdings table", () => {
@@ -137,15 +153,36 @@ describe("renderReport", () => {
       holdings: [{ vault: 0, symbol: "tUSDC", standsFor: "USDC", amount: "10", valueUsd: null }],
     };
     const html = renderReport(report);
-    expect(html).toContain(
-      '<div class="table-wrap" tabindex="0" role="region" aria-label="Holdings">',
+    expect(html).toMatch(/<div class="[^"]*" tabindex="0" role="region" aria-label="Holdings">/);
+    expect(html).toMatch(/<caption class="sr-only">Holdings<\/caption>/);
+    for (const header of ["Vault", "Symbol", "Stands for", "Amount", "Value (USD)"]) {
+      expect(html).toMatch(
+        new RegExp(`<th scope="col" class="[^"]*">${header.replace(/[()]/g, "\\$&")}</th>`),
+      );
+    }
+    // amount columns use tabular numerals, right-aligned
+    expect(html).toMatch(/<th scope="col" class="[^"]*text-right tabular-nums[^"]*">Amount<\/th>/);
+  });
+
+  it("links the generated stylesheet and carries no inline styles", () => {
+    const html = renderReport(emptyReport);
+    expect(html).toContain('<link rel="stylesheet" href="report.css">');
+    expect(html).not.toMatch(/<style/i);
+    expect(html).not.toMatch(/\sstyle=/i);
+  });
+
+  it("takes every badge class from the fixed map", async () => {
+    const report = JSON.parse(
+      await readFile(new URL("./fixtures/report/sample-report.json", import.meta.url), "utf8"),
+    ) as RunReport;
+    const allowed = new Set(
+      [...Object.values(BADGE_CLASSES), NEUTRAL_BADGE_CLASS].map((c) => `${BADGE_BASE_CLASS} ${c}`),
     );
-    expect(html).toContain("<caption>Holdings</caption>");
-    expect(html).toContain('<th scope="col">Vault</th>');
-    expect(html).toContain('<th scope="col">Symbol</th>');
-    expect(html).toContain('<th scope="col">Stands for</th>');
-    expect(html).toContain('<th scope="col" class="num">Amount</th>');
-    expect(html).toContain('<th scope="col" class="num">Value (USD)</th>');
+    const attrs = badgeClassAttrs(renderReport({ ...report, transfersBlocked: true }));
+    expect(attrs.length).toBeGreaterThan(0);
+    for (const attr of attrs) expect(allowed).toContain(attr);
+    expect(attrs).toContain(`${BADGE_BASE_CLASS} ${BADGE_CLASSES.medium}`);
+    expect(attrs).toContain(`${BADGE_BASE_CLASS} ${BADGE_CLASSES.devnet}`);
   });
 
   it("always includes the CoinGecko attribution and the propose-only footer", () => {

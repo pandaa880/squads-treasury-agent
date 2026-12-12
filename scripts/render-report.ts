@@ -1,5 +1,6 @@
-// Renders one agent-run report (JSON) into a self-contained static HTML page.
-// Usage: node scripts/render-report.ts [report.json] [site/index.html]
+// Renders one agent-run report (JSON) into a static HTML page that links report.css.
+// Usage: pnpm report:render [report.json] [site/index.html]
+// (builds site/report.css with the Tailwind CLI first; keep the HTML in site/ so the link resolves)
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { parseRunReport } from "../src/report/parse.ts";
