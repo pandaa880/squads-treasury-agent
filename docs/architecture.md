@@ -31,9 +31,9 @@ flowchart LR
   C --> TG
 ```
 
-Built so far: building and proposing a transfer, exact money maths, CoinGecko reads and the
-treasury snapshot. Policy, proposal review, LLM, citation check, spending limits and Telegram are
-_planned_ (D2–D4).
+Built so far: building and proposing a transfer, exact money maths, CoinGecko reads, the treasury
+snapshot and the policy engine (breaches + one combined remedy plan, `pnpm devnet:check`). Proposal
+review, LLM, citation check, spending limits and Telegram are _planned_ (D3–D4).
 
 ## On-chain account model (Squads v4)
 
@@ -103,8 +103,14 @@ humans hold. The planned spending limit (ADR 0001) is the one capped exception.
 | `src/treasury/balances.ts`    | Vault SOL + SPL balances from RPC; decimals from the mint account                                                 |
 | `src/treasury/snapshot.ts`    | Holdings valued at CoinGecko prices + market data + problems (pure builder)                                       |
 | `src/treasury/price-mints.ts` | Mainnet mint each devnet test token is priced by                                                                  |
+| `src/policy/load.ts`          | `policy.json` → typed `Policy`; every key required, unknown keys rejected, errors name the field                  |
+| `src/policy/freshness.ts`     | Snapshot problems → `missing_data`; sources older than `maxDataAgeSeconds` → `stale_data` (block transfers)       |
+| `src/policy/rebalance.ts`     | Runway then volatility: breaches + transfer remedies, rounded up, capped by balance, never SOL                    |
+| `src/policy/risk.ts`          | Alert-only rules: concentration, risky token (trusted issuers), thin liquidity, weak time lock                    |
+| `src/policy/evaluate.ts`      | Pure `evaluate(snapshot, policy, timeLock, now)` → `Plan` (breaches, remedies, `transfersBlocked`)                |
+| `src/squads/read.ts`          | Reads the multisig's time lock                                                                                    |
 | `src/devnet-state.ts`         | Public addresses from setup (`.devnet/state.json`, git-ignored)                                                   |
-| `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, CoinGecko fixtures and spec subset                 |
+| `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, `check`, CoinGecko fixtures and spec subset        |
 
 ## Proposal flow
 
@@ -198,12 +204,52 @@ type Source = { endpoint: string; fetchedAt: string }; // cited in alerts (invar
 - Onchain endpoints can be slow: 17–32 s per call were measured on 2026-12-12 (the same key answered
   `/simple/price` in 0.3 s). Hence the 30 s timeout, one retry and parallel calls.
 
+## Policy engine
+
+`policy.json` (repo root) is the members' policy; `evaluate` turns a snapshot into breaches and one
+combined plan. Vault 0 = operating, vault 1 = reserve; transfers only ever go between these two
+(invariant 3). A transfer between vaults cannot change the treasury's overall mix, so treasury-wide
+rules only alert.
+
+| Rule                                                                              | Breach                        | Remedy                                                                                                                                          |
+| --------------------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stablecoins in vault 0 ≥ `monthlyBurnUsd` × `operatingRunwayMonths`               | `operating_runway`            | transfer stablecoin reserve → operating, rounded up, capped by the reserve; alert if not fully covered                                          |
+| Non-stable share of vault 0 ≤ `operatingVolatileMaxBps` (after the runway top-up) | `operating_volatility`        | transfer the excess E = ⌈(10000·V − X·T) / (10000 − X)⌉ operating → reserve, largest holding first; SOL never moves; alert if not fully covered |
+| A non-stable token ≤ `maxTokenShareBps` of the whole treasury                     | `concentration`               | alert (a fix needs a swap)                                                                                                                      |
+| Freeze/mint authority (unless in `trustedIssuers`), GT score < `minGtScore`       | `risky_token`                 | alert                                                                                                                                           |
+| Top-pool liquidity ≥ `minPoolLiquidityUsd`                                        | `thin_liquidity`              | alert                                                                                                                                           |
+| Multisig time lock ≥ `minTimeLockSeconds`                                         | `weak_time_lock`              | alert                                                                                                                                           |
+| Any snapshot problem / source older than `maxDataAgeSeconds`                      | `missing_data` / `stale_data` | alert, and **every transfer is dropped** (invariant 5)                                                                                          |
+
+Every breach lists its `sources` (endpoint + fetch time) for the D3 citation check. All maths goes
+through `src/money` (`bigint` micro-USD, bps, base units). Stablecoins are exempt from the
+concentration rule (a mostly-stablecoin treasury is the goal). A `stablecoins` entry that is not a
+tracked token is `missing_data` (blocks transfers), so a typo can't turn the stablecoin into a
+"volatile" token the plan moves out. Every valuation path throws on an unpriced holding; none treats
+it as $0.
+
+```mermaid
+flowchart LR
+  P[policy.json] --> L[loadPolicy]
+  S[snapshot] --> E[evaluate]
+  T[time lock] --> E
+  L --> E
+  E --> G{data fresh and complete?}
+  G -- no --> A[alerts only]
+  G -- yes --> R[runway] --> V[volatility on post-runway vault 0] --> PL[Plan]
+  A --> PL
+```
+
 ## Devnet setup
 
 One multisig: 3 human members (all permissions), the agent key (Initiate only), threshold 2, time lock
 0, no config authority (config changes need the threshold), rent collector = agent key. Vault 0 =
 operating, vault 1 = reserve. Test tokens stand in for mainnet tokens (prices come from the mainnet
-token on CoinGecko): `tUSDC` → USDC, `tJUP` → JUP, `tBONK` → BONK.
+token on CoinGecko): `tUSDC` → USDC, `tJUP` → JUP, `tBONK` → BONK. Vault 0 starts with 50,000 tUSDC,
+400,000 tJUP and 2,000,000,000 tBONK; vault 1 (reserve) gets 40,000 tUSDC once (recorded in
+`.devnet/state.json` as `reserveFunded`; setup always funds vault 1, so the devnet `policy.json`
+keeps `"reserve": 1`), so the demo shows runway, volatility, thin-liquidity and
+time-lock breaches.
 
 ## Viewing it in a Squads UI (devnet)
 

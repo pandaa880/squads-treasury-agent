@@ -78,6 +78,27 @@ export function microUsdToBaseUnits(microUsd: bigint, decimals: number, priceUsd
   return (microUsd * pow10(decimals) * pow10(price.scale)) / (MICRO * price.units);
 }
 
+/**
+ * Token base units worth at least `microUsd` at `priceUsd`, rounded up. Used where an amount must
+ * cover a need (a runway shortfall, an excess to move); callers cap it by the available balance.
+ */
+export function microUsdToBaseUnitsCeil(
+  microUsd: bigint,
+  decimals: number,
+  priceUsd: string,
+): bigint {
+  if (microUsd < 0n) throw new Error("value must not be negative");
+  const price = parseDecimal(priceUsd);
+  if (price.units === 0n) throw new Error("price must be positive");
+  return ceilDiv(microUsd * pow10(decimals) * pow10(price.scale), MICRO * price.units);
+}
+
+/** ceil(numerator / denominator) for numerator >= 0, denominator > 0. */
+export function ceilDiv(numerator: bigint, denominator: bigint): bigint {
+  if (numerator < 0n || denominator <= 0n) throw new Error("ceilDiv needs n >= 0 and d > 0");
+  return (numerator + denominator - 1n) / denominator;
+}
+
 /** Share of `part` in `total` in basis points (10000 = 100%), rounded down. */
 export function shareBps(part: bigint, total: bigint): bigint {
   if (part < 0n || total < 0n || part > total) throw new Error("share needs 0 <= part <= total");
