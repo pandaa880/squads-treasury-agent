@@ -6,5 +6,6 @@
     "{\"choice\": \"transfer-1\", \"explanation\": \"The operating vault holds $12,000.00 [F1] and needs $36,000.00 [F4].\"}",
     "{\"choice\": \"transfer-1\", \"explanation\": \"Top up with 20,000 USDC [F5] from the reserve vault.\"}"
   ],
-  "expectExplainedBy": "template"
+  "expectExplainedBy": "template",
+  "expectViolationCodes": ["mismatched_number", "mismatched_number"]
 }

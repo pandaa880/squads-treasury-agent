@@ -14,11 +14,26 @@ export type Llm = { complete(messages: ChatMessage[]): Promise<string> };
 export type LlmClientOptions = LlmSettings & {
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
+  /** Base delay before the one retry; the actual delay is jittered to 1–2× this. */
+  retryDelayMs?: number;
+  /** Injected for tests. */
+  wait?: (ms: number) => Promise<void>;
+  random?: () => number;
 };
 
+type Outcome = { content: string } | { retryable: boolean; error: string };
+
 export function createLlmClient(options: LlmClientOptions): Llm {
-  const { apiKey, model, fetchImpl = fetch, timeoutMs = 60_000 } = options;
-  const url = `${options.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+  const {
+    apiKey,
+    model,
+    fetchImpl = fetch,
+    timeoutMs = 60_000,
+    retryDelayMs = 1_000,
+    wait = (ms) => new Promise((r) => setTimeout(r, ms)),
+    random = Math.random,
+  } = options;
+  const url = `${checkedBaseUrl(options.baseUrl)}/chat/completions`;
 
   async function post(messages: ChatMessage[]): Promise<Response> {
     return fetchImpl(url, {
@@ -31,30 +46,67 @@ export function createLlmClient(options: LlmClientOptions): Llm {
         temperature: 0,
         response_format: { type: "json_object" },
       }),
+      // Also bounds reading the body.
       signal: AbortSignal.timeout(timeoutMs),
     });
   }
 
-  async function complete(messages: ChatMessage[]): Promise<string> {
-    for (let attempt = 0; ; attempt += 1) {
-      const last = attempt === 1;
-      let res: Response;
-      try {
-        res = await post(messages);
-      } catch (error) {
-        if (!last && isRetryableError(error)) continue;
-        throw new Error(`LLM request failed: ${errorName(error)}`, { cause: error });
-      }
-      if (!res.ok) {
-        await res.body?.cancel();
-        if (!last && (res.status === 429 || res.status >= 500)) continue;
-        throw new Error(`LLM ${res.status}`);
-      }
-      return contentOf(await res.json());
+  /** One request, never throwing: errors carry no cause, body, header or URL. */
+  async function attempt(messages: ChatMessage[]): Promise<Outcome> {
+    let res: Response;
+    try {
+      res = await post(messages);
+    } catch (error) {
+      return {
+        retryable: isRetryableError(error),
+        error: `LLM request failed (${errorName(error)})`,
+      };
     }
+    if (!res.ok) {
+      await res.body?.cancel().catch(() => undefined);
+      return { retryable: res.status === 429 || res.status >= 500, error: `LLM ${res.status}` };
+    }
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch (error) {
+      return isTimeout(error)
+        ? { retryable: true, error: "LLM reply timed out" }
+        : { retryable: false, error: "LLM reply is not JSON" };
+    }
+    const content = contentOf(body);
+    return content === null
+      ? { retryable: false, error: "LLM reply has no message content" }
+      : { content };
+  }
+
+  async function complete(messages: ChatMessage[]): Promise<string> {
+    const first = await attempt(messages);
+    if ("content" in first) return first.content;
+    if (!first.retryable) throw new Error(first.error);
+    await wait(Math.round(retryDelayMs * (1 + random())));
+    const second = await attempt(messages);
+    if ("content" in second) return second.content;
+    throw new Error(second.error);
   }
 
   return { complete };
+}
+
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/** https only, except a local server (e.g. a dev proxy on localhost). No trailing slash. */
+function checkedBaseUrl(baseUrl: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(baseUrl);
+  } catch {
+    throw new Error("LLM_BASE_URL is not a valid URL");
+  }
+  const local = parsed.protocol === "http:" && LOCAL_HOSTS.has(parsed.hostname);
+  if (parsed.protocol !== "https:" && !local)
+    throw new Error("LLM_BASE_URL must use https (http only for localhost)");
+  return baseUrl.replace(/\/+$/, "");
 }
 
 /** Client from `.env` (LLM_BASE_URL, LLM_API_KEY, LLM_MODEL). */
@@ -76,12 +128,11 @@ export function extractJsonObject(text: string): Record<string, unknown> {
   throw new Error("no JSON object in model reply");
 }
 
-function contentOf(body: unknown): string {
+function contentOf(body: unknown): string | null {
   const choices = isObject(body) && Array.isArray(body.choices) ? body.choices : [];
   const message: unknown = isObject(choices[0]) ? choices[0].message : undefined;
   const content = isObject(message) ? message.content : undefined;
-  if (typeof content !== "string") throw new Error("LLM reply has no message content");
-  return content;
+  return typeof content === "string" ? content : null;
 }
 
 function tryParse(text: string): unknown {
@@ -96,8 +147,12 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isTimeout(error: unknown): boolean {
+  return error instanceof Error && error.name === "TimeoutError";
+}
+
 function isRetryableError(error: unknown): boolean {
-  return error instanceof Error && (error.name === "TimeoutError" || error instanceof TypeError);
+  return isTimeout(error) || error instanceof TypeError;
 }
 
 /** Error class name only: provider messages are not echoed. */

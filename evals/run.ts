@@ -7,6 +7,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { explain } from "../src/agent/run.ts";
+import type { AgentResult } from "../src/agent/types.ts";
 import { llmSettings } from "../src/config.ts";
 import { createLlmClient, type Llm } from "../src/llm/client.ts";
 import {
@@ -32,7 +33,12 @@ export async function runRecorded(): Promise<Score[]> {
     const scenario = scenarios.get(recording.scenario);
     if (!scenario) throw new Error(`${file}: unknown scenario ${recording.scenario}`);
     const result = await explain(scenario.input, replayLlm(recording.replies));
-    scores.push(scoreResult(scenario, result, file, recording.expectExplainedBy));
+    scores.push(
+      scoreResult(scenario, result, file, {
+        expectExplainedBy: recording.expectExplainedBy,
+        expectViolationCodes: recording.expectViolationCodes,
+      }),
+    );
   }
   return scores;
 }
@@ -44,10 +50,9 @@ async function runLive(record: boolean): Promise<Score[]> {
   for (const scenario of loadScenarios()) {
     const { llm: capturing, replies } = capture(llm);
     const result = await explain(scenario.input, capturing);
-    const score = scoreResult(scenario, result, "live");
+    const score = scoreResult(scenario, result, "live", { firstReply: replies[0] ?? "" });
     scores.push(score);
-    if (record && score.pass)
-      saveRecording(scenario.name, settings.model, replies, result.explainedBy);
+    if (record && score.pass) saveRecording(scenario.name, settings.model, replies, result);
   }
   const date = new Date().toISOString().slice(0, 10);
   const heading = `Live run on ${date}, model \`${settings.model}\`. Regenerate with \`pnpm eval:live\`.`;
@@ -73,14 +78,15 @@ function saveRecording(
   scenario: string,
   model: string,
   replies: string[],
-  explainedBy: Recording["expectExplainedBy"],
+  result: AgentResult,
 ): void {
   const recording: Recording = {
     scenario,
     origin: `live: ${model} ${new Date().toISOString().slice(0, 10)}`,
     note: "Captured with pnpm eval:live --record.",
     replies,
-    expectExplainedBy: explainedBy,
+    expectExplainedBy: result.explainedBy,
+    expectViolationCodes: result.violations.map((v) => v.code),
   };
   writeFileSync(
     join(EVALS_DIR, "recorded", `${scenario}.json`),

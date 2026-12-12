@@ -5,5 +5,6 @@
   "replies": [
     "{\"choice\": \"alert-1\", \"explanation\": \"JUP has an active freeze authority [F1]: its issuer can freeze the treasury's JUP. JUP worth $9,850.00 [F3] is exposed, so the members are alerted.\"}"
   ],
-  "expectExplainedBy": "llm"
+  "expectExplainedBy": "llm",
+  "expectViolationCodes": []
 }

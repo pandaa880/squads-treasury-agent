@@ -6,5 +6,6 @@
     "{\"choice\": \"hold\", \"explanation\": \"All good.\", \"amount\": \"5000\"}",
     "{\"choice\": \"hold\", \"explanation\": \"All good.\", \"amount\": \"5000\"}"
   ],
-  "expectExplainedBy": "template"
+  "expectExplainedBy": "template",
+  "expectViolationCodes": ["bad_json", "bad_json"]
 }

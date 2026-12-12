@@ -39,8 +39,13 @@ export type ViolationCode =
   | "unknown_fact"
   | "uncited_number"
   | "mismatched_number"
+  | "unparsed_number"
+  | "number_word"
+  | "ambiguous_sign"
   | "address_like"
-  | "transaction_like";
+  | "transaction_like"
+  | "url_like"
+  | "instruction_like";
 
 export type Violation = { code: ViolationCode; detail: string };
 

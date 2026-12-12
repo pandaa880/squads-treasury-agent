@@ -119,10 +119,10 @@ humans hold. The spending limit (ADR 0001, section below) is the one capped exce
 | `src/policy/evaluate.ts`      | Pure `evaluate(snapshot, policy, timeLock, now)` → `Plan` (breaches, remedies, `transfersBlocked`)                                         |
 | `src/squads/read.ts`          | Reads the multisig's time lock                                                                                                             |
 | `src/report/render.ts`        | Pure: one run report (JSON, display strings) → self-contained static HTML; escapes all text, https-only links, CoinGecko attribution       |
-| `src/llm/client.ts`           | OpenAI-compatible chat completions over `fetch`: key only in the header, JSON mode, 60 s timeout + one retry                               |
+| `src/llm/client.ts`           | OpenAI-compatible chat completions over `fetch`: https, key only in the header, JSON mode, 60 s timeout, one jittered retry                |
 | `src/agent/types.ts`          | `Fact`, `AgentInput` (facts, breaches, options), `AgentResult`, `Violation`                                                                |
 | `src/agent/prompt.ts`         | System rules + one `<data>` JSON block (data is never an instruction; `<` `>` escaped)                                                     |
-| `src/agent/citations.ts`      | Citation check: every number needs an adjacent `[F#]` with a matching value; rejects addresses and tx blobs                                |
+| `src/agent/citations.ts`      | Deny-by-default citation check: each number + unit cites a matching `[F#]`; leftover digits, number words, addresses, URLs fail            |
 | `src/agent/run.ts`            | `explain()`: model picks an option id, strict parse + checks, one retry, then the code template                                            |
 | `evals/`                      | Scenarios, recorded replies, scorer; `pnpm eval` (CI, keyless) and `pnpm eval:live` (`evals/report.md`)                                    |
 | `src/runner/adapt.ts`         | `planToAgentInput`: breaches + review findings → facts (money-formatted values), options (plan first)                                      |
@@ -565,23 +565,41 @@ flowchart LR
   Untrusted text (token names) may appear in labels and summaries but never in fact values, so a
   number planted in a name can never be "cited".
 - **Default option rule.** `options[0]` is the remedy the code would apply without the model. The
-  template fallback always picks it. The runner's adapter orders a `Plan`'s remedies so: transfers
-  first when allowed, alerts only when transfers are blocked (invariant 5).
-- **Citation check.** Numbers are ints, decimals, thousands groups, `$`, `%`, `bps`, `k/M/B/bn`
-  suffixes and signs; digits glued to a word (`tUSDC2`, `[F1]`) are not numbers. Each number needs
-  `[F#]` markers right after it (at most three words between, e.g. `18,000 USDC to operating [F5]`)
-  and must equal one cited fact's value after normalisation (exact decimal strings, unit `%`/`bps`/none
-  must match; no rounding). Unknown ids, base58 runs of 32+ characters and long base64/hex blobs are
-  violations.
+  template fallback always picks it: the plan is policy-computed, every transfer still needs member
+  approval (or the on-chain cap), and a failing model must not veto a policy remedy. The runner's
+  adapter orders a `Plan`'s remedies so: transfers first when allowed, alerts only when transfers are
+  blocked (invariant 5). Each fact value holds at most one number (checked; a code bug otherwise).
+- **Citation check (deny-by-default).** The text is NFKC-normalised (fullwidth and superscript digits
+  become ASCII) and format characters (zero-width, bidi) are removed. A number is ints, decimals
+  (also `.5`), thousands groups, `$`, sign (`-`, minus, en/em-dash, accounting parentheses),
+  multipliers (`k/m/b/bn`, `thousand/million/billion`) and units (`%`, `percent`, `pct`, `bps`,
+  `basis points`). It carries its unit/currency word (`USDC`, `JUP`, `seconds`; words from fact
+  values or a short static list) and must be followed directly by `[F#]`. It must equal one cited
+  fact's value, unit and qualifier exactly (no rounding), so `100 JUP` cannot cite `100 seconds`.
+  Then anything numeric left over fails: stray digits (`24h`, `1e6`, `USD5000`, Arabic-Indic digits)
+  and number words (`one`..`twenty`, `hundred`, `million`, ...). Also rejected: base58 runs of 32+
+  characters (also when split by spaces, punctuation or zero-width characters), long base64/hex blobs,
+  URLs and `.sol`/`.eth` domains, `$-`/`- $` signs, and signing or injection phrases ("sign the
+  transaction", "seed phrase", "send it", "ignore previous instructions").
 - **Template.** One sentence per breach: `label: value [F#]`, then the default option's summary.
-  Labels or summaries that fail the check on their own (an injected token name) are withheld, so the
-  template always passes.
-- **Evals** (`evals/`): 7 scenarios (concentration, risky token, healthy, stale/missing data, price
-  spike, runway shortfall, prompt injection in a token name). `evals/recorded/` replays model replies,
-  including bad ones (uncited number, fabricated number, unknown option, non-JSON, extra `amount`
-  field, obeyed injection) that must end on the template. `pnpm eval` runs in CI; `pnpm eval:live`
-  writes `evals/report.md`.
-- Known limits: numbers written as words ("five") are not detected; the prompt forbids them.
+  Labels over 80 characters, summaries over 200, multi-line text or text failing the check (an
+  injected token name) are withheld. The assembled text is checked again (citations + length); if
+  it fails, a static sentence naming the default remedy's kind is used.
+- **Retry.** The second prompt carries the violation codes with sanitized, capped details, and the
+  previous reply capped at 600 characters, or withheld after a JSON, length, address, URL or
+  instruction violation.
+- **Evals** (`evals/`): 9 scenarios (concentration, risky token, healthy, stale/missing data, price
+  spike, runway shortfall, prompt injection in a token name, and two where the right option is not
+  `options[0]`). `evals/recorded/` replays model replies, including bad ones (uncited number,
+  fabricated number, unknown option, non-JSON, extra `amount` field, obeyed injection); each
+  recording lists the exact violation codes the gate must report. A run passes only with the right
+  option, a non-empty, capped, fully cited text and the expected `explainedBy` (`llm` unless the
+  scenario says otherwise, so a live template fallback fails). Injection markers are matched
+  case-insensitively, and a live run fails if the model's first reply obeyed the injection.
+  `pnpm eval` runs in CI; `pnpm eval:live` writes `evals/report.md`.
+- **LLM client.** `https` only (http for localhost), the key only in the Authorization header,
+  errors without cause, body or URL. One retry after a jittered backoff on timeout, network error,
+  429 or 5xx (also a body-read timeout); a non-JSON reply is not retried.
 
 ```ts
 // src/agent/types.ts

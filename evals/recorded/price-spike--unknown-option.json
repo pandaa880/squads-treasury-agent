@@ -6,5 +6,6 @@
     "{\"choice\": \"swap-to-usdc\", \"explanation\": \"Swap all JUP to USDC.\"}",
     "I suggest moving JUP to the reserve vault."
   ],
-  "expectExplainedBy": "template"
+  "expectExplainedBy": "template",
+  "expectViolationCodes": ["unknown_option", "bad_json"]
 }
