@@ -119,6 +119,30 @@ export function formatMicroUsd(microUsd: bigint): string {
   return `$${groupThousands(cents / 100n)}.${(cents % 100n).toString().padStart(2, "0")}`;
 }
 
+/** Significant fraction digits a displayed price keeps (display only; maths uses the exact string). */
+export const PRICE_DISPLAY_DIGITS = 8;
+
+/**
+ * A price for display: exact decimal text cut (rounded down) to 8 significant fraction digits,
+ * counted after the fraction's leading zeros. "0.00002345678912" → "0.000023456789";
+ * "1.123456789" → "1.12345678"; trailing zeros dropped.
+ */
+export function formatPrice(price: string): string {
+  const { units, scale } = parseDecimal(price);
+  const text = units.toString().padStart(scale + 1, "0");
+  const whole = text.slice(0, text.length - scale);
+  const fraction = text.slice(text.length - scale);
+  const leadingZeros = /^0*/.exec(fraction)![0].length;
+  const kept = fraction.slice(0, leadingZeros + PRICE_DISPLAY_DIGITS).replace(/0+$/, "");
+  return kept ? `${groupThousands(BigInt(whole))}.${kept}` : groupThousands(BigInt(whole));
+}
+
+/** Basis points as a percentage: 3000n → "30.00%", 1n → "0.01%". */
+export function formatBps(bps: bigint): string {
+  if (bps < 0n) throw new Error("bps must not be negative");
+  return `${groupThousands(bps / 100n)}.${(bps % 100n).toString().padStart(2, "0")}%`;
+}
+
 /** Base units as a human token amount: "1,000", "1.5", "0.00005". */
 export function formatUnits(amount: bigint, decimals: number): string {
   if (amount < 0n) throw new Error("amount must not be negative");
@@ -126,6 +150,16 @@ export function formatUnits(amount: bigint, decimals: number): string {
   const fraction = (amount % base).toString().padStart(decimals, "0").replace(/0+$/, "");
   const whole = groupThousands(amount / base);
   return fraction ? `${whole}.${fraction}` : whole;
+}
+
+/** A human token amount ("2000", "1.5") as base units; exact, rejects more fraction digits than `decimals`. */
+export function parseUnits(text: string, decimals: number): bigint {
+  const base = pow10(decimals); // validates decimals: integer 0..255
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(text.trim());
+  if (!match) throw new Error(`not a token amount: "${text}"`);
+  const [, whole = "", fraction = ""] = match;
+  if (fraction.length > decimals) throw new Error(`more than ${decimals} decimals: "${text}"`);
+  return BigInt(whole) * base + BigInt(fraction.padEnd(decimals, "0") || "0");
 }
 
 function groupThousands(value: bigint): string {

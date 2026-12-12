@@ -1,7 +1,7 @@
 # Architecture
 
-Status: D2 (devnet): Squads proposals, money maths, CoinGecko reads and treasury snapshots. Sections marked _planned_ are not built yet. Each PR
-updates this file.
+Status: D4 (devnet): the full unattended run (`pnpm run:agent`, cron every 6 hours). Each PR updates
+this file.
 
 ## System view
 
@@ -12,28 +12,37 @@ flowchart LR
     LLM[LLM]
     RPC[Solana RPC]
     TG[Telegram]
+    GHA[GitHub Actions cron]
   end
-  subgraph Agent["Agent run (cron)"]
-    R[Read balances + prices] --> P[Policy engine: code]
-    P -->|breaches + allowed remedies| E[LLM explains, picks a remedy]
-    E --> C[Citation check]
-    C --> B[Build transfer: code]
+  subgraph Agent["Agent run: pnpm run:agent"]
+    R[Snapshot: balances + prices] --> P[Policy engine: code]
+    RV[Review pending proposals]
+    P -->|breaches + one combined plan| AD[Adapter: facts + options]
+    RV -->|findings as facts| AD
+    AD --> E[LLM picks an option + explains]
+    E --> C[Citation check, else template]
+    C --> ACT[Act: plan option only, skip open keys, chooseRoute]
+    ACT --> REP[Report: site/report.json + index.html]
   end
   subgraph Squads["Squads v4 multisig (on-chain)"]
     PR[Proposal] -->|threshold of humans| X[Execute]
     SL[Spending limit: capped]
   end
+  GHA --> Agent
   CG --> R
   RPC --> R
+  RPC --> RV
   LLM <--> E
-  B -->|over the cap| PR
-  B -->|within the cap, planned| SL
-  C --> TG
+  ACT -->|over the cap or no limit| PR
+  ACT -->|within the cap| SL
+  REP --> TG
+  REP --> PAGES[GitHub Pages]
 ```
 
-Built so far: building and proposing a transfer, exact money maths, CoinGecko reads, the treasury
-snapshot and the policy engine (breaches + one combined remedy plan, `pnpm devnet:check`). Proposal
-review, LLM, citation check, spending limits and Telegram are _planned_ (D3–D4).
+Built so far: everything in the diagram, on devnet. Building and proposing a transfer, exact money
+maths, CoinGecko reads, the treasury snapshot, the policy engine (`pnpm devnet:check`), the
+spending-limit route, proposal review, the LLM explain step with its citation check and evals, the
+report page, and the runner with Telegram and the cron.
 
 ## On-chain account model (Squads v4)
 
@@ -77,40 +86,237 @@ flowchart TB
 ```
 
 The agent can only create proposals; approving and executing need Vote and Execute, which only the
-humans hold. The planned spending limit (ADR 0001) is the one capped exception.
+humans hold. The spending limit (ADR 0001, section below) is the one capped exception.
 
 ## Trust boundaries
 
 - **Trusted:** the members' keys, the Squads program, the policy file the members wrote.
 - **Untrusted:** the LLM, CoinGecko data, RPC, our cron runner, Telegram.
-- The agent key can only propose (and, later, spend within a member-set cap). See
+- The agent key can only propose and spend within the member-set cap. See
   [ADR 0001](adr/0001-agent-permissions.md).
 
 ## Modules
 
-| Path                          | Role                                                                                                              |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `src/config.ts`               | Settings, keypair loading (never logged), Explorer links                                                          |
-| `src/money/index.ts`          | Exact price × amount maths: decimal strings → `bigint` micro-USD, bps, USD → base units (round down)              |
-| `src/solana/send.ts`          | Send one v0 transaction (optional lookup tables), confirm, throw on error                                         |
-| `src/squads/permissions.ts`   | `memberAll` (humans), `memberInitiateOnly` (agent)                                                                |
-| `src/squads/transfer.ts`      | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts                                      |
-| `src/squads/propose.ts`       | Vault transaction + proposal in one atomic transaction; vault/message check; status                               |
-| `src/squads/vote.ts`          | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)                                      |
-| `src/coingecko/client.ts`     | Pro or Demo GET: key only in the header, per-run cache, 429 backoff, 30 s timeout retried once, exact number text |
-| `src/coingecko/parse.ts`      | Runtime checks for the 3 onchain responses; bad fields → missing, never $0                                        |
-| `src/coingecko/market.ts`     | Prices (1 batched call) + risk + liquidity per token, in parallel; failures and null fields → problems            |
-| `src/treasury/balances.ts`    | Vault SOL + SPL balances from RPC; decimals from the mint account                                                 |
-| `src/treasury/snapshot.ts`    | Holdings valued at CoinGecko prices + market data + problems (pure builder)                                       |
-| `src/treasury/price-mints.ts` | Mainnet mint each devnet test token is priced by                                                                  |
-| `src/policy/load.ts`          | `policy.json` → typed `Policy`; every key required, unknown keys rejected, errors name the field                  |
-| `src/policy/freshness.ts`     | Snapshot problems → `missing_data`; sources older than `maxDataAgeSeconds` → `stale_data` (block transfers)       |
-| `src/policy/rebalance.ts`     | Runway then volatility: breaches + transfer remedies, rounded up, capped by balance, never SOL                    |
-| `src/policy/risk.ts`          | Alert-only rules: concentration, risky token (trusted issuers), thin liquidity, weak time lock                    |
-| `src/policy/evaluate.ts`      | Pure `evaluate(snapshot, policy, timeLock, now)` → `Plan` (breaches, remedies, `transfersBlocked`)                |
-| `src/squads/read.ts`          | Reads the multisig's time lock                                                                                    |
-| `src/devnet-state.ts`         | Public addresses from setup (`.devnet/state.json`, git-ignored)                                                   |
-| `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, `check`, CoinGecko fixtures and spec subset        |
+| Path                          | Role                                                                                                                                                                     |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/config.ts`               | Settings, keypair loading (never logged), Explorer links                                                                                                                 |
+| `src/money/index.ts`          | Exact price × amount maths: decimal strings → `bigint` micro-USD, bps, USD → base units (round down)                                                                     |
+| `src/solana/send.ts`          | Send one v0 transaction (optional lookup tables), confirm, throw on error                                                                                                |
+| `src/squads/permissions.ts`   | `memberAll` (humans), `memberInitiateOnly` (agent)                                                                                                                       |
+| `src/squads/transfer.ts`      | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts                                                                                             |
+| `src/squads/propose.ts`       | Vault transaction + proposal in one atomic transaction; vault/message check; status                                                                                      |
+| `src/squads/vote.ts`          | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)                                                                                             |
+| `src/coingecko/client.ts`     | Pro or Demo GET: key only in the header, per-run cache, 429 backoff, 30 s timeout retried once, exact number text                                                        |
+| `src/coingecko/parse.ts`      | Runtime checks for the 3 onchain responses; bad fields → missing, never $0                                                                                               |
+| `src/coingecko/market.ts`     | Prices (1 batched call) + risk + liquidity per token, in parallel; failures and null fields → problems                                                                   |
+| `src/treasury/balances.ts`    | Vault SOL + SPL balances from RPC; decimals from the mint account                                                                                                        |
+| `src/treasury/snapshot.ts`    | Holdings valued at CoinGecko prices + market data + problems (pure builder)                                                                                              |
+| `src/treasury/price-mints.ts` | Mainnet mint each devnet test token is priced by                                                                                                                         |
+| `src/policy/load.ts`          | `policy.json` → typed `Policy`; every key required, unknown keys rejected, errors name the field                                                                         |
+| `src/policy/freshness.ts`     | Snapshot problems → `missing_data`; sources older than `maxDataAgeSeconds` → `stale_data` (block transfers)                                                              |
+| `src/policy/rebalance.ts`     | Runway then volatility: breaches + transfer remedies, rounded up, capped by balance, never SOL                                                                           |
+| `src/policy/risk.ts`          | Alert-only rules: concentration, risky token (trusted issuers), thin liquidity, weak time lock                                                                           |
+| `src/policy/evaluate.ts`      | Pure `evaluate(snapshot, policy, timeLock, now)` → `Plan` (breaches, remedies, `transfersBlocked`)                                                                       |
+| `src/squads/read.ts`          | Reads the multisig's time lock                                                                                                                                           |
+| `src/report/render.ts`        | Pure: one run report (JSON, display strings) → static HTML styled with Tailwind utility classes; escapes all text, https-only links, CoinGecko attribution               |
+| `src/report/tailwind.css`     | Tailwind entry (directives only, no hand-written CSS); `pnpm report:css` builds `site/report.css` next to `index.html`                                                   |
+| `src/llm/client.ts`           | OpenAI-compatible chat completions over `fetch`: https, key only in the header, JSON mode, 60 s timeout, one jittered retry                                              |
+| `src/agent/types.ts`          | `Fact`, `AgentInput` (facts, breaches, options), `AgentResult`, `Violation`                                                                                              |
+| `src/agent/prompt.ts`         | System rules + one `<data>` JSON block (data is never an instruction; `<` `>` escaped)                                                                                   |
+| `src/agent/citations.ts`      | Deny-by-default citation check: each number + unit cites a matching `[F#]`; leftover digits, number words, addresses, URLs fail                                          |
+| `src/agent/run.ts`            | `explain()`: model picks an option id, strict parse + checks, one retry, then the code template                                                                          |
+| `evals/`                      | Scenarios, recorded replies, scorer; `pnpm eval` (CI, keyless) and `pnpm eval:live` (`evals/report.md`)                                                                  |
+| `src/runner/adapt.ts`         | `planToAgentInput`: breaches + review findings → facts (money-formatted values), options (plan first)                                                                    |
+| `src/runner/idempotency.ts`   | Transfer key (mint, from → to vault); open keys decoded from pending proposals (invariant 6)                                                                             |
+| `src/runner/act.ts`           | Plan option only; skip open keys; `chooseRoute` → spending limit or proposal; dry run                                                                                    |
+| `src/runner/report.ts`        | `RunReport` from the run; writes `site/report.json` + `site/index.html`                                                                                                  |
+| `src/runner/run.ts`           | `runAgent`: the whole run with injected dependencies; exit 1 only on infrastructure failure                                                                              |
+| `src/runner/describe.ts`      | One-line breach / remedy text for the report, Telegram and `devnet:check`                                                                                                |
+| `src/notify/telegram.ts`      | Bot API `sendMessage`, plain text; token only in the URL path, redacted from errors                                                                                      |
+| `src/notify/message.ts`       | The run's Telegram text from the `RunReport` (findings, breaches + sources, explanation, actions)                                                                        |
+| `src/devnet-state.ts`         | Public addresses from setup (`.devnet/state.json`, git-ignored, or `DEVNET_STATE_JSON`)                                                                                  |
+| `src/review/load.ts`          | Batched reads: multisig, open proposals + vault/config/batch transactions, lookup tables, touched accounts; owner and discriminator checked                              |
+| `src/review/keys.ts`          | Account keys of a stored vault message, incl. lookup tables; unreadable entries stay `null`                                                                              |
+| `src/review/decode-vault.ts`  | Inner instructions → actions: Token / Token-2022 transfers (incl. with fee), approve, setAuthority, close, burn, mint; System SOL moves and assign; ATA create           |
+| `src/review/rules-vault.ts`   | Destination allowlist, transfer size vs treasury, vault token-account control, unknown programs                                                                          |
+| `src/review/rules-config.ts`  | Config actions vs current settings (threshold, members, time lock, spending limits, rent collector)                                                                      |
+| `src/review/review.ts`        | `reviewPendingProposals`: load → decode → rules → findings with cited facts, approval stage                                                                              |
+| `src/review/policy.ts`        | `ReviewPolicy` from the policy's `vaults` + `maxSingleTransferBps` (default 10%); validator                                                                              |
+| `src/review/pricing.ts`       | Treasury total and prices from a snapshot, for the size rule                                                                                                             |
+| `src/demo/suspicious.ts`      | Demo-only builders: vault → outside transfer, add-member + lower-threshold config actions                                                                                |
+| `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, `check`, `review`, `propose-suspicious`, `run-agent`, `render-report`, CoinGecko fixtures and spec subset |
+
+## Proposal review
+
+A second pair of eyes on every pending proposal, before the second approval. Read-only: it never
+votes. `pnpm devnet:review` prints the findings for the devnet multisig.
+
+```mermaid
+flowchart LR
+  MS[Multisig account] --> IDX["indexes stale+1 .. transactionIndex"]
+  IDX --> P["Proposal + transaction accounts (one batched read)"]
+  P -->|Active or Approved| T{kind}
+  T -->|vault| K[Resolve keys + lookup tables] --> D[Decode inner instructions]
+  D --> O[Destination owners: created ATA, vault ATA, else token account read]
+  O --> RV[Vault rules]
+  T -->|config| RC[Config rules vs current settings]
+  SNAP[Treasury snapshot: CoinGecko prices] -.optional.-> RV
+  RV --> F["Findings + facts (source, fetchedAt)"]
+  RC --> F
+```
+
+| Rule                                                                                                | Severity |
+| --------------------------------------------------------------------------------------------------- | -------- |
+| Threshold lowered; member added with Vote or Execute; time lock reduced                             | critical |
+| Spending limit added; rent collector changed                                                        | critical |
+| `setAuthority` / `approve` / `closeAccount` on a vault token account or signed by the vault         | critical |
+| Burn from a vault account; mint with the vault as authority; System `assign` on a vault             | critical |
+| Unknown program with a vault or vault token account among its accounts                              | critical |
+| Destination owner (read on chain) not an allowlisted vault (policy `vaults`)                        | high     |
+| Destination owner unreadable; vault destination with an outside delegate or close authority         | high     |
+| Outside transfer > `maxSingleTransferBps`; several outside transfers summing above it               | high     |
+| Other unknown programs; undecoded Token/System instructions; confidential transfers; mint by others | high     |
+| Unknown Token-2022 transfer-hook program; unresolved lookup table or program                        | high     |
+| Missing or unreadable proposal, transaction or batch transaction; unknown config action             | high     |
+| Threshold or time lock raised; member removed; vault pays rent for an outsider's ATA                | medium   |
+| Own-vault transfer above the limit; unpriced transfer                                               | info     |
+| Initiate-only member; limit removed; no-op change; approvals ≥ threshold − 1; approved              | info     |
+
+- Every finding carries `facts` (`label`, `value`, `source: { endpoint, fetchedAt }`): chain facts
+  cite `rpc:<account kind>`, prices cite the CoinGecko endpoint, so the D3 citation checker can check
+  numbers the LLM repeats.
+- RPC is untrusted: accounts are decoded only after their owner program and discriminator match;
+  one that fails to decode becomes a high finding, never a silent skip.
+- Owners always come from the chain: a destination's owner, mint, delegate and close authority are
+  read from its token account (a vault ATA can be reassigned on classic SPL Token). The only exception
+  is an account created in the same message by an associated-token-account create whose token program
+  and derivation check out.
+- All indexes `1..transactionIndex` are read: stale Active proposals are dropped, but Approved and
+  Executing ones at or below the stale index stay (they can still execute). Batches are decoded
+  transaction by transaction with the same rules.
+- SOL moves: System `transfer`, `createAccount(WithSeed)`, `transferWithSeed`, `withdrawNonceAccount`.
+- Account order of a stored message: static keys, then every lookup table's writable entries, then
+  every readonly entry (how `@solana/web3.js` compiles the indexes).
+- Sizes compare exactly (`value × 10000 > limit × total`) in `bigint` micro-USD; a missing price or an
+  incomplete treasury total is "unpriced", never $0.
+- `pnpm devnet:demo-suspicious` (demo video only) has a member propose a vault 0 → outside-address
+  transfer and an add-member + lower-threshold config change. Members reject both afterwards.
+
+```ts
+type Finding = {
+  proposalIndex: bigint;
+  severity: "critical" | "high" | "medium" | "info";
+  kind: FindingKind; // e.g. "outside_destination", "threshold_lowered"
+  message: string;
+  facts: { label: string; value: string; source: { endpoint: string; fetchedAt: string } }[];
+};
+type ProposalReview = {
+  index: bigint;
+  transactionKind: "vault" | "batch" | "config" | "unreadable";
+  status: "Active" | "Approved" | "Executing" | "Unreadable";
+  approvals: number;
+  threshold: number;
+  stage: "needs_approvals" | "one_approval_from_execution" | "approved";
+  findings: Finding[]; // most severe first
+};
+type ReviewPolicy = { allowedVaultIndexes: number[]; maxSingleTransferBps: bigint };
+```
+
+Limits: "vault" means the allowlisted vaults plus the proposal's own vault (other vault indexes of
+the multisig count as outside); every index from 1 is read on each run (fine at devnet scale).
+
+## Runner (D4)
+
+`pnpm run:agent [--dry-run]` (`scripts/run-agent.ts` wires the real dependencies into
+`src/runner/run.ts`; the script first runs `pnpm report:css`, so `site/report.css` sits next to the
+page). The cron (`.github/workflows/agent.yml`) runs it every 6 hours, one run at a
+time (concurrency group), and deploys `site/` to GitHub Pages.
+
+```mermaid
+sequenceDiagram
+  participant Cron as GitHub Actions
+  participant Run as runAgent
+  participant Chain as Solana RPC (devnet)
+  participant CG as CoinGecko
+  participant LLM
+  participant Sq as Squads program
+  participant TG as Telegram
+  Cron->>Run: pnpm run:agent
+  Run->>Chain: vault balances, multisig time lock
+  Run->>CG: prices, token risk, liquidity
+  Run->>Run: evaluate(snapshot, policy) → Plan
+  Run->>Chain: pending proposals (review + open transfer keys)
+  Run->>LLM: facts + options (plan first)
+  LLM-->>Run: option id + text (checked; else template)
+  alt chose the plan and data is fresh
+    loop each transfer remedy
+      alt key already open
+        Run->>Run: "already proposed #n"
+      else chooseRoute = spending_limit
+        Run->>Sq: spendingLimitUse (agent alone, capped)
+      else
+        Run->>Sq: vaultTransactionCreate + proposalCreate (memo = key)
+      end
+    end
+  end
+  Run->>Run: site/report.json + site/index.html
+  Run->>TG: findings, breaches + sources, explanation, actions, attribution
+  Cron->>Cron: deploy site/ to Pages
+```
+
+- **Options.** One combined remedy plan per snapshot: `apply-plan` (every transfer remedy; only
+  when transfers are not blocked), then `alerts-only`; `hold` when nothing is breached. `options[0]`
+  is the code's own default, which the template picks.
+- **The model can only narrow.** Transfers happen only when the chosen option is `apply-plan`;
+  amounts, mints and vaults come from the plan. Choosing `alerts-only` sends nothing.
+- **Facts.** Values are exact `src/money` text (`$12,000.00`, `30.00%`, `1.5`); token symbols and
+  review messages only appear in labels and summaries. Each value holds one number (PR #10 rule);
+  review facts that hold an address or several numbers are left out. Up to 3 non-info review
+  findings are added, dropped least severe first until the code template fits its length limit.
+- **Idempotency (invariant 6).** Key = `mint:fromVault->toVault` (the runway and volatility moves
+  never share one). Squads does not store a vault transaction's memo, and any member can write any
+  memo, so coverage comes from decoding the open (Active, Approved, Executing) proposals (PR #11
+  loader). An open proposal covers a transfer only if it is a clean vault transaction (only token
+  transfers from its own vault's token account to another listed vault's ATA, plus ATA creation,
+  memo and compute budget) and its summed amount for the key is at least the plan's minus
+  `COVER_TOLERANCE_BPS` (500 = 5%, rounded up in `bigint`; TODO(orchestrator): move to policy.json). Anything else
+  (a 1-unit decoy, a bundle, a batch) is reported as "decoy or partial proposal #n ignored" and the
+  agent proposes anyway, so a member can't block it. The memo carries `treasury-agent <breach> <key>`.
+- **Routing.** `chooseRoute` with the plan's real `transfersBlocked`; the spending limit is used only
+  if it exists on chain and covers the move; otherwise a proposal. Live runs refuse to sign unless
+  the RPC is devnet (genesis hash).
+- **Failures.** Each infrastructure step (read, review, explain, prepare, spending-limit read, send,
+  write, notify) is caught and recorded; the run still writes the report and notifies, then exits 1.
+  Breaches exit 0. A failed spending-limit read only disables that route. After a spend, the run
+  lowers the limit's remaining amount before routing the next transfer.
+- **Redaction.** `src/redact.ts` removes the values of `SOLANA_RPC_URL`, `COINGECKO_API_KEY`,
+  `LLM_API_KEY`, `LLM_BASE_URL`, `TELEGRAM_BOT_TOKEN` and `PROPOSER_KEYPAIR_JSON`, URL credentials
+  and query strings (except Explorer's `?cluster=`) from every problem, send error, log line,
+  Telegram text and report string.
+- **Untrusted text.** Token symbols (16 chars) and review labels (60 chars) lose control and format
+  characters and line breaks before reaching the model. When the model picks alerts only over a
+  plan with transfers, the report and Telegram say "model chose alerts only; N planned transfers not
+  proposed".
+- **Telegram text** keeps Actions, problems, the report link and the attribution: the explanation,
+  then findings, then breaches are cut first.
+- **CI secrets.** `PROPOSER_KEYPAIR_JSON` is parsed in memory (never written to disk or logged);
+  `DEVNET_STATE_JSON` replaces `.devnet/state.json` (public addresses).
+
+```ts
+type ActResult = { transfer: Transfer; key: string } & (
+  | { kind: "proposed"; index: bigint; signature: string }
+  | { kind: "spent"; signature: string }
+  | { kind: "already_proposed"; index: bigint }
+  | { kind: "dry_run"; route: "spending_limit" | "proposal"; reason?: ProposalReason }
+  | { kind: "failed"; route: "spending_limit" | "proposal"; error: string }
+);
+type RunOutcome = {
+  exitCode: 0 | 1;
+  report: RunReport | null;
+  actions: ActResult[];
+  problems: string[];
+};
+```
 
 ## Proposal flow
 
@@ -119,15 +325,54 @@ sequenceDiagram
   participant A as Agent key (Initiate only)
   participant S as Squads program
   participant M as Members (2 of 3)
-  A->>S: vaultTransactionCreate + proposalCreate (one tx)
-  Note over S: Proposal Active
-  A--xS: proposalApprove / execute → Unauthorized (6004)
-  M->>S: proposalApprove × 2
-  Note over S: Proposal Approved
-  M->>S: vaultTransactionExecute (vault PDA signs the transfer)
-  Note over S: Executed
-  A->>S: vaultTransactionAccountsClose (permissionless) → rent back to the agent key
+  A->>A: chooseRoute(transfer, spending limit)
+  alt runway top-up within the cap (tUSDC, vault 1 → 0)
+    A->>S: spendingLimitUse (agent signs alone)
+    Note over S: checks member, mint, destination, cap after reset; vault PDA signs the transfer
+  else anything else (over the cap, volatility move, no limit, data blocked)
+    A->>S: vaultTransactionCreate + proposalCreate (one tx)
+    Note over S: Proposal Active
+    A--xS: proposalApprove / execute → Unauthorized (6004)
+    M->>S: proposalApprove × 2
+    Note over S: Proposal Approved
+    M->>S: vaultTransactionExecute (vault PDA signs the transfer)
+    Note over S: Executed
+    A->>S: vaultTransactionAccountsClose (permissionless) → rent back to the agent key
+  end
 ```
+
+## Spending limit (ADR 0001, option B)
+
+- **Set by members only.** `pnpm devnet:spending-limit`: member-1 creates a config proposal with one
+  `AddSpendingLimit` action (`configTransactionCreate` + `proposalCreate` in one transaction),
+  members approve up to the on-chain threshold, member-1 executes and pays the limit account's rent.
+  The script saves the `createKey` (hence the limit address) and the proposal index before sending,
+  so a rerun resumes the same proposal and can never add a second limit. On rerun it checks the
+  on-chain limit (multisig, mint, vaults, members, period, cap) and fails if the requested cap differs. Our multisig has no config
+  authority, so the threshold vote is the only way to add, change or remove a limit.
+- **What it allows.** One mint (tUSDC), from the reserve vault 1, to the operating vault 0 only
+  (destination = vault 0 PDA, the owner of its token account), up to the cap per day (default 2,000
+  tUSDC, to be confirmed). Its only member is the agent key. This is the runway top-up; volatility
+  moves (volatile tokens, vault 0 → 1) stay proposals.
+- **Routing.** `chooseRoute` (pure) picks the limit only when the program would accept the move:
+  same multisig, agent is a limit member, same mint and source vault, destination listed (a limit
+  with no destination list is never used), amount within what is left after the period reset
+  (strictly more than one period since `lastReset`, Clock sysvar time; unavailable → no reset),
+  vault indexes and decimals valid u8, amount exact as a JS number, and
+  the policy run has fresh data. Otherwise it returns `proposal` with a reason for the alert.
+- **Use.** `pnpm devnet:spend <amount>`: the agent signs `spendingLimitUse` alone (no Vote/Execute);
+  decimals come from the mint account; the destination token account must exist.
+  `buildSpendingLimitUse` re-checks the route but not data freshness: callers run `chooseRoute` with
+  the plan's real `transfersBlocked` first.
+- **Guards.** Both scripts refuse to sign unless the RPC's genesis hash is devnet's
+  (`src/solana/cluster.ts`); the hash is recorded in `.devnet/state.json`. `readSpendingLimit`
+  rejects accounts not owned by the Squads program.
+- **Files:** `src/squads/spending-limit.ts` (add-limit config proposal + execute, read state,
+  period reset, `chooseRoute`, agent `spendingLimitUse`), `scripts/add-spending-limit.ts`,
+  `scripts/spend.ts`, `src/solana/cluster.ts` (devnet guard, Clock sysvar), `parseUnits` in
+  `src/money/index.ts` (kept out of the module table to avoid
+  re-aligning it).
+- **Worst case with a leaked agent key:** the cap per day, reserve → operating, inside the multisig.
 
 ## Data model
 
@@ -143,6 +388,17 @@ type DevnetState = {
   }[];
 };
 
+// .devnet/state.json, after `pnpm devnet:spending-limit`
+type SpendingLimitRef = {
+  createKey: string; // saved before any send
+  address: string;
+  cap: string; // base units
+  transactionIndex?: string; // config proposal, saved before it is sent
+  symbol: string;
+  vaultIndex: number;
+  destinationVaultIndex: number;
+};
+
 // Result of proposing
 type ProposalRef = {
   multisigPda: PublicKey;
@@ -153,6 +409,30 @@ type ProposalRef = {
 ```
 
 Amounts are integer base units (`bigint`) everywhere.
+
+```ts
+// src/squads/spending-limit.ts
+type TransferIntent = {
+  mint: string;
+  decimals: number;
+  amount: bigint;
+  fromVault: number;
+  toVault: number;
+}; // policy Transfer fits
+type SpendingLimitState = {
+  address: PublicKey;
+  multisig: PublicKey;
+  vaultIndex: number;
+  mint: PublicKey;
+  amount: bigint;
+  remainingAmount: bigint;
+  lastReset: bigint; // unix seconds
+  period: "OneTime" | "Day" | "Week" | "Month";
+  members: PublicKey[];
+  destinations: PublicKey[];
+};
+type RouteDecision = { route: "spending_limit" } | { route: "proposal"; reason: ProposalReason };
+```
 
 ```ts
 // src/treasury/snapshot.ts
@@ -225,10 +505,8 @@ Every breach lists its `sources` (endpoint + fetch time) for the D3 citation che
 through `src/money` (`bigint` micro-USD, bps, base units). Stablecoins are exempt from the
 concentration rule (a mostly-stablecoin treasury is the goal). A `stablecoins` entry that is not a
 tracked token is `missing_data` (blocks transfers), so a typo can't turn the stablecoin into a
-"volatile" token the plan moves out. An unpriced holding and a policy vault missing from the snapshot
-are `missing_data` as well, so `evaluate` fails safe by itself; valuation helpers still throw on an
-unpriced holding as a backstop, and none treats it as $0. Tokens are grouped by mint (symbols are not
-unique on Solana); stablecoins are still named by symbol in `policy.json`.
+"volatile" token the plan moves out. Every valuation path throws on an unpriced holding; none treats
+it as $0.
 
 ```mermaid
 flowchart LR
@@ -290,6 +568,87 @@ feature stays a separate changelog entry. release-please then opens a release PR
 
 Planned: 0.1.0 after the policy engine, 0.2.0 after D3/D4 (LLM, Telegram, proposal review, spending
 limits), 1.0.0 at hackathon submission.
+
+## Agent and citation check
+
+The model explains breaches and picks **one option id** from a list the code computed. It never
+produces an amount, address or transaction (invariant 2); every number it writes must cite a fact
+(invariant 4).
+
+```mermaid
+flowchart LR
+  I[AgentInput: facts, breaches, options] --> P[prompt: rules + data block]
+  P --> L[LLM]
+  L --> J{strict JSON: choice + explanation}
+  J -->|ok| K{choice in options? citations ok?}
+  J -->|bad| V[violations]
+  K -->|yes| OK[explainedBy: llm]
+  K -->|no| V
+  V -->|first attempt| R[retry once with violations fed back] --> L
+  V -->|second attempt| T[template from facts, default option: explainedBy template]
+```
+
+- **Input.** `Fact.value` is exact display text made by code (`"$12,000.00"`, `"55%"`, `"yes"`), with
+  its `{endpoint, fetchedAt}` source; sources stay out of the prompt and code resolves `[F#]` to them.
+  Untrusted text (token names) may appear in labels and summaries but never in fact values, so a
+  number planted in a name can never be "cited".
+- **Default option rule.** `options[0]` is the remedy the code would apply without the model. The
+  template fallback always picks it: the plan is policy-computed, every transfer still needs member
+  approval (or the on-chain cap), and a failing model must not veto a policy remedy. The runner's
+  adapter orders a `Plan`'s remedies so: transfers first when allowed, alerts only when transfers are
+  blocked (invariant 5). Each fact value holds at most one number (checked; a code bug otherwise).
+- **Citation check (deny-by-default).** The text is NFKC-normalised (fullwidth and superscript digits
+  become ASCII) and format characters (zero-width, bidi) are removed. A number is ints, decimals
+  (also `.5`), thousands groups, `$`, sign (`-`, minus, en/em-dash, accounting parentheses),
+  multipliers (`k/m/b/bn`, `thousand/million/billion`) and units (`%`, `percent`, `pct`, `bps`,
+  `basis points`). It carries its unit/currency word (`USDC`, `JUP`, `seconds`; words from fact
+  values or a short static list) and must be followed directly by `[F#]`. It must equal one cited
+  fact's value, unit and qualifier exactly (no rounding), so `100 JUP` cannot cite `100 seconds`.
+  Then anything numeric left over fails: stray digits (`24h`, `1e6`, `USD5000`, Arabic-Indic digits)
+  and number words (`one`..`twenty`, `hundred`, `million`, ...). Also rejected: base58 runs of 32+
+  characters (also when split by spaces, punctuation or zero-width characters), long base64/hex blobs,
+  URLs and `.sol`/`.eth` domains, `$-`/`- $` signs, and signing or injection phrases ("sign the
+  transaction", "seed phrase", "send it", "ignore previous instructions").
+- **Template.** One sentence per breach: `label: value [F#]`, then the default option's summary.
+  Labels over 80 characters, summaries over 200, multi-line text or text failing the check (an
+  injected token name) are withheld. The assembled text is checked again (citations + length); if
+  it fails, a static sentence naming the default remedy's kind is used.
+- **Retry.** The second prompt carries the violation codes with sanitized, capped details, and the
+  previous reply capped at 600 characters, or withheld after a JSON, length, address, URL or
+  instruction violation.
+- **Evals** (`evals/`): 9 scenarios (concentration, risky token, healthy, stale/missing data, price
+  spike, runway shortfall, prompt injection in a token name, and two where the right option is not
+  `options[0]`). `evals/recorded/` replays model replies, including bad ones (uncited number,
+  fabricated number, unknown option, non-JSON, extra `amount` field, obeyed injection); each
+  recording lists the exact violation codes the gate must report. A run passes only with the right
+  option, a non-empty, capped, fully cited text and the expected `explainedBy` (`llm` unless the
+  scenario says otherwise, so a live template fallback fails). Injection markers are matched
+  case-insensitively, and a live run fails if the model's first reply obeyed the injection.
+  `pnpm eval` runs in CI; `pnpm eval:live` writes `evals/report.md`.
+- **LLM client.** `https` only (http for localhost), the key only in the Authorization header,
+  errors without cause, body or URL. One retry after a jittered backoff on timeout, network error,
+  429 or 5xx (also a body-read timeout); a non-JSON reply is not retried.
+
+```ts
+// src/agent/types.ts
+type Fact = { id: string /* "F1" */; label: string; value: string; source: Source };
+type AgentInput = {
+  facts: Fact[];
+  breaches: { id: string; kind: string; factIds: string[] }[];
+  options: {
+    id: string;
+    kind: "transfer" | "alert" | "hold";
+    summary: string;
+    factIds: string[];
+  }[];
+};
+type AgentResult = {
+  choice: string; // always one of input.options
+  explanation: string;
+  explainedBy: "llm" | "template";
+  violations: { code: ViolationCode; detail: string; attempt: number }[];
+};
+```
 
 ## Known limits / next
 

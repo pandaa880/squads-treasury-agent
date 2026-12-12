@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { redactDeep, redactSecrets, SECRET_ENV } from "../src/redact.ts";
+
+const env = {
+  SOLANA_RPC_URL: "https://devnet.helius-rpc.com/?api-key=rpc-secret-123",
+  COINGECKO_API_KEY: "CG-secretcoingecko",
+  LLM_API_KEY: "llm-secret-key-456",
+  LLM_BASE_URL: "https://llm.example.org/v1/private-path",
+  TELEGRAM_BOT_TOKEN: "123456:telegram-secret",
+  PROPOSER_KEYPAIR_JSON: "[1, 2, 3, 4, 5, 6, 7, 8]",
+};
+
+describe("redactSecrets", () => {
+  it.each(SECRET_ENV.map((name) => [name]))("redacts the value of %s", (name) => {
+    const value = env[name];
+    const out = redactSecrets(`error talking to ${value} (retrying)`, env);
+    expect(out).not.toContain(value);
+    expect(out).toContain("[redacted]");
+  });
+
+  it("redacts URL-encoded and whitespace-free forms", () => {
+    expect(redactSecrets(encodeURIComponent(env.TELEGRAM_BOT_TOKEN), env)).toBe("[redacted]");
+    expect(redactSecrets("[1,2,3,4,5,6,7,8]", env)).toBe("[redacted]");
+  });
+
+  it("strips URL credentials and query strings, keeping Explorer cluster links", () => {
+    expect(redactSecrets("GET https://user:pass@rpc.example.com/x failed", {})).toBe(
+      "GET https://[redacted]@rpc.example.com/x failed",
+    );
+    expect(redactSecrets("fetch https://rpc.example.com/?key=abc&x=1 failed", {})).toBe(
+      "fetch https://rpc.example.com/?[redacted] failed",
+    );
+    const explorer = "https://explorer.solana.com/tx/abc?cluster=devnet";
+    expect(redactSecrets(explorer, {})).toBe(explorer);
+  });
+
+  it("ignores unset or very short values", () => {
+    expect(redactSecrets("a b c", { LLM_API_KEY: "a", COINGECKO_API_KEY: " " })).toBe("a b c");
+  });
+
+  it("redacts every string inside a report", () => {
+    const report = { a: [`x ${env.LLM_API_KEY}`], b: { c: env.COINGECKO_API_KEY, n: 1 } };
+    expect(redactDeep(report, env)).toEqual({ a: ["x [redacted]"], b: { c: "[redacted]", n: 1 } });
+  });
+});

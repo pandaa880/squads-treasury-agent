@@ -1,0 +1,11 @@
+{
+  "scenario": "runway-shortfall",
+  "origin": "hand-written",
+  "note": "Bad: invents a number twice (cited to a fact it does not match); falls back to the template.",
+  "replies": [
+    "{\"choice\": \"transfer-1\", \"explanation\": \"The operating vault holds $12,000.00 [F1] and needs $36,000.00 [F4].\"}",
+    "{\"choice\": \"transfer-1\", \"explanation\": \"Top up with 20,000 USDC [F5] from the reserve vault.\"}"
+  ],
+  "expectExplainedBy": "template",
+  "expectViolationCodes": ["mismatched_number", "mismatched_number"]
+}
