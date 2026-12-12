@@ -23,7 +23,9 @@
     "devnet:check": "node --env-file-if-exists=.env scripts/check.ts",
     "report:render": "node scripts/render-report.ts",
     "eval": "node evals/run.ts",
-    "eval:live": "node --env-file-if-exists=.env evals/run.ts --live"
+    "eval:live": "node --env-file-if-exists=.env evals/run.ts --live",
+    "run:agent": "node --env-file-if-exists=.env scripts/run-agent.ts",
+    "telegram:test": "node --env-file-if-exists=.env scripts/telegram-test.ts"
   },
   "dependencies": {
     "@solana/spl-token": "0.4.15",

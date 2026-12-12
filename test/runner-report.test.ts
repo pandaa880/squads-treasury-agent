@@ -1,0 +1,75 @@
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { evaluate } from "../src/policy/evaluate.ts";
+import type { Transfer } from "../src/policy/types.ts";
+import type { ActResult } from "../src/runner/act.ts";
+import { buildRunReport, writeRunReport } from "../src/runner/report.ts";
+import { holdWhole, NOW, testPolicy, testSnapshot, TIME_LOCK_OK } from "./helpers/policy.ts";
+
+const policy = testPolicy();
+const snapshot = testSnapshot([holdWhole(0, "tUSDC", 10_000n), holdWhole(1, "tUSDC", 100_000n)]);
+const plan = evaluate({ snapshot, policy, timeLock: TIME_LOCK_OK, now: NOW });
+const transfer = plan.remedies.find((r): r is Transfer => r.kind === "transfer")!;
+const links = { tx: (s: string) => `https://tx/${s}`, proposal: (i: bigint) => `https://p/${i}` };
+
+function report(actions: ActResult[]) {
+  return buildRunReport({
+    generatedAt: NOW.toISOString(),
+    multisigLabel: "Demo treasury (devnet)",
+    snapshot,
+    plan,
+    policy,
+    standsFor: new Map([["tUSDC", "USDC"]]),
+    result: { explanation: "Top up [F1].", explainedBy: "llm" },
+    actions,
+    reviews: [],
+    links,
+  });
+}
+
+describe("buildRunReport", () => {
+  it("formats holdings, breaches and remedies as display strings", () => {
+    const r = report([]);
+    expect(r.holdings).toContainEqual({
+      vault: 1,
+      symbol: "tUSDC",
+      standsFor: "USDC",
+      amount: "100,000",
+      valueUsd: "$100,000.00",
+    });
+    expect(r.breaches[0]).toMatchObject({ kind: "operating_runway" });
+    expect(r.breaches[0]!.text).toContain("needs $60,000.00");
+    expect(r.remedies).toContainEqual({
+      kind: "transfer",
+      text: "move 50,000 tUSDC ($50,000.00) from the reserve vault to the operating vault",
+    });
+    expect(r.explanation).toEqual({ text: "Top up [F1].", explainedBy: "llm" });
+  });
+
+  it("turns each action into a proposal row with a link", () => {
+    const key = "k";
+    const r = report([
+      { transfer, key, kind: "proposed", index: 4n, signature: "s1" },
+      { transfer, key, kind: "already_proposed", index: 2n },
+      { transfer, key, kind: "spent", signature: "s2" },
+      { transfer, key, kind: "dry_run", route: "proposal", reason: "no_limit" },
+    ]);
+    expect(r.proposals.map((p) => [p.index, p.status, p.url])).toEqual([
+      ["#4", "proposed this run", "https://p/4"],
+      ["#2", "already proposed", "https://p/2"],
+      ["—", "moved via spending limit", "https://tx/s2"],
+      ["—", "dry run: would propose", ""],
+    ]);
+    expect(r.proposals[3]!.summary).toContain("no_limit");
+  });
+
+  it("writes report.json and index.html", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "runner-report-"));
+    const r = report([]);
+    await writeRunReport(r, dir);
+    expect(JSON.parse(readFileSync(join(dir, "report.json"), "utf8"))).toEqual(r);
+    expect(readFileSync(join(dir, "index.html"), "utf8")).toContain("CoinGecko");
+  });
+});

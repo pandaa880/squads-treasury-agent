@@ -32,3 +32,6 @@ CLAUDE.local.md
 # Local devnet state (public addresses only)
 .devnet/
 .vitest/
+
+# Agent run output (published to GitHub Pages by the cron)
+site/

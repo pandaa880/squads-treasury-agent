@@ -35,9 +35,29 @@ export type DevnetState = {
 
 const STATE_PATH = ".devnet/state.json";
 
-export function readState(): DevnetState {
+/**
+ * `DEVNET_STATE_JSON` (CI: the same public addresses as a secret, since `.devnet/` is git-ignored)
+ * wins over `.devnet/state.json`.
+ */
+export function readState(env: NodeJS.ProcessEnv = process.env): DevnetState {
+  const inline = env.DEVNET_STATE_JSON;
+  if (inline) return parseState(inline, "DEVNET_STATE_JSON");
   if (!existsSync(STATE_PATH)) return { mints: [] };
-  return JSON.parse(readFileSync(STATE_PATH, "utf8")) as DevnetState;
+  return parseState(readFileSync(STATE_PATH, "utf8"), STATE_PATH);
+}
+
+function parseState(text: string, from: string): DevnetState {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(`${from} is not valid JSON`);
+  }
+  const state = parsed as DevnetState;
+  if (typeof parsed !== "object" || parsed === null || !Array.isArray(state.mints)) {
+    throw new Error(`${from} must be an object with a "mints" array`);
+  }
+  return state;
 }
 
 export function writeState(state: DevnetState): void {

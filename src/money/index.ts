@@ -118,6 +118,12 @@ export function formatMicroUsd(microUsd: bigint): string {
   return `$${groupThousands(cents / 100n)}.${(cents % 100n).toString().padStart(2, "0")}`;
 }
 
+/** Basis points as a percentage: 3000n → "30.00%", 1n → "0.01%". */
+export function formatBps(bps: bigint): string {
+  if (bps < 0n) throw new Error("bps must not be negative");
+  return `${groupThousands(bps / 100n)}.${(bps % 100n).toString().padStart(2, "0")}%`;
+}
+
 /** Base units as a human token amount: "1,000", "1.5", "0.00005". */
 export function formatUnits(amount: bigint, decimals: number): string {
   if (amount < 0n) throw new Error("amount must not be negative");

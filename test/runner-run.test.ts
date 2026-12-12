@@ -1,0 +1,151 @@
+import { describe, expect, it, vi } from "vitest";
+import { Keypair } from "@solana/web3.js";
+import type { Llm } from "../src/llm/client.ts";
+import { ATTRIBUTION, formatRunMessage } from "../src/notify/message.ts";
+import type { RunReport } from "../src/report/types.ts";
+import { ALERT_OPTION_ID } from "../src/runner/adapt.ts";
+import { type RunDeps, runAgent } from "../src/runner/run.ts";
+import { holdWhole, NOW, testPolicy, testSnapshot, TIME_LOCK_OK } from "./helpers/policy.ts";
+
+const multisigPda = Keypair.generate().publicKey;
+
+function deps(overrides: Partial<RunDeps> = {}) {
+  const sent: { report: RunReport; problems: string[] }[] = [];
+  const written: RunReport[] = [];
+  const sender = {
+    propose: vi.fn(async () => ({ index: 5n, signature: "sig" })),
+    spend: vi.fn(async () => "sig"),
+  };
+  const d: RunDeps = {
+    now: () => NOW,
+    policy: testPolicy(),
+    multisigLabel: "Demo treasury (devnet)",
+    standsFor: new Map([["tUSDC", "USDC"]]),
+    readSnapshot: async () =>
+      testSnapshot([holdWhole(0, "tUSDC", 10_000n), holdWhole(1, "tUSDC", 100_000n)]),
+    readTimeLock: async () => TIME_LOCK_OK,
+    review: async () => [],
+    llm: null,
+    readOpenKeys: async () => new Map(),
+    readSpendingLimit: async () => null,
+    routeContext: async () => ({ multisigPda, agent: multisigPda, nowSeconds: 0n }),
+    assertCanSend: async () => {},
+    sender,
+    links: { tx: (s) => `https://explorer.solana.com/tx/${s}`, proposal: (i) => `https://x/${i}` },
+    writeReport: async (r) => void written.push(r),
+    sendMessage: async (report, problems) => void sent.push({ report, problems }),
+    log: () => {},
+    ...overrides,
+  };
+  return { d, sent, written, sender };
+}
+
+describe("runAgent", () => {
+  it("proposes the plan's transfer, writes the report and notifies", async () => {
+    const { d, sent, written, sender } = deps();
+    const out = await runAgent(d, { dryRun: false });
+    expect(out.exitCode).toBe(0);
+    expect(sender.propose).toHaveBeenCalledTimes(1);
+    expect(written[0]!.proposals).toMatchObject([{ index: "#5", status: "proposed this run" }]);
+    expect(written[0]!.explanation?.explainedBy).toBe("template");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("sends nothing on a dry run", async () => {
+    const { d, sender, written } = deps();
+    await runAgent(d, { dryRun: true });
+    expect(sender.propose).not.toHaveBeenCalled();
+    expect(written[0]!.proposals[0]!.status).toMatch(/dry run/);
+  });
+
+  it("stale data: alerts only, no send, still exit 0", async () => {
+    const { d, sent, sender } = deps({ now: () => new Date(NOW.getTime() + 3_600_000) });
+    const out = await runAgent(d, { dryRun: false });
+    expect(out.exitCode).toBe(0);
+    expect(sender.propose).not.toHaveBeenCalled();
+    expect(sent[0]!.report.transfersBlocked).toBe(true);
+  });
+
+  it("the model choosing alerts only narrows the run: no transfer", async () => {
+    const llm: Llm = {
+      complete: async () =>
+        JSON.stringify({ choice: ALERT_OPTION_ID, explanation: "Alerting members only." }),
+    };
+    const { d, sender, written } = deps({ llm });
+    await runAgent(d, { dryRun: false });
+    expect(sender.propose).not.toHaveBeenCalled();
+    expect(written[0]!.explanation?.explainedBy).toBe("llm");
+  });
+
+  it("a failed read still notifies, then exits 1", async () => {
+    const { d, sent } = deps({
+      readSnapshot: async () => {
+        throw new Error("RPC 503");
+      },
+    });
+    const out = await runAgent(d, { dryRun: false });
+    expect(out.exitCode).toBe(1);
+    expect(sent[0]!.problems).toEqual(["read treasury failed: RPC 503"]);
+  });
+
+  it("a failed review or notification is an infrastructure failure", async () => {
+    const { d } = deps({
+      review: async () => {
+        throw new Error("boom");
+      },
+      sendMessage: async () => {
+        throw new Error("Telegram down");
+      },
+    });
+    const out = await runAgent(d, { dryRun: false });
+    expect(out.exitCode).toBe(1);
+    expect(out.problems).toEqual(["proposal review failed: boom", "notify failed: Telegram down"]);
+  });
+
+  it("refuses to send when the cluster check fails", async () => {
+    const { d, sender } = deps({
+      assertCanSend: async () => {
+        throw new Error("RPC is not devnet");
+      },
+    });
+    const out = await runAgent(d, { dryRun: false });
+    expect(sender.propose).not.toHaveBeenCalled();
+    expect(out.exitCode).toBe(1);
+  });
+});
+
+describe("formatRunMessage", () => {
+  it("lists findings, breaches with sources, explanation, actions and attribution", async () => {
+    const { d, written } = deps({
+      review: async () => [
+        {
+          index: 3n,
+          transactionKind: "vault",
+          status: "Active",
+          approvals: 1,
+          threshold: 2,
+          stage: "one_approval_from_execution",
+          findings: [
+            {
+              proposalIndex: 3n,
+              severity: "critical",
+              kind: "threshold_lowered",
+              message: "threshold lowered",
+              facts: [],
+            },
+          ],
+        },
+      ],
+    });
+    await runAgent(d, { dryRun: false });
+    const text = formatRunMessage(written[0]!, { problems: ["x failed"] });
+    expect(text).toContain("[CRITICAL] proposal #3: threshold lowered");
+    expect(text).toMatch(/operating_runway: operating vault holds \$10,000\.00/);
+    expect(text).toContain("(source: ");
+    expect(text).toContain("Explanation (template):");
+    expect(text).toContain("proposed this run #5");
+    expect(text).toContain("https://x/5");
+    expect(text).toContain("- x failed");
+    expect(text.endsWith(ATTRIBUTION)).toBe(true);
+  });
+});
