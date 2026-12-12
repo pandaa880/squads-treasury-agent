@@ -26,12 +26,12 @@ async function loadPricing(): Promise<Pricing | null> {
     console.log("No COINGECKO_API_KEY: transfer sizes are reported as unpriced.");
     return null;
   }
-  const tokens = state.mints.map((m) => {
-    const priceMint = MAINNET_PRICE_MINTS[m.standsFor];
-    if (!priceMint) throw new Error(`no mainnet price mint for ${m.standsFor}`);
-    return { symbol: m.symbol, mint: m.mint, priceMint };
-  });
   try {
+    const tokens = state.mints.map((m) => {
+      const priceMint = MAINNET_PRICE_MINTS[m.standsFor];
+      if (!priceMint) throw new Error(`no mainnet price mint for ${m.standsFor}`);
+      return { symbol: m.symbol, mint: m.mint, priceMint };
+    });
     const snapshot = await takeSnapshot({
       connection,
       client: coinGeckoFromEnv(),

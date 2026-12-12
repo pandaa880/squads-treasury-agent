@@ -1,26 +1,32 @@
 /**
- * Proposal review: reads every pending proposal of a multisig, decodes what it would do and
- * reports findings for members to read before they approve. Read-only: it never votes.
+ * Proposal review: reads every open proposal of a multisig, decodes what it would do and reports
+ * findings for members to read before they approve. Read-only: it never votes.
  */
+import {
+  getAssociatedTokenAddressSync,
+  TOKEN_2022_PROGRAM_ID,
+  TOKEN_PROGRAM_ID,
+} from "@solana/spl-token";
 import type { PublicKey } from "@solana/web3.js";
 import * as multisig from "@sqds/multisig";
+import { formatMicroUsd } from "../money/index.ts";
 import { decodeVaultInstructions, type VaultAction } from "./decode-vault.ts";
 import { short } from "./format.ts";
 import { type LookupTables, resolveAccountKeys } from "./keys.ts";
 import {
+  type ChainAccounts,
+  loadAccounts,
   loadLookupTables,
   loadMultisig,
   loadPendingProposals,
-  loadTokenAccounts,
   type MultisigInfo,
   type PendingProposal,
-  type TokenAccounts,
+  type VaultMessageRef,
 } from "./load.ts";
 import type { Pricing } from "./pricing.ts";
-import type { AccountReader } from "./reader.ts";
-import { rpcSource } from "./reader.ts";
+import { type AccountReader, rpcSource } from "./reader.ts";
 import { configFindings } from "./rules-config.ts";
-import { type AllowedVault, derivedDestination, vaultFindings } from "./rules-vault.ts";
+import { type AllowedVault, BPS, formatBps, vaultFindings } from "./rules-vault.ts";
 import {
   type Finding,
   type ProposalReview,
@@ -39,12 +45,19 @@ export type ReviewArgs = {
 
 export type ReviewResult = { multisig: MultisigInfo; reviews: ProposalReview[] };
 
-type DecodedVault = {
-  proposal: PendingProposal;
-  vaultIndex: number;
+type DecodedMessage = {
+  ref: VaultMessageRef;
   actions: VaultAction[];
   unresolvedTables: string[];
-  created: TokenAccounts;
+};
+
+type Shared = {
+  multisigPda: PublicKey;
+  allowedVaults: AllowedVault[];
+  policy: ReviewPolicy;
+  pricing: Pricing | null;
+  chain: ChainAccounts;
+  info: MultisigInfo;
 };
 
 export async function reviewPendingProposals(args: ReviewArgs): Promise<ReviewResult> {
@@ -56,22 +69,19 @@ export async function reviewPendingProposals(args: ReviewArgs): Promise<ReviewRe
     key: multisig.getVaultPda({ multisigPda, index })[0],
   }));
   const tables = await loadLookupTables(read, lookupTableKeys(pending));
-  const decoded = new Map(
-    pending.flatMap((p) =>
-      p.transaction.kind === "vault" ? [[p.index, decodeVault(p, tables)]] : [],
-    ),
-  );
-  const toFetch = [...decoded.values()].flatMap((d) => destinationsToFetch(d, allowedVaults));
-  const tokens = await loadTokenAccounts(read, toFetch);
+  const decoded = new Map(pending.map((p) => [p.index, decodeMessages(p, tables)]));
+  const chain = await loadAccounts(read, [...decoded.values()].flat().flatMap(accountsToRead));
+  const shared: Shared = {
+    multisigPda,
+    allowedVaults,
+    policy,
+    pricing: args.pricing ?? null,
+    chain,
+    info,
+  };
 
   const reviews = pending.map((proposal): ProposalReview => {
-    const findings = proposalFindings(proposal, decoded.get(proposal.index), info, {
-      multisigPda,
-      allowedVaults,
-      policy,
-      pricing: args.pricing ?? null,
-      tokens,
-    });
+    const findings = proposalFindings(proposal, decoded.get(proposal.index) ?? [], shared);
     return {
       index: proposal.index,
       transactionKind: proposal.transaction.kind,
@@ -85,97 +95,212 @@ export async function reviewPendingProposals(args: ReviewArgs): Promise<ReviewRe
   return { multisig: info, reviews };
 }
 
+function messagesOf(p: PendingProposal): VaultMessageRef[] {
+  return p.transaction.kind === "vault" || p.transaction.kind === "batch"
+    ? p.transaction.messages
+    : [];
+}
+
 function lookupTableKeys(pending: PendingProposal[]): PublicKey[] {
-  return pending.flatMap((p) =>
-    p.transaction.kind === "vault"
-      ? p.transaction.message.addressTableLookups.map((l) => l.accountKey)
-      : [],
-  );
+  return pending
+    .flatMap(messagesOf)
+    .flatMap((m) => m.message.addressTableLookups.map((l) => l.accountKey));
 }
 
-function decodeVault(proposal: PendingProposal, tables: LookupTables): DecodedVault {
-  if (proposal.transaction.kind !== "vault") throw new Error("not a vault transaction");
-  const { message, vaultIndex } = proposal.transaction;
-  const { keys, unresolvedTables } = resolveAccountKeys(message, tables);
-  const actions = decodeVaultInstructions(message.instructions, keys);
-  return { proposal, vaultIndex, actions, unresolvedTables, created: createdAccounts(actions) };
+function decodeMessages(proposal: PendingProposal, tables: LookupTables): DecodedMessage[] {
+  return messagesOf(proposal).map((ref) => {
+    const { keys, unresolvedTables } = resolveAccountKeys(ref.message, tables);
+    return {
+      ref,
+      actions: decodeVaultInstructions(ref.message.instructions, keys),
+      unresolvedTables,
+    };
+  });
 }
 
-/** Token accounts the message creates itself: owner and mint are in the instruction. */
-function createdAccounts(actions: VaultAction[]): TokenAccounts {
-  const out: TokenAccounts = new Map();
+/** Accounts whose on-chain state a rule needs: destinations, targets, hook and unknown-program accounts. */
+function accountsToRead(d: DecodedMessage): PublicKey[] {
+  return d.actions
+    .flatMap((a): (PublicKey | null)[] => {
+      switch (a.kind) {
+        case "token_transfer":
+          return [a.destination, ...a.extraAccounts];
+        case "token_set_authority":
+        case "token_approve":
+        case "token_close":
+        case "token_burn":
+          return [a.account];
+        case "unknown_program":
+          return a.accounts;
+        default:
+          return [];
+      }
+    })
+    .filter((k): k is PublicKey => k !== null);
+}
+
+/**
+ * Token accounts the message creates with a valid associated-token-account create: a token program
+ * id and an address that matches the derivation. Only these are trusted without an on-chain read.
+ */
+function createdAccounts(
+  actions: VaultAction[],
+): Map<string, { owner: PublicKey; mint: PublicKey }> {
+  const out = new Map<string, { owner: PublicKey; mint: PublicKey }>();
   for (const a of actions) {
-    if (a.kind === "create_ata" && a.ata && a.owner && a.mint) {
-      out.set(a.ata.toBase58(), { owner: a.owner, mint: a.mint });
-    }
+    if (a.kind !== "create_ata" || !a.ata || !a.owner || !a.mint || !a.tokenProgram) continue;
+    const program = [TOKEN_PROGRAM_ID, TOKEN_2022_PROGRAM_ID].find((p) =>
+      p.equals(a.tokenProgram!),
+    );
+    if (!program) continue;
+    if (!getAssociatedTokenAddressSync(a.mint, a.owner, true, program).equals(a.ata)) continue;
+    out.set(a.ata.toBase58(), { owner: a.owner, mint: a.mint });
   }
   return out;
 }
 
-function destinationsToFetch(d: DecodedVault, allowedVaults: AllowedVault[]): PublicKey[] {
-  return d.actions.flatMap((a) =>
-    a.kind === "token_transfer" && a.destination && !derivedDestination(a, d.created, allowedVaults)
-      ? [a.destination]
-      : [],
-  );
-}
-
 function proposalFindings(
   proposal: PendingProposal,
-  decoded: DecodedVault | undefined,
-  info: MultisigInfo,
-  ctx: {
-    multisigPda: PublicKey;
-    allowedVaults: AllowedVault[];
-    policy: ReviewPolicy;
-    pricing: Pricing | null;
-    tokens: Awaited<ReturnType<typeof loadTokenAccounts>>;
-  },
+  decoded: DecodedMessage[],
+  shared: Shared,
 ): Finding[] {
   const { transaction, index } = proposal;
-  if (transaction.kind === "config") {
-    const txSource = rpcSource("config_transaction", proposal.fetchedAt);
-    return configFindings(transaction.actions, { proposalIndex: index, current: info, txSource });
-  }
-  if (transaction.kind === "unsupported" || !decoded) {
+  const finding = (
+    severity: Finding["severity"],
+    kind: Finding["kind"],
+    message: string,
+    facts: Finding["facts"],
+  ): Finding => ({
+    proposalIndex: index,
+    severity,
+    kind,
+    message,
+    facts,
+  });
+  const proposalFact = {
+    label: "proposal account",
+    value: proposal.proposalAccount.toBase58(),
+    source: rpcSource("proposal", proposal.fetchedAt),
+  };
+  if (proposal.status === "Unreadable") {
     return [
-      {
-        proposalIndex: index,
-        severity: "medium",
-        kind: "unsupported_transaction",
-        message:
-          "the transaction is not a vault or config transaction (e.g. a batch); review it by hand",
-        facts: [],
-      },
+      finding(
+        "high",
+        "unreadable_account",
+        "the proposal account failed to decode; review it by hand",
+        [proposalFact],
+      ),
     ];
   }
-  const txSource = rpcSource("vault_transaction", proposal.fetchedAt);
-  const unresolved: Finding[] = decoded.unresolvedTables.map((table) => ({
-    proposalIndex: index,
+  if (transaction.kind === "config") {
+    const txSource = rpcSource("config_transaction", proposal.fetchedAt);
+    return configFindings(transaction.actions, {
+      proposalIndex: index,
+      current: shared.info,
+      txSource,
+    });
+  }
+  if (transaction.kind === "unreadable") {
+    return [
+      finding("high", "unsupported_transaction", `${transaction.reason}; review it by hand`, [
+        proposalFact,
+        {
+          label: "transaction account",
+          value: transaction.account.toBase58(),
+          source: rpcSource("transaction", proposal.fetchedAt),
+        },
+      ]),
+    ];
+  }
+  const vault = multisig.getVaultPda({
+    multisigPda: shared.multisigPda,
+    index: transaction.vaultIndex,
+  })[0];
+  const batchSource = rpcSource("batch_transaction", proposal.fetchedAt);
+  const unreadable = transaction.unreadable.map((u) =>
+    finding(
+      "high",
+      "unreadable_account",
+      `${u.label} is missing or failed to decode; review it by hand`,
+      [{ label: "transaction account", value: u.account.toBase58(), source: batchSource }],
+    ),
+  );
+  const perMessage = decoded.map((d) => messageFindings(proposal, d, vault, shared));
+  const findings = [...unreadable, ...perMessage.flatMap((m) => m.findings)];
+  return [
+    ...findings,
+    ...totalOutflowFinding(
+      index,
+      perMessage.flatMap((m) => m.outflows),
+      shared,
+    ),
+  ];
+}
+
+function messageFindings(
+  proposal: PendingProposal,
+  d: DecodedMessage,
+  vault: PublicKey,
+  shared: Shared,
+) {
+  const kind = proposal.transaction.kind === "batch" ? "batch_transaction" : "vault_transaction";
+  const tableSource = rpcSource("address_lookup_table", proposal.fetchedAt);
+  const prefix = d.ref.label === "vault transaction" ? "" : `${d.ref.label}: `;
+  const unresolved: Finding[] = d.unresolvedTables.map((table) => ({
+    proposalIndex: proposal.index,
     severity: "high",
     kind: "unresolved_accounts",
-    message: `address lookup table ${short(table)} could not be read: some accounts are unknown`,
-    facts: [
-      {
-        label: "lookup table",
-        value: table,
-        source: rpcSource("address_lookup_table", proposal.fetchedAt),
-      },
-    ],
+    message: `${prefix}address lookup table ${short(table)} could not be read: some accounts are unknown`,
+    facts: [{ label: "lookup table", value: table, source: tableSource }],
   }));
+  const result = vaultFindings(d.actions, {
+    proposalIndex: proposal.index,
+    label: d.ref.label,
+    vault,
+    allowedVaults: shared.allowedVaults,
+    createdAccounts: createdAccounts(d.actions),
+    chain: shared.chain,
+    pricing: shared.pricing,
+    policy: shared.policy,
+    txSource: rpcSource(kind, proposal.fetchedAt),
+  });
+  return { findings: [...unresolved, ...result.findings], outflows: result.outflows };
+}
+
+/** Several outside transfers that each stay under the limit but together exceed it. */
+function totalOutflowFinding(
+  index: bigint,
+  outflows: (bigint | null)[],
+  shared: Shared,
+): Finding[] {
+  const pricing = shared.pricing;
+  if (outflows.length < 2 || !pricing || pricing.totalMicroUsd === 0n) return [];
+  if (outflows.some((v) => v === null)) return [];
+  const total = outflows.reduce<bigint>((sum, v) => sum + (v ?? 0n), 0n);
+  if (total * BPS <= shared.policy.maxSingleTransferBps * pricing.totalMicroUsd) return [];
+  const share = formatBps(total, pricing.totalMicroUsd);
+  const source = pricing.priceSource ?? pricing.totalSource;
   return [
-    ...unresolved,
-    ...vaultFindings(decoded.actions, {
+    {
       proposalIndex: index,
-      vault: multisig.getVaultPda({ multisigPda: ctx.multisigPda, index: decoded.vaultIndex })[0],
-      allowedVaults: ctx.allowedVaults,
-      createdAccounts: decoded.created,
-      tokenAccounts: ctx.tokens.accounts,
-      pricing: ctx.pricing,
-      policy: ctx.policy,
-      txSource,
-      tokenSource: ctx.tokens.source,
-    }),
+      severity: "high",
+      kind: "large_outflow_total",
+      message: `${outflows.length} transfers leave the vaults for ${formatMicroUsd(total)} in total, ${share} bps of the treasury (limit ${shared.policy.maxSingleTransferBps} bps)`,
+      facts: [
+        {
+          label: "outside transfers",
+          value: String(outflows.length),
+          source: rpcSource("vault_transaction", source.fetchedAt),
+        },
+        { label: "total value (USD)", value: formatMicroUsd(total), source },
+        {
+          label: "treasury value (USD)",
+          value: formatMicroUsd(pricing.totalMicroUsd),
+          source: pricing.totalSource,
+        },
+        { label: "share of treasury (bps)", value: share, source: pricing.totalSource },
+      ],
+    },
   ];
 }
 
@@ -183,13 +308,15 @@ export function stageOf(
   proposal: { status: string; approvals: number },
   threshold: number,
 ): ProposalStage {
-  if (proposal.status === "Approved") return "approved";
-  return proposal.approvals === threshold - 1 ? "one_approval_from_execution" : "needs_approvals";
+  if (proposal.status === "Approved" || proposal.status === "Executing") return "approved";
+  return proposal.approvals >= Math.max(0, threshold - 1)
+    ? "one_approval_from_execution"
+    : "needs_approvals";
 }
 
 function stageFindings(proposal: PendingProposal, info: MultisigInfo): Finding[] {
   const stage = stageOf(proposal, info.threshold);
-  if (stage === "needs_approvals") return [];
+  if (stage === "needs_approvals" || proposal.status === "Unreadable") return [];
   const facts = [
     {
       label: "approvals",
@@ -198,22 +325,17 @@ function stageFindings(proposal: PendingProposal, info: MultisigInfo): Finding[]
     },
     { label: "threshold", value: String(info.threshold), source: info.source },
   ];
+  const approved = stage === "approved";
   return [
-    stage === "approved"
-      ? {
-          proposalIndex: proposal.index,
-          severity: "info",
-          kind: "approved_awaiting_execution",
-          message: "approved: any member with Execute can run it now (after the time lock)",
-          facts,
-        }
-      : {
-          proposalIndex: proposal.index,
-          severity: "info",
-          kind: "one_approval_from_execution",
-          message: "one approval from execution",
-          facts,
-        },
+    {
+      proposalIndex: proposal.index,
+      severity: "info",
+      kind: approved ? "approved_awaiting_execution" : "one_approval_from_execution",
+      message: approved
+        ? "approved: any member with Execute can run it now (after the time lock)"
+        : "one approval from execution",
+      facts,
+    },
   ];
 }
 
