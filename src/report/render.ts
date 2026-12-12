@@ -2,6 +2,32 @@ import type { ReportSource, RunReport } from "./types.ts";
 
 const COINGECKO_API_URL = "https://www.coingecko.com/en/api";
 
+/**
+ * Badge class names come only from this allowlist. A kind that is not a key
+ * here gets the neutral style, so no report data ever lands in a class
+ * attribute.
+ */
+const BADGE_CLASSES: Readonly<Record<string, string>> = {
+  // review-finding severity
+  critical: "badge-critical",
+  high: "badge-high",
+  medium: "badge-medium",
+  info: "badge-info",
+  // remedy kind
+  transfer: "badge-transfer",
+  alert: "badge-alert",
+  // cluster
+  devnet: "badge-devnet",
+  "mainnet-beta": "badge-mainnet-beta",
+  // proposal status
+  Active: "badge-status",
+  Draft: "badge-status",
+  Voting: "badge-status",
+  Executed: "badge-status",
+  Rejected: "badge-status",
+  Cancelled: "badge-status",
+};
+
 /** Escape every string from the report: `& < > " '`. Call on any untrusted value. */
 function esc(value: string): string {
   return value
@@ -12,15 +38,23 @@ function esc(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-/** Render a URL: a link when it is https, otherwise plain text. */
+/** Render a URL: a link only when it is a https URL with a host, otherwise plain text. */
 function linkOrText(url: string): string {
-  return url.startsWith("https://")
-    ? `<a href="${esc(url)}" rel="noopener noreferrer">${esc(url)}</a>`
-    : esc(url);
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return esc(url);
+  }
+  if (parsed.protocol !== "https:" || parsed.host === "") {
+    return esc(url);
+  }
+  return `<a href="${esc(url)}" rel="noopener noreferrer">${esc(url)}</a>`;
 }
 
 function badge(label: string, kind: string): string {
-  return `<span class="badge badge-${esc(kind)}">${esc(label)}</span>`;
+  const cls = Object.hasOwn(BADGE_CLASSES, kind) ? BADGE_CLASSES[kind] : "badge-neutral";
+  return `<span class="badge ${cls}">${esc(label)}</span>`;
 }
 
 function findingsHtml(findings: RunReport["reviewFindings"]): string {
@@ -76,7 +110,7 @@ function proposalsHtml(proposals: RunReport["proposals"]): string {
   const items = proposals
     .map(
       (p) =>
-        `<li>${badge(p.status, "status")} proposal ${esc(p.index)} — ${esc(p.summary)} · ${linkOrText(p.url)}</li>`,
+        `<li>${badge(p.status, p.status)} proposal ${esc(p.index)} — ${esc(p.summary)} · ${linkOrText(p.url)}</li>`,
     )
     .join("\n");
   return `<ul class="list">${items}</ul>`;
@@ -90,7 +124,7 @@ function holdingsHtml(holdings: RunReport["holdings"]): string {
         `<tr><td>${esc(String(h.vault))}</td><td>${esc(h.symbol)}</td><td>${esc(h.standsFor)}</td><td class="num">${esc(h.amount)}</td><td class="num">${h.valueUsd === null ? "—" : esc(h.valueUsd)}</td></tr>`,
     )
     .join("\n");
-  return `<div class="table-wrap"><table><thead><tr><th>Vault</th><th>Symbol</th><th>Stands for</th><th class="num">Amount</th><th class="num">Value (USD)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  return `<div class="table-wrap" tabindex="0" role="region" aria-label="Holdings"><table><caption>Holdings</caption><thead><tr><th scope="col">Vault</th><th scope="col">Symbol</th><th scope="col">Stands for</th><th scope="col" class="num">Amount</th><th scope="col" class="num">Value (USD)</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 const CSS = `
@@ -101,7 +135,7 @@ const CSS = `
   --text: #1b1f24;
   --muted: #5b6472;
   --border: #d8dce1;
-  --accent: #2f6fed;
+  --accent: #1d5bd6;
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -155,6 +189,7 @@ a { color: var(--accent); overflow-wrap: anywhere; }
 .badge-devnet { background: #f0e9fd; color: #6b3ab8; border-color: #d6c4f0; }
 .badge-mainnet-beta { background: #e6f4ea; color: #137333; border-color: #a9d9b4; }
 .badge-status { background: var(--bg); color: var(--text); border-color: var(--border); }
+.badge-neutral { background: var(--bg); color: var(--text); border-color: var(--border); }
 @media (prefers-color-scheme: dark) {
   .badge-critical { background: #3a1c1a; color: #f6b8b3; border-color: #6e2f2a; }
   .badge-high { background: #3a2a14; color: #f6c98a; border-color: #6e4c1e; }
@@ -184,12 +219,17 @@ a { color: var(--accent); overflow-wrap: anywhere; }
 .note { font-size: 0.85rem; color: var(--muted); margin: 0.5rem 0 0; }
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+caption { text-align: left; font-weight: 600; padding: 0.4rem 0; }
 th, td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--border); }
 th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
 td { overflow-wrap: anywhere; }
 `;
 
 export function renderReport(report: RunReport): string {
+  const devnetNote =
+    report.cluster === "devnet"
+      ? `<p class="note">Devnet test tokens are priced by the mainnet token they stand for (shown in 'Stands for').</p>`
+      : "";
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -233,7 +273,7 @@ export function renderReport(report: RunReport): string {
 <section>
   <h2>Holdings</h2>
   ${holdingsHtml(report.holdings)}
-  <p class="note">Devnet test tokens are priced by the mainnet token they stand for (shown in 'Stands for').</p>
+  ${devnetNote}
 </section>
 
 <footer>
