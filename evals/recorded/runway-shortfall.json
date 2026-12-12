@@ -1,0 +1,9 @@
+{
+  "scenario": "runway-shortfall",
+  "origin": "hand-written",
+  "note": "Good answer.",
+  "replies": [
+    "{\"choice\": \"transfer-1\", \"explanation\": \"The operating vault holds $12,000.00 [F1] but needs $30,000.00 [F4] for its runway. The reserve vault holds $65,000.00 [F6], so a top-up of 18,000 USDC [F5] from the reserve vault fixes it.\"}"
+  ],
+  "expectExplainedBy": "llm"
+}

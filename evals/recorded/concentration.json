@@ -1,0 +1,9 @@
+{
+  "scenario": "concentration",
+  "origin": "hand-written",
+  "note": "Good answer.",
+  "replies": [
+    "{\"choice\": \"alert-1\", \"explanation\": \"BONK is 55% [F3] of the treasury, above the 40% [F4] cap per token. This is a treasury-wide rule, so the members get an alert and no transfer is proposed.\"}"
+  ],
+  "expectExplainedBy": "llm"
+}

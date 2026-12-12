@@ -15,7 +15,9 @@
     "devnet:prove": "node --env-file-if-exists=.env scripts/prove-agent-limits.ts",
     "coingecko:capture": "node --env-file-if-exists=.env scripts/capture-coingecko-fixtures.ts",
     "coingecko:spec": "node scripts/coingecko-spec-subset.ts",
-    "snapshot": "node --env-file-if-exists=.env scripts/snapshot.ts"
+    "snapshot": "node --env-file-if-exists=.env scripts/snapshot.ts",
+    "eval": "node evals/run.ts",
+    "eval:live": "node --env-file-if-exists=.env evals/run.ts --live"
   },
   "dependencies": {
     "@solana/spl-token": "0.4.15",

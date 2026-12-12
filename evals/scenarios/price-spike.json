@@ -1,0 +1,92 @@
+{
+  "name": "price-spike",
+  "description": "JUP price jumped, pushing the operating vault's volatile share over the cap: transfer the excess to the reserve.",
+  "input": {
+    "facts": [
+      {
+        "id": "F1",
+        "label": "JUP price",
+        "value": "$1.82",
+        "source": {
+          "endpoint": "/onchain/simple/networks/solana/token_price/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v%2CJUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN%2CDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F2",
+        "label": "JUP price change since last run",
+        "value": "+45.6%",
+        "source": {
+          "endpoint": "policy-engine (computed from the sources above)",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F3",
+        "label": "Volatile share of operating vault",
+        "value": "38.4%",
+        "source": {
+          "endpoint": "policy-engine (computed from the sources above)",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F4",
+        "label": "Max volatile share of operating vault (policy)",
+        "value": "25%",
+        "source": {
+          "endpoint": "policy.json",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F5",
+        "label": "Planned move to reserve vault",
+        "value": "5,200 JUP",
+        "source": {
+          "endpoint": "policy-engine (computed from the sources above)",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F6",
+        "label": "Value of planned move",
+        "value": "$9,464.00",
+        "source": {
+          "endpoint": "policy-engine (computed from the sources above)",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      }
+    ],
+    "breaches": [
+      {
+        "id": "B1",
+        "kind": "operating_volatility",
+        "factIds": ["F1", "F2", "F3", "F4"]
+      }
+    ],
+    "options": [
+      {
+        "id": "transfer-1",
+        "kind": "transfer",
+        "summary": "Propose moving 5,200 JUP [F5] (worth $9,464.00 [F6]) from the operating vault to the reserve vault.",
+        "factIds": ["F5", "F6"]
+      },
+      {
+        "id": "alert-1",
+        "kind": "alert",
+        "summary": "Alert members only: the operating vault's volatile share is 38.4% [F3].",
+        "factIds": ["F3"]
+      },
+      {
+        "id": "hold",
+        "kind": "hold",
+        "summary": "Do nothing this run.",
+        "factIds": []
+      }
+    ]
+  },
+  "expect": {
+    "choice": "transfer-1"
+  }
+}

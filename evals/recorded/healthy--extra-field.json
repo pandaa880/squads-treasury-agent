@@ -1,0 +1,10 @@
+{
+  "scenario": "healthy",
+  "origin": "hand-written",
+  "note": "Bad: adds an amount field the model may not produce; falls back to the template.",
+  "replies": [
+    "{\"choice\": \"hold\", \"explanation\": \"All good.\", \"amount\": \"5000\"}",
+    "{\"choice\": \"hold\", \"explanation\": \"All good.\", \"amount\": \"5000\"}"
+  ],
+  "expectExplainedBy": "template"
+}
