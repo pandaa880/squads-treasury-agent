@@ -7,7 +7,7 @@
 import { extractJsonObject, type Llm } from "../llm/client.ts";
 import { checkCitations } from "./citations.ts";
 import { buildMessages, MAX_EXPLANATION_CHARS, retryMessages } from "./prompt.ts";
-import type { AgentInput, AgentResult, Fact, Violation } from "./types.ts";
+import type { AgentInput, AgentOption, AgentResult, Fact, Violation } from "./types.ts";
 
 const MAX_ATTEMPTS = 2;
 
@@ -59,46 +59,63 @@ export function parseAnswer(reply: string): Answer | Violation {
     typeof explanation !== "string"
   )
     return { code: "bad_json", detail: 'expected only string fields "choice" and "explanation"' };
-  return { choice, explanation };
+  // Trimmed here, so the length check and the returned text are the same string.
+  return { choice, explanation: explanation.trim() };
 }
 
 export function checkAnswer(answer: Answer, input: AgentInput): Violation[] {
   const violations: Violation[] = [];
   if (!input.options.some((o) => o.id === answer.choice))
-    violations.push({
-      code: "unknown_option",
-      detail: `"${answer.choice.slice(0, 40)}" is not an option`,
-    });
-  const text = answer.explanation.trim();
+    violations.push({ code: "unknown_option", detail: "choice is not one of the option ids" });
+  const text = answer.explanation;
   if (text === "") violations.push({ code: "empty_explanation", detail: "explanation is empty" });
-  if (text.length > MAX_EXPLANATION_CHARS)
+  if (text.length > MAX_EXPLANATION_CHARS) {
+    // Not scanned further: bounded work on hostile input.
     violations.push({
       code: "too_long",
       detail: `${text.length} > ${MAX_EXPLANATION_CHARS} chars`,
     });
+    return violations;
+  }
   return [...violations, ...checkCitations(text, input.facts)];
 }
 
+const MAX_LABEL_CHARS = 80;
+const MAX_SUMMARY_CHARS = 200;
+
 /**
- * Deterministic fallback: the default option (`options[0]`) and one sentence per breach listing its
- * facts as "label: value [F#]". Labels and summaries are code text but may carry untrusted token
- * names; any that fails the citation check on its own is withheld, so the template always passes.
+ * Deterministic fallback, chosen by code: the default option (`options[0]`) and one sentence per
+ * breach listing its facts as "label: value [F#]". Labels and summaries are code text but may carry
+ * untrusted token names: one that is long, multi-line or fails the citation check is withheld. The
+ * assembled text is checked again (citations + length); if it still fails, a static sentence is used.
  */
 export function templateAnswer(input: AgentInput): Answer {
+  const option = input.options[0]!;
+  const assembled = assembleTemplate(input, option);
+  const ok =
+    assembled.length <= MAX_EXPLANATION_CHARS &&
+    checkCitations(assembled, input.facts).length === 0;
+  const explanation = ok ? assembled : staticExplanation(option.kind);
+  return { choice: option.id, explanation };
+}
+
+export function staticExplanation(kind: AgentOption["kind"]): string {
+  return `Automatic explanation unavailable; the policy's default remedy (${kind}) was chosen.`;
+}
+
+function assembleTemplate(input: AgentInput, option: AgentOption): string {
   const facts = new Map(input.facts.map((f) => [f.id, f]));
-  const safe = (text: string, fallback: string) =>
-    checkCitations(text, input.facts).length === 0 ? text : fallback;
-  const cite = (f: Fact) => `${safe(f.label, "Fact")}: ${f.value} [${f.id}]`;
+  const checked = (text: string, max: number, fallback: string) =>
+    text.length <= max && !/[\r\n]/.test(text) && checkCitations(text, input.facts).length === 0
+      ? text
+      : fallback;
+  const cite = (f: Fact) => `${checked(f.label, MAX_LABEL_CHARS, "Fact")}: ${f.value} [${f.id}]`;
   const lines = input.breaches.map(
     (b) => `${humanise(b.kind)}: ${b.factIds.map((id) => cite(facts.get(id)!)).join("; ")}.`,
   );
-  const option = input.options[0]!;
-  const summary = safe(
-    option.summary,
-    `${option.kind} (summary withheld: failed the citation check)`,
-  );
+  const summary = checked(option.summary, MAX_SUMMARY_CHARS, `${option.kind} (summary withheld)`);
   const intro = lines.length === 0 ? ["No policy breach found."] : lines;
-  return { choice: option.id, explanation: [...intro, `Suggested: ${summary}`].join(" ") };
+  return [...intro, `Suggested: ${summary}`].join(" ");
 }
 
 /** Code bugs, not model errors: throw. */
@@ -112,6 +129,10 @@ export function assertValidInput(input: AgentInput): void {
   const refs = [...input.breaches, ...input.options].flatMap((x) => x.factIds);
   const unknown = refs.filter((id) => !ids.has(id));
   if (unknown.length > 0) throw new Error(`unknown fact ids: ${unknown.join(", ")}`);
+  // A value holds at most one number with its unit, so citing it is unambiguous.
+  const bad = input.facts.filter((f) => checkCitations(`${f.value} [${f.id}]`, [f]).length > 0);
+  if (bad.length > 0)
+    throw new Error(`fact values must hold at most one number: ${bad.map((f) => f.id).join(", ")}`);
 }
 
 function humanise(kind: string): string {
