@@ -4,7 +4,8 @@ Guidance for AI coding agents (and humans) working in this repo. Private notes l
 
 > **Status (2026-12-12): D2.** TypeScript on Node 24 (runs `.ts` directly), pnpm, vitest, oxlint +
 > oxfmt. `src/squads/` builds and proposes vault transfers; `src/money/` does exact price maths;
-> `src/coingecko/` + `src/treasury/` build snapshots; `scripts/` drive devnet. Start with `README.md`
+> `src/coingecko/` + `src/treasury/` build snapshots; `src/policy/` evaluates them against
+> `policy.json`; `scripts/` drive devnet. Start with `README.md`
 > and `docs/architecture.md`; update `docs/architecture.md` in every PR that changes structure.
 
 ## What this project is

@@ -4,6 +4,7 @@ import {
   formatMicroUsd,
   formatUnits,
   microUsdToBaseUnits,
+  microUsdToBaseUnitsCeil,
   parseDecimal,
   parseUsdToMicro,
   shareBps,
@@ -197,5 +198,39 @@ describe("compareDecimal", () => {
     expect(compareDecimal("1.10", "1.1")).toBe(0);
     expect(compareDecimal("179917.8122", "190086.2267")).toBe(-1);
     expect(compareDecimal("2e3", "1999.9999")).toBe(1);
+  });
+});
+
+describe("microUsdToBaseUnitsCeil", () => {
+  it.each([
+    // [microUsd, decimals, price, expected]
+    [10_000_000_000n, 6, "1", 10_000_000_000n], // exact: no rounding
+    [1n, 6, "1", 1n],
+    [1n, 6, "3", 1n], // 0.33 base units → 1
+    [10n, 6, "3", 4n], // 3.33 → 4
+    [0n, 6, "1", 0n],
+    [1_000_000n, 5, "0.00002", 5_000_000_000n],
+    [1n, 0, "1000", 1n],
+  ])("%s µUSD, %s decimals at $%s → %s", (micro, decimals, price, expected) => {
+    expect(microUsdToBaseUnitsCeil(micro, decimals, price)).toBe(expected);
+  });
+
+  it("is the floor result, or one more when the floor leaves value uncovered", () => {
+    for (const [micro, price] of [
+      [9_999_999_999n, "0.9997"],
+      [123_456_789n, "0.190545930974919439559446648997365527845254614685978170240517664"],
+      [7n, "56.969901772741974745418041137"],
+    ] as const) {
+      const floor = microUsdToBaseUnits(micro, 6, price);
+      const ceil = microUsdToBaseUnitsCeil(micro, 6, price);
+      expect(ceil - floor).toBeLessThanOrEqual(1n);
+      expect(valueMicroUsd(ceil, 6, price)).toBeGreaterThanOrEqual(micro);
+      expect(valueMicroUsd(ceil - 1n, 6, price)).toBeLessThan(micro);
+    }
+  });
+
+  it("rejects negative values and zero prices", () => {
+    expect(() => microUsdToBaseUnitsCeil(-1n, 6, "1")).toThrow(/negative/);
+    expect(() => microUsdToBaseUnitsCeil(1n, 6, "0")).toThrow(/positive/);
   });
 });
