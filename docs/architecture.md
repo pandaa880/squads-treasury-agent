@@ -276,7 +276,8 @@ sequenceDiagram
   memo, so coverage comes from decoding the open (Active, Approved, Executing) proposals (PR #11
   loader). An open proposal covers a transfer only if it is a clean vault transaction (only token
   transfers from its own vault's token account to another listed vault's ATA, plus ATA creation,
-  memo and compute budget) and its summed amount for the key is at least the plan's. Anything else
+  memo and compute budget) and its summed amount for the key is at least the plan's minus
+  `COVER_TOLERANCE_BPS` (500 = 5%, rounded up in `bigint`; TODO(orchestrator): move to policy.json). Anything else
   (a 1-unit decoy, a bundle, a batch) is reported as "decoy or partial proposal #n ignored" and the
   agent proposes anyway, so a member can't block it. The memo carries `treasury-agent <breach> <key>`.
 - **Routing.** `chooseRoute` with the plan's real `transfersBlocked`; the spending limit is used only

@@ -91,7 +91,10 @@ pnpm telegram:test         # sends one test message
 
 - Without `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` the message is printed instead.
 - A transfer already covered by an open proposal is reported as "already proposed #n", never
-  proposed twice. Stale or missing data means alerts only.
+  proposed twice. An open proposal covers it when it is a plain vault-to-vault transfer of at least
+  95% of the planned amount (`COVER_TOLERANCE_BPS = 500` in `src/runner/idempotency.ts`), so small
+  price moves don't add a proposal every run; anything smaller or bundled is reported as a decoy or
+  partial proposal and the agent proposes anyway. Stale or missing data means alerts only.
 - The exit code is non-zero only when something broke (a read, a send, the notification); a breach
   is not a failure.
 

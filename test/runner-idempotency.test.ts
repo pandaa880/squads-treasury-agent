@@ -7,6 +7,8 @@ import {
 } from "@solana/spl-token";
 import { Keypair, PublicKey, TransactionInstruction, TransactionMessage } from "@solana/web3.js";
 import {
+  COVER_TOLERANCE_BPS,
+  coverThreshold,
   coverage,
   readOpenProposals,
   transferKey,
@@ -56,6 +58,24 @@ describe("transfer keys", () => {
     const t = { mint: "M", fromVault: 1, toVault: 0, breach: "operating_runway" as const };
     expect(transferKey(t)).toBe("M:1->0");
     expect(transferMemo(t)).toBe("treasury-agent operating_runway M:1->0");
+  });
+});
+
+describe("coverage tolerance (default 5%)", () => {
+  const t = { mint: "M", fromVault: 0, toVault: 1, amount: 1_000_000n };
+  const open = (amount: bigint) => [
+    { index: 1n, clean: true, amounts: new Map([[transferKey(t), amount]]) },
+  ];
+
+  it("rounds the threshold up", () => {
+    expect(coverThreshold(1_000_000n, COVER_TOLERANCE_BPS)).toBe(950_000n);
+    expect(coverThreshold(101n, 500n)).toBe(96n); // 95.95 → 96
+  });
+
+  it("96% covers, 94% doesn't, 1 unit doesn't", () => {
+    expect(coverage(t, open(960_000n))).toEqual({ covered: 1n, ignored: [] });
+    expect(coverage(t, open(940_000n))).toEqual({ covered: null, ignored: [1n] });
+    expect(coverage(t, open(1n))).toEqual({ covered: null, ignored: [1n] });
   });
 });
 

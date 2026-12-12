@@ -10,6 +10,7 @@
 import { getAssociatedTokenAddressSync, TOKEN_2022_PROGRAM_ID } from "@solana/spl-token";
 import type { PublicKey } from "@solana/web3.js";
 import * as multisig from "@sqds/multisig";
+import { ceilDiv } from "../money/index.ts";
 import type { BreachKind } from "../policy/types.ts";
 import { decodeVaultInstructions, type VaultAction } from "../review/decode-vault.ts";
 import { type LookupTables, resolveAccountKeys } from "../review/keys.ts";
@@ -50,17 +51,34 @@ export function transferMemo(t: TransferKeyInput & { breach: BreachKind }): stri
 
 /**
  * Invariant 6 without letting a member block the agent: an open proposal covers a transfer only if
- * it is clean and moves at least the planned amount for the same key. Decoys (1 base unit, or a
+ * it is clean and moves at least the planned amount (less `COVER_TOLERANCE_BPS`) for the same key. Decoys (1 base unit, or a
  * transfer bundled with something else) are reported and the agent proposes anyway.
  */
-export function coverage(t: TransferKeyInput & { amount: bigint }, open: OpenProposal[]): Coverage {
+export function coverage(
+  t: TransferKeyInput & { amount: bigint },
+  open: OpenProposal[],
+  toleranceBps: bigint = COVER_TOLERANCE_BPS,
+): Coverage {
   const key = transferKey(t);
+  const enough = coverThreshold(t.amount, toleranceBps);
   const touching = open.filter((p) => p.amounts.has(key));
-  const full = touching.find((p) => p.clean && p.amounts.get(key)! >= t.amount);
+  const full = touching.find((p) => p.clean && p.amounts.get(key)! >= enough);
   return {
     covered: full?.index ?? null,
     ignored: touching.filter((p) => p !== full).map((p) => p.index),
   };
+}
+
+/**
+ * An open proposal still covers a transfer when it moves at least 95% of the plan's amount, so small
+ * price moves between runs don't add a new proposal every run.
+ * TODO(orchestrator): fold into policy.json later.
+ */
+export const COVER_TOLERANCE_BPS = 500n;
+
+/** ⌈amount × (10000 − toleranceBps) / 10000⌉, exact in bigint. */
+export function coverThreshold(amount: bigint, toleranceBps: bigint): bigint {
+  return ceilDiv(amount * (10_000n - toleranceBps), 10_000n);
 }
 
 type Vault = { index: number; key: PublicKey };
