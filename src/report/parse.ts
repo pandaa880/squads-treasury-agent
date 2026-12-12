@@ -1,0 +1,140 @@
+import type { RunReport } from "./types.ts";
+
+const CLUSTERS = ["devnet", "mainnet-beta"] as const;
+const REMEDY_KINDS = ["transfer", "alert"] as const;
+const EXPLAINERS = ["llm", "template"] as const;
+const SEVERITIES = ["critical", "high", "medium", "info"] as const;
+
+function describe(v: unknown): string {
+  if (v === null) return "null";
+  if (Array.isArray(v)) return "an array";
+  if (typeof v === "object") return "an object";
+  return typeof v;
+}
+
+function fail(path: string, expected: string, got: unknown): never {
+  throw new Error(`report${path}: expected ${expected}, got ${describe(got)}`);
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function asObject(v: unknown, path: string): Record<string, unknown> {
+  if (!isRecord(v)) fail(path, "an object", v);
+  return v;
+}
+
+function asArray(v: unknown, path: string): unknown[] {
+  if (!Array.isArray(v)) fail(path, "an array", v);
+  return v;
+}
+
+function asString(v: unknown, path: string): string {
+  if (typeof v !== "string") fail(path, "a string", v);
+  return v;
+}
+
+function asNumber(v: unknown, path: string): number {
+  if (typeof v !== "number") fail(path, "a number", v);
+  return v;
+}
+
+function asBoolean(v: unknown, path: string): boolean {
+  if (typeof v !== "boolean") fail(path, "a boolean", v);
+  return v;
+}
+
+function asNullableString(v: unknown, path: string): string | null {
+  if (v === null) return null;
+  return asString(v, path);
+}
+
+function asEnum<T extends string>(v: unknown, set: readonly T[], path: string): T {
+  if (typeof v !== "string" || !set.includes(v as T)) {
+    const options = set.map((s) => JSON.stringify(s)).join(", ");
+    fail(path, `one of ${options}`, v);
+  }
+  return v as T;
+}
+
+/** Validate a value from JSON as a RunReport, with field-path errors. */
+export function parseRunReport(input: unknown): RunReport {
+  const r = asObject(input, "");
+
+  const holdings = asArray(r.holdings, ".holdings").map((v, i) => {
+    const h = asObject(v, `.holdings[${i}]`);
+    return {
+      vault: asNumber(h.vault, `.holdings[${i}].vault`),
+      symbol: asString(h.symbol, `.holdings[${i}].symbol`),
+      standsFor: asString(h.standsFor, `.holdings[${i}].standsFor`),
+      amount: asString(h.amount, `.holdings[${i}].amount`),
+      valueUsd: asNullableString(h.valueUsd, `.holdings[${i}].valueUsd`),
+    };
+  });
+
+  const breaches = asArray(r.breaches, ".breaches").map((v, i) => {
+    const b = asObject(v, `.breaches[${i}]`);
+    const sources = asArray(b.sources, `.breaches[${i}].sources`).map((s, j) => {
+      const src = asObject(s, `.breaches[${i}].sources[${j}]`);
+      return {
+        endpoint: asString(src.endpoint, `.breaches[${i}].sources[${j}].endpoint`),
+        fetchedAt: asString(src.fetchedAt, `.breaches[${i}].sources[${j}].fetchedAt`),
+      };
+    });
+    return {
+      kind: asString(b.kind, `.breaches[${i}].kind`),
+      text: asString(b.text, `.breaches[${i}].text`),
+      sources,
+    };
+  });
+
+  const remedies = asArray(r.remedies, ".remedies").map((v, i) => {
+    const rem = asObject(v, `.remedies[${i}]`);
+    return {
+      kind: asEnum(rem.kind, REMEDY_KINDS, `.remedies[${i}].kind`),
+      text: asString(rem.text, `.remedies[${i}].text`),
+    };
+  });
+
+  let explanation: RunReport["explanation"] = null;
+  if (r.explanation !== null) {
+    const e = asObject(r.explanation, ".explanation");
+    explanation = {
+      text: asString(e.text, ".explanation.text"),
+      explainedBy: asEnum(e.explainedBy, EXPLAINERS, ".explanation.explainedBy"),
+    };
+  }
+
+  const proposals = asArray(r.proposals, ".proposals").map((v, i) => {
+    const p = asObject(v, `.proposals[${i}]`);
+    return {
+      index: asString(p.index, `.proposals[${i}].index`),
+      status: asString(p.status, `.proposals[${i}].status`),
+      url: asString(p.url, `.proposals[${i}].url`),
+      summary: asString(p.summary, `.proposals[${i}].summary`),
+    };
+  });
+
+  const reviewFindings = asArray(r.reviewFindings, ".reviewFindings").map((v, i) => {
+    const f = asObject(v, `.reviewFindings[${i}]`);
+    return {
+      proposalIndex: asString(f.proposalIndex, `.reviewFindings[${i}].proposalIndex`),
+      severity: asEnum(f.severity, SEVERITIES, `.reviewFindings[${i}].severity`),
+      message: asString(f.message, `.reviewFindings[${i}].message`),
+    };
+  });
+
+  return {
+    generatedAt: asString(r.generatedAt, ".generatedAt"),
+    cluster: asEnum(r.cluster, CLUSTERS, ".cluster"),
+    multisigLabel: asString(r.multisigLabel, ".multisigLabel"),
+    transfersBlocked: asBoolean(r.transfersBlocked, ".transfersBlocked"),
+    holdings,
+    breaches,
+    remedies,
+    explanation,
+    proposals,
+    reviewFindings,
+  };
+}
