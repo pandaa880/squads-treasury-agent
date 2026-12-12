@@ -17,10 +17,18 @@ const TEST_MINTS: {
   decimals: number;
   standsFor: string;
   initialWhole: bigint;
+  /** Minted into the reserve (vault 1) so the runway remedy has a source. */
+  reserveWhole: bigint;
 }[] = [
-  { symbol: "tUSDC", decimals: 6, standsFor: "USDC", initialWhole: 50_000n },
-  { symbol: "tJUP", decimals: 6, standsFor: "JUP", initialWhole: 400_000n },
-  { symbol: "tBONK", decimals: 5, standsFor: "BONK", initialWhole: 2_000_000_000n },
+  { symbol: "tUSDC", decimals: 6, standsFor: "USDC", initialWhole: 50_000n, reserveWhole: 40_000n },
+  { symbol: "tJUP", decimals: 6, standsFor: "JUP", initialWhole: 400_000n, reserveWhole: 0n },
+  {
+    symbol: "tBONK",
+    decimals: 5,
+    standsFor: "BONK",
+    initialWhole: 2_000_000_000n,
+    reserveWhole: 0n,
+  },
 ];
 
 const connection = connect();
@@ -86,11 +94,19 @@ async function ensureMints(s: DevnetState, msPda: PublicKey): Promise<void> {
     const mint = await ensureMint(s, spec);
     const ata0 = await getOrCreateAssociatedTokenAccount(connection, creator, mint, vault0, true);
     const ata1 = await getOrCreateAssociatedTokenAccount(connection, creator, mint, vault1, true);
+    const unit = 10n ** BigInt(spec.decimals);
     // Already funded once (even if everything has since moved to vault 1): don't mint again.
-    if (ata0.amount + ata1.amount > 0n) continue;
-    const amount = spec.initialWhole * 10n ** BigInt(spec.decimals);
-    await mintTo(connection, creator, mint, ata0.address, creator, amount);
-    console.log(`${spec.symbol} (${spec.standsFor}): ${spec.initialWhole} into vault 0`);
+    if (ata0.amount + ata1.amount === 0n) {
+      await mintTo(connection, creator, mint, ata0.address, creator, spec.initialWhole * unit);
+      console.log(`${spec.symbol} (${spec.standsFor}): ${spec.initialWhole} into vault 0`);
+    }
+    // Reserve funding happens once, recorded in the state file so reruns don't mint again.
+    if (spec.reserveWhole > 0n && !s.reserveFunded?.includes(spec.symbol)) {
+      await mintTo(connection, creator, mint, ata1.address, creator, spec.reserveWhole * unit);
+      s.reserveFunded = [...(s.reserveFunded ?? []), spec.symbol];
+      writeState(s);
+      console.log(`${spec.symbol} (${spec.standsFor}): ${spec.reserveWhole} into vault 1`);
+    }
   }
   console.log(`vault 0 ${vault0.toBase58()}\nvault 1 ${vault1.toBase58()}`);
 }

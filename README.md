@@ -16,8 +16,9 @@ never decoded it. The agent:
   that members approve; small routine moves can run within an on-chain cap the members set.
 
 > **Status: D2 (devnet).** Agent proposals work end to end; treasury snapshots with live CoinGecko
-> data work (`pnpm snapshot`). The policy engine, proposal review, LLM explanation, Telegram alerts
-> and spending limits are being built. Entry for the Long Tail hackathon (CoinGecko × Superteam),
+> data work (`pnpm snapshot`), and the policy engine turns them into breaches and a remedy plan
+> (`pnpm devnet:check`). Proposal review (`pnpm devnet:review`) is built. LLM explanation, Telegram
+> alerts and spending limits are being built. Entry for the Long Tail hackathon (CoinGecko × Superteam),
 > AI Agents track.
 
 ## Why you can trust it with a treasury
@@ -54,7 +55,13 @@ pnpm devnet:vote execute 1 member-1
 pnpm devnet:vote close 1 member-1       # anyone can close; rent goes back to the agent key
 pnpm devnet:prove                       # checks every agent-key limit from ADR 0001 on devnet
 pnpm snapshot                           # vault balances valued with live CoinGecko data
+pnpm devnet:check                       # policy.json breaches + remedy plan (creates nothing)
 ```
+
+The policy lives in `policy.json`; edit it to change the rules (rule table in
+`docs/architecture.md`). Every key is required and unknown keys are rejected, so a typo can't
+silently switch a rule off. USD amounts are decimal strings (`"20000"`), shares are basis points
+(`3000` = 30%).
 
 `pnpm snapshot` needs a CoinGecko API key in `.env` (`COINGECKO_API_KEY`). A free Demo key works:
 set `COINGECKO_API_PLAN=demo`. The key is sent only as a request header.

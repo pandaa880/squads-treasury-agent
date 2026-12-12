@@ -3,20 +3,14 @@ import type { CoinGeckoClient } from "../src/coingecko/client.ts";
 import { fetchMarket } from "../src/coingecko/market.ts";
 import type { Holding } from "../src/treasury/balances.ts";
 import { buildSnapshot, totalMicroUsd } from "../src/treasury/snapshot.ts";
-import { FETCHED_AT, fetchedFrom, fixture, MINTS, UNKNOWN_MINT } from "./helpers/coingecko.ts";
-
-/** Serves captured fixtures by endpoint; anything else fails like a broken API. */
-const fixtureClient: CoinGeckoClient = {
-  async get(path) {
-    if (path.includes("/token_price/")) return fixture("token-price", path);
-    const symbol = Object.entries(MINTS).find(([, mint]) => path.includes(mint))?.[0];
-    if (!symbol) throw new Error("CoinGecko 404");
-    return fixture(
-      path.endsWith("/info") ? `token-info-${symbol}` : `token-top-pools-${symbol}`,
-      path,
-    );
-  },
-};
+import {
+  FETCHED_AT,
+  fetchedFrom,
+  fixture,
+  fixtureClient,
+  MINTS,
+  UNKNOWN_MINT,
+} from "./helpers/coingecko.ts";
 
 const holding = (priceMint: string, amount: bigint, decimals = 6): Holding => ({
   vaultIndex: 0,
