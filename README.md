@@ -71,7 +71,7 @@ Market data: [CoinGecko](https://www.coingecko.com) onchain API (GeckoTerminal d
 
 The LLM only picks one remedy id from a list the code computed, and every number it writes must cite
 a source fact (`[F1]`) whose value matches; otherwise the run falls back to a code template.
-`evals/scenarios/` holds 7 treasury situations (including a prompt injection in a token name);
+`evals/scenarios/` holds 9 treasury situations (including a prompt injection in a token name);
 `evals/recorded/` holds model replies, good and bad, replayed without a key.
 
 ```sh
