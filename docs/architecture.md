@@ -132,8 +132,11 @@ sequenceDiagram
 ## Spending limit (ADR 0001, option B)
 
 - **Set by members only.** `pnpm devnet:spending-limit`: member-1 creates a config proposal with one
-  `AddSpendingLimit` action (`configTransactionCreate` + `proposalCreate` in one transaction), two
-  members approve, member-1 executes and pays the limit account's rent. Our multisig has no config
+  `AddSpendingLimit` action (`configTransactionCreate` + `proposalCreate` in one transaction),
+  members approve up to the on-chain threshold, member-1 executes and pays the limit account's rent.
+  The script saves the `createKey` (hence the limit address) and the proposal index before sending,
+  so a rerun resumes the same proposal and can never add a second limit. On rerun it checks the
+  on-chain limit (multisig, mint, vaults, members, period, cap) and fails if the requested cap differs. Our multisig has no config
   authority, so the threshold vote is the only way to add, change or remove a limit.
 - **What it allows.** One mint (tUSDC), from the reserve vault 1, to the operating vault 0 only
   (destination = vault 0 PDA, the owner of its token account), up to the cap per day (default 2,000
@@ -142,13 +145,20 @@ sequenceDiagram
 - **Routing.** `chooseRoute` (pure) picks the limit only when the program would accept the move:
   same multisig, agent is a limit member, same mint and source vault, destination listed (a limit
   with no destination list is never used), amount within what is left after the period reset
-  (strictly more than one period since `lastReset`, cluster time), amount exact as a JS number, and
+  (strictly more than one period since `lastReset`, Clock sysvar time; unavailable → no reset),
+  vault indexes and decimals valid u8, amount exact as a JS number, and
   the policy run has fresh data. Otherwise it returns `proposal` with a reason for the alert.
 - **Use.** `pnpm devnet:spend <amount>`: the agent signs `spendingLimitUse` alone (no Vote/Execute);
   decimals come from the mint account; the destination token account must exist.
+  `buildSpendingLimitUse` re-checks the route but not data freshness: callers run `chooseRoute` with
+  the plan's real `transfersBlocked` first.
+- **Guards.** Both scripts refuse to sign unless the RPC's genesis hash is devnet's
+  (`src/solana/cluster.ts`); the hash is recorded in `.devnet/state.json`. `readSpendingLimit`
+  rejects accounts not owned by the Squads program.
 - **Files:** `src/squads/spending-limit.ts` (add-limit config proposal + execute, read state,
   period reset, `chooseRoute`, agent `spendingLimitUse`), `scripts/add-spending-limit.ts`,
-  `scripts/spend.ts`, `parseUnits` in `src/money/index.ts` (kept out of the module table to avoid
+  `scripts/spend.ts`, `src/solana/cluster.ts` (devnet guard, Clock sysvar), `parseUnits` in
+  `src/money/index.ts` (kept out of the module table to avoid
   re-aligning it).
 - **Worst case with a leaked agent key:** the cap per day, reserve → operating, inside the multisig.
 
@@ -168,7 +178,10 @@ type DevnetState = {
 
 // .devnet/state.json, after `pnpm devnet:spending-limit`
 type SpendingLimitRef = {
+  createKey: string; // saved before any send
   address: string;
+  cap: string; // base units
+  transactionIndex?: string; // config proposal, saved before it is sent
   symbol: string;
   vaultIndex: number;
   destinationVaultIndex: number;

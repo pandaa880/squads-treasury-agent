@@ -6,7 +6,6 @@
 import * as multisig from "@sqds/multisig";
 import type { Connection, Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
 import { sendInstructions } from "../solana/send.ts";
-import { nextTransactionIndex, type ProposalRef } from "./propose.ts";
 
 const { Period } = multisig.types;
 type ConfigAction = multisig.types.ConfigAction;
@@ -15,6 +14,10 @@ type SpendingLimitAccount = multisig.accounts.SpendingLimit;
 /** The SDK takes amounts as JS numbers (beet `bignum`): only integers it holds exactly pass. */
 const MAX_SDK_AMOUNT = BigInt(Number.MAX_SAFE_INTEGER);
 const DAY_SECONDS = 86_400n;
+
+function isU8(n: number): boolean {
+  return Number.isInteger(n) && n >= 0 && n <= 255;
+}
 
 /** Reset length per period, as in the Squads v4 program (`Period::to_seconds`); null = never. */
 const PERIOD_SECONDS = {
@@ -71,6 +74,7 @@ export type ProposalReason =
   | "no_limit"
   | "transfers_blocked"
   | "invalid_amount"
+  | "invalid_decimals"
   | "wrong_multisig"
   | "agent_not_member"
   | "wrong_mint"
@@ -99,6 +103,9 @@ function vaultPda(multisigPda: PublicKey, index: number): PublicKey {
 export function addSpendingLimitAction(config: SpendingLimitConfig): ConfigAction {
   if (config.amount <= 0n || config.amount > MAX_SDK_AMOUNT) {
     throw new Error("cap must be 1..Number.MAX_SAFE_INTEGER base units");
+  }
+  if (!isU8(config.vaultIndex) || !isU8(config.destinationVaultIndex)) {
+    throw new Error("vault indexes must be integers 0..255");
   }
   if (config.vaultIndex === config.destinationVaultIndex) {
     throw new Error("destination vault must differ from the source vault");
@@ -142,28 +149,6 @@ export function buildAddSpendingLimitProposal(args: {
   return { instructions: [create, proposal], spendingLimitPda };
 }
 
-/** Proposes the spending limit; the creator is a member with at least Initiate permission. */
-export async function proposeAddSpendingLimit(args: {
-  connection: Connection;
-  creator: Keypair;
-  limit: SpendingLimitConfig;
-  memo?: string;
-}): Promise<ProposalRef & { spendingLimitPda: PublicKey }> {
-  const { connection, creator, limit } = args;
-  const multisigPda = limit.multisigPda;
-  const transactionIndex = await nextTransactionIndex(connection, multisigPda);
-  const { instructions, spendingLimitPda } = buildAddSpendingLimitProposal({
-    multisigPda,
-    transactionIndex,
-    creator: creator.publicKey,
-    limit,
-    memo: args.memo,
-  });
-  const signature = await sendInstructions(connection, creator, instructions);
-  const [proposalPda] = multisig.getProposalPda({ multisigPda, transactionIndex });
-  return { multisigPda, transactionIndex, proposalPda, signature, spendingLimitPda };
-}
-
 /**
  * Executes an approved config transaction that adds a spending limit. Needs a member with Execute
  * permission (a human); that member also pays the new account's rent.
@@ -201,15 +186,58 @@ export function toSpendingLimitState(
   };
 }
 
-/** Reads the SpendingLimit account; null if it does not exist (not added, or removed). */
+/**
+ * Reads the SpendingLimit account; null if it does not exist (not added, or removed). Throws if the
+ * account is not owned by the Squads program (never trust bytes from another program).
+ */
 export async function readSpendingLimit(
-  connection: Connection,
+  connection: Pick<Connection, "getAccountInfo">,
   address: PublicKey,
 ): Promise<SpendingLimitState | null> {
   const info = await connection.getAccountInfo(address);
   if (!info) return null;
+  if (!info.owner.equals(multisig.PROGRAM_ID)) {
+    throw new Error(`account ${address.toBase58()} is not owned by the Squads program`);
+  }
   const [account] = multisig.accounts.SpendingLimit.fromAccountInfo(info);
   return toSpendingLimitState(address, account);
+}
+
+/**
+ * Differences between an on-chain limit and the one the members meant to add (empty = match):
+ * used before trusting an existing limit, so a rerun never silently accepts a different cap.
+ */
+export function limitMismatches(
+  limit: SpendingLimitState,
+  expected: SpendingLimitConfig,
+): string[] {
+  const destination = vaultPda(expected.multisigPda, expected.destinationVaultIndex);
+  const checks: [string, boolean][] = [
+    ["multisig", limit.multisig.equals(expected.multisigPda)],
+    ["mint", limit.mint.equals(expected.mint)],
+    ["source vault", limit.vaultIndex === expected.vaultIndex],
+    ["destinations", limit.destinations.length === 1 && limit.destinations[0]!.equals(destination)],
+    ["members", limit.members.length === 1 && limit.members[0]!.equals(expected.agent)],
+    ["period", limit.period === "Day"],
+    [`cap (on-chain ${limit.amount}, wanted ${expected.amount})`, limit.amount === expected.amount],
+  ];
+  return checks.filter(([, ok]) => !ok).map(([name]) => name);
+}
+
+/** Members (in order) who still need to approve for the proposal to reach `threshold`. */
+export function approversNeeded(
+  threshold: number,
+  members: readonly PublicKey[],
+  approved: readonly PublicKey[],
+): PublicKey[] {
+  const missing = Math.max(0, threshold - approved.length);
+  const candidates = members.filter((m) => !approved.some((a) => a.equals(m)));
+  if (candidates.length < missing) {
+    throw new Error(
+      `threshold ${threshold} needs ${missing} more approvals; only ${candidates.length} member keys available`,
+    );
+  }
+  return candidates.slice(0, missing);
 }
 
 /**
@@ -245,10 +273,13 @@ function proposalReason(
   if (ctx.transfersBlocked) return "transfers_blocked";
   // The SDK passes `amount` as a JS number: refuse anything it cannot represent exactly.
   if (t.amount <= 0n || t.amount > MAX_SDK_AMOUNT) return "invalid_amount";
+  if (!isU8(t.decimals)) return "invalid_decimals";
   if (!limit.multisig.equals(ctx.multisigPda)) return "wrong_multisig";
   if (!limit.members.some((m) => m.equals(ctx.agent))) return "agent_not_member";
   if (limit.mint.toBase58() !== t.mint) return "wrong_mint";
-  if (limit.vaultIndex !== t.fromVault || t.fromVault === t.toVault) return "wrong_vault";
+  if (!isU8(t.toVault) || limit.vaultIndex !== t.fromVault || t.fromVault === t.toVault) {
+    return "wrong_vault";
+  }
   const destination = vaultPda(ctx.multisigPda, t.toVault);
   if (!limit.destinations.some((d) => d.equals(destination))) return "destination_not_allowed";
   if (t.amount > availableNow(limit, ctx.nowSeconds)) return "over_cap";
@@ -256,16 +287,19 @@ function proposalReason(
 }
 
 /**
- * The agent's `spendingLimitUse`: vault → allowlisted vault, signed by the agent alone. Refuses
- * anything `chooseRoute` would send to a proposal (apart from the period reset, the cap and data
- * checks are re-applied by the program). `transfer.decimals` must come from the mint account.
+ * The agent's `spendingLimitUse`: vault → allowlisted vault, signed by the agent alone.
+ *
+ * Callers must first run `chooseRoute` with the policy plan's real `transfersBlocked` flag: this
+ * builder re-checks the limit's rules but passes `transfersBlocked: false`, because it has no plan.
+ * It refuses anything else `chooseRoute` would send to a proposal; the program re-checks the cap.
+ * `transfer.decimals` must come from the mint account.
  */
 export function buildSpendingLimitUse(args: {
   multisigPda: PublicKey;
   agent: PublicKey;
   limit: SpendingLimitState;
   transfer: TransferIntent;
-  /** Unix seconds; defaults to `lastReset`, i.e. no reset assumed (the strictest check). */
+  /** Cluster time (unix seconds); defaults to `lastReset`, i.e. no reset assumed (strictest). */
   nowSeconds?: bigint;
   memo?: string;
 }): TransactionInstruction {

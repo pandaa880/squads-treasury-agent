@@ -108,11 +108,12 @@ export function formatUnits(amount: bigint, decimals: number): string {
 
 /** A human token amount ("2000", "1.5") as base units; exact, rejects more fraction digits than `decimals`. */
 export function parseUnits(text: string, decimals: number): bigint {
+  const base = pow10(decimals); // validates decimals: integer 0..255
   const match = /^(\d+)(?:\.(\d+))?$/.exec(text.trim());
   if (!match) throw new Error(`not a token amount: "${text}"`);
   const [, whole = "", fraction = ""] = match;
   if (fraction.length > decimals) throw new Error(`more than ${decimals} decimals: "${text}"`);
-  return BigInt(whole) * pow10(decimals) + BigInt(fraction.padEnd(decimals, "0") || "0");
+  return BigInt(whole) * base + BigInt(fraction.padEnd(decimals, "0") || "0");
 }
 
 function groupThousands(value: bigint): string {

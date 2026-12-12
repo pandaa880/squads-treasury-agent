@@ -7,6 +7,7 @@ import { getAssociatedTokenAddressSync, getMint } from "@solana/spl-token";
 import { connect, explorerUrl, loadKeypair } from "../src/config.ts";
 import { readState, requireMultisig } from "../src/devnet-state.ts";
 import { formatUnits, parseUnits } from "../src/money/index.ts";
+import { assertDevnet, readClusterTime } from "../src/solana/cluster.ts";
 import {
   availableNow,
   chooseRoute,
@@ -18,6 +19,7 @@ const amountArg = process.argv[2];
 if (!amountArg) throw new Error("usage: spend.ts <wholeTokens>");
 
 const connection = connect();
+await assertDevnet(connection); // before loading or using the agent key
 const state = readState();
 const multisigPda = new PublicKey(requireMultisig(state));
 const ref = state.spendingLimit;
@@ -34,8 +36,10 @@ const transfer = {
   fromVault: ref.vaultIndex,
   toVault: ref.destinationVaultIndex,
 };
-// Cluster time, so the period reset is judged like the program judges it.
-const nowSeconds = BigInt((await connection.getBlockTime(await connection.getSlot())) ?? 0);
+// Cluster clock (what the program sees). Unavailable → fail closed: assume no reset.
+const clusterTime = await readClusterTime(connection);
+if (clusterTime === null) console.log("cluster clock unavailable: assuming no period reset");
+const nowSeconds = clusterTime ?? limit.lastReset;
 // No policy run here (manual demo): data freshness is the agent run's job.
 const decision = chooseRoute(transfer, limit, {
   multisigPda,
@@ -43,11 +47,10 @@ const decision = chooseRoute(transfer, limit, {
   nowSeconds,
   transfersBlocked: false,
 });
-const left = formatUnits(availableNow(limit, nowSeconds), decimals);
+const PERIOD_LABEL = { OneTime: "in total", Day: "today", Week: "this week", Month: "this month" };
+const left = `${formatUnits(availableNow(limit, nowSeconds), decimals)} ${ref.symbol} left ${PERIOD_LABEL[limit.period]}`;
 if (decision.route !== "spending_limit") {
-  console.log(
-    `not covered by the spending limit (${decision.reason}; ${left} ${ref.symbol} left today)`,
-  );
+  console.log(`not covered by the spending limit (${decision.reason}; ${left})`);
   console.log("this move needs a proposal: pnpm devnet:propose");
   process.exit(1);
 }

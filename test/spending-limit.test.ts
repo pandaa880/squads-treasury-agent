@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Keypair, PublicKey } from "@solana/web3.js";
+import { type AccountInfo, Keypair, type PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import * as multisig from "@sqds/multisig";
 import {
@@ -8,8 +8,12 @@ import {
   buildAddSpendingLimitProposal,
   buildSpendingLimitUse,
   chooseRoute,
+  approversNeeded,
   executeConfigInstruction,
+  limitMismatches,
+  readSpendingLimit,
   toSpendingLimitState,
+  type SpendingLimitConfig,
   type SpendingLimitState,
   type TransferIntent,
 } from "../src/squads/spending-limit.ts";
@@ -99,6 +103,20 @@ describe("addSpendingLimitAction", () => {
         agent,
       }),
     ).toThrow(/cap/);
+  });
+
+  it.each([256, -1, 1.5])("rejects vault index %s", (vaultIndex) => {
+    expect(() =>
+      addSpendingLimitAction({
+        multisigPda,
+        createKey,
+        vaultIndex,
+        destinationVaultIndex: 0,
+        mint: usdc,
+        amount: CAP,
+        agent,
+      }),
+    ).toThrow(/0\.\.255/);
   });
 
   it("rejects a destination equal to the source vault", () => {
@@ -209,6 +227,100 @@ describe("toSpendingLimitState", () => {
   });
 });
 
+function serializedLimit(): Buffer {
+  const account = SpendingLimit.fromArgs({
+    multisig: multisigPda,
+    createKey,
+    vaultIndex: 1,
+    mint: usdc,
+    amount: Number(CAP),
+    period: Period.Day,
+    remainingAmount: 7,
+    lastReset: Number(LAST_RESET),
+    bump: 255,
+    members: [agent],
+    destinations: [vault0],
+  });
+  return account.serialize()[0];
+}
+
+function fakeConnection(info: AccountInfo<Buffer> | null) {
+  return { getAccountInfo: async () => info };
+}
+
+function limitAccountInfo(owner: PublicKey): AccountInfo<Buffer> {
+  return {
+    data: serializedLimit(),
+    owner,
+    lamports: 1,
+    executable: false,
+  };
+}
+
+describe("readSpendingLimit", () => {
+  it("reads a Squads-owned account", async () => {
+    const state = await readSpendingLimit(
+      fakeConnection(limitAccountInfo(multisig.PROGRAM_ID)),
+      limitPda,
+    );
+    expect(state?.remainingAmount).toBe(7n);
+  });
+
+  it("returns null when the account does not exist", async () => {
+    expect(await readSpendingLimit(fakeConnection(null), limitPda)).toBeNull();
+  });
+
+  it("rejects an account owned by another program", async () => {
+    const fake = limitAccountInfo(Keypair.generate().publicKey);
+    await expect(readSpendingLimit(fakeConnection(fake), limitPda)).rejects.toThrow(/Squads/);
+  });
+});
+
+describe("limitMismatches", () => {
+  const expected: SpendingLimitConfig = {
+    multisigPda,
+    createKey,
+    vaultIndex: 1,
+    destinationVaultIndex: 0,
+    mint: usdc,
+    amount: CAP,
+    agent,
+  };
+
+  it("is empty for the limit the members meant", () => {
+    expect(limitMismatches(limit(), expected)).toEqual([]);
+  });
+
+  it("lists every difference, including a different cap", () => {
+    const other = limit({ amount: CAP + 1n, mint: jup, members: [agent, member], period: "Week" });
+    expect(limitMismatches(other, expected)).toEqual([
+      "mint",
+      "members",
+      "period",
+      `cap (on-chain ${CAP + 1n}, wanted ${CAP})`,
+    ]);
+  });
+
+  it("flags extra destinations and another multisig", () => {
+    const other = limit({ destinations: [vault0, vault1], multisig: Keypair.generate().publicKey });
+    expect(limitMismatches(other, expected)).toEqual(["multisig", "destinations"]);
+  });
+});
+
+describe("approversNeeded", () => {
+  const [a, b, c] = [member, agent, createKey];
+
+  it("asks the first members who have not approved yet, up to the threshold", () => {
+    expect(approversNeeded(2, [a, b, c], [])).toEqual([a, b]);
+    expect(approversNeeded(2, [a, b, c], [a])).toEqual([b]);
+    expect(approversNeeded(2, [a, b, c], [a, c])).toEqual([]);
+  });
+
+  it("throws when there are not enough member keys", () => {
+    expect(() => approversNeeded(3, [a, b], [])).toThrow(/threshold 3/);
+  });
+});
+
 describe("availableNow (mirrors the program's reset)", () => {
   const spent = limit({ remainingAmount: 100n });
 
@@ -232,6 +344,16 @@ describe("availableNow (mirrors the program's reset)", () => {
     expect(
       availableNow(limit({ remainingAmount: 1n, period: "OneTime" }), LAST_RESET + 99n * DAY),
     ).toBe(1n);
+  });
+
+  it("uses 30 days for a monthly limit", () => {
+    const monthly = limit({ remainingAmount: 1n, period: "Month" });
+    expect(availableNow(monthly, LAST_RESET + 30n * DAY)).toBe(1n);
+    expect(availableNow(monthly, LAST_RESET + 30n * DAY + 1n)).toBe(CAP);
+  });
+
+  it("does not reset when the clock is behind lastReset", () => {
+    expect(availableNow(spent, LAST_RESET - 10n * DAY)).toBe(100n);
   });
 
   it("uses 7 days for a weekly limit", () => {
@@ -263,6 +385,11 @@ describe("chooseRoute", () => {
       { nowSeconds: LAST_RESET + DAY },
       "over_cap",
     ],
+    ["source equals destination", { fromVault: 1, toVault: 1 }, {}, {}, "wrong_vault"],
+    ["vault index outside u8", { toVault: 256 }, {}, {}, "wrong_vault"],
+    ["negative vault index", { toVault: -1 }, {}, {}, "wrong_vault"],
+    ["decimals outside u8", { decimals: 256 }, {}, {}, "invalid_decimals"],
+    ["fractional decimals", { decimals: 1.5 }, {}, {}, "invalid_decimals"],
     ["wrong mint (volatile token)", { mint: jup.toBase58() }, {}, {}, "wrong_mint"],
     [
       "wrong direction (volatility move 0 → 1)",
@@ -351,6 +478,22 @@ describe("buildSpendingLimitUse", () => {
     expect(signers).toEqual([agent.toBase58()]);
   });
 
+  it("defaults to no reset, and uses the given cluster time across a reset", () => {
+    const spent = limit({ remainingAmount: 0n });
+    expect(() =>
+      buildSpendingLimitUse({ multisigPda, agent, limit: spent, transfer: topUp() }),
+    ).toThrow(/over_cap/);
+    expect(() =>
+      buildSpendingLimitUse({
+        multisigPda,
+        agent,
+        limit: spent,
+        transfer: topUp(),
+        nowSeconds: LAST_RESET + DAY + 1n,
+      }),
+    ).not.toThrow();
+  });
+
   it("refuses a transfer the route check would send to a proposal", () => {
     expect(() =>
       buildSpendingLimitUse({
@@ -365,7 +508,7 @@ describe("buildSpendingLimitUse", () => {
         multisigPda,
         agent,
         limit: limit(),
-        transfer: topUp({ mint: new PublicKey(jup).toBase58() }),
+        transfer: topUp({ mint: jup.toBase58() }),
       }),
     ).toThrow(/wrong_mint/);
   });

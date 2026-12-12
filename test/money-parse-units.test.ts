@@ -18,6 +18,10 @@ describe("parseUnits", () => {
     expect(() => parseUnits("1.5", 0)).toThrow(/decimals/);
   });
 
+  it.each([-1, 1.5, 256])("rejects decimals %s", (decimals) => {
+    expect(() => parseUnits("1", decimals)).toThrow(/0\.\.255/);
+  });
+
   it.each(["", "-1", "1e3", "1,000", "abc", ".5", "1."])("rejects %j", (text) => {
     expect(() => parseUnits(text, 6)).toThrow(/token amount/);
   });

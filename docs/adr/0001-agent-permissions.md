@@ -67,7 +67,9 @@ Options considered:
 - `spendingLimitUse` and `AddSpendingLimit` in `@sqds/multisig` 2.1.4 take amounts as JS numbers.
   We convert from `bigint` with a checked conversion (reject above `Number.MAX_SAFE_INTEGER`).
 - The period reset mirrors the program: after strictly more than one period since `lastReset`, the
-  remaining amount is the full cap again (day = 86,400 s). We judge it with cluster time.
+  remaining amount is the full cap again (day = 86,400 s, month = 30 days). Callers pass the cluster
+  clock (Clock sysvar `unix_timestamp`); if it is unavailable they fail closed and assume no reset.
+  `buildSpendingLimitUse` defaults to `lastReset` (no reset) when no time is given.
 - Squads proof on devnet (2026-12-11, `pnpm devnet:prove`): the agent key's `proposalReject`,
   `proposalApprove`, `proposalCancel` and `vaultTransactionExecute` all fail with `Unauthorized`
   (6004); `vaultTransactionAccountsClose` and `configTransactionCreate` succeed.
