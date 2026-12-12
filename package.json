@@ -15,6 +15,8 @@
     "devnet:prove": "node --env-file-if-exists=.env scripts/prove-agent-limits.ts",
     "devnet:spending-limit": "node --env-file-if-exists=.env scripts/add-spending-limit.ts",
     "devnet:spend": "node --env-file-if-exists=.env scripts/spend.ts",
+    "devnet:review": "node --env-file-if-exists=.env scripts/review.ts",
+    "devnet:demo-suspicious": "node --env-file-if-exists=.env scripts/propose-suspicious.ts",
     "coingecko:capture": "node --env-file-if-exists=.env scripts/capture-coingecko-fixtures.ts",
     "coingecko:spec": "node scripts/coingecko-spec-subset.ts",
     "snapshot": "node --env-file-if-exists=.env scripts/snapshot.ts",

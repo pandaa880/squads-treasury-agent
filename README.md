@@ -10,7 +10,7 @@ never decoded it. The agent:
 
 - **watches the treasury** against a policy the members wrote, using live CoinGecko onchain data,
   and alerts with exact numbers and their source;
-- **reviews open proposals** _(planned)_ and flags risky ones (unknown destinations, large shares
+- **reviews open proposals** and flags risky ones (unknown destinations, large shares
   of the treasury, settings changes) before the second approval;
 - **drafts the fix** as a Squads proposal (for example, top up the operating vault from the reserve)
   that members approve; small routine moves can run within an on-chain cap the members set.
@@ -88,6 +88,21 @@ a source fact (`[F1]`) whose value matches; otherwise the run falls back to a co
 pnpm eval         # recorded replies, deterministic; runs in CI and gates merges
 pnpm eval:live    # live LLM (LLM_BASE_URL, LLM_API_KEY, LLM_MODEL in .env); writes evals/report.md
 ```
+
+## Proposal review
+
+```sh
+pnpm devnet:review              # findings for every pending proposal (read-only, never votes)
+pnpm devnet:demo-suspicious     # demo only: a member proposes an outside transfer + config change
+```
+
+The review decodes each pending proposal (transfers, approvals, authority changes, config changes)
+and flags what members should not approve blindly: destinations outside the multisig's own vaults,
+transfers above a share of the treasury, a lowered threshold or time lock, new members who can vote
+or execute, spending limits, and unknown programs. Each finding lists the facts it rests on and
+where they came from. With `COINGECKO_API_KEY` set, transfer sizes are valued with CoinGecko prices.
+After a `demo-suspicious` run, reject both proposals with `pnpm devnet:vote reject <index> member-1`
+and `member-2`.
 
 ## Development
 
