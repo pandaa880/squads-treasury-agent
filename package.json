@@ -16,6 +16,8 @@
     "coingecko:capture": "node --env-file-if-exists=.env scripts/capture-coingecko-fixtures.ts",
     "coingecko:spec": "node scripts/coingecko-spec-subset.ts",
     "snapshot": "node --env-file-if-exists=.env scripts/snapshot.ts",
+    "eval": "node evals/run.ts",
+    "eval:live": "node --env-file-if-exists=.env evals/run.ts --live",
     "devnet:check": "node --env-file-if-exists=.env scripts/check.ts"
   },
   "dependencies": {

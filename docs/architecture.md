@@ -32,8 +32,9 @@ flowchart LR
 ```
 
 Built so far: building and proposing a transfer, exact money maths, CoinGecko reads, the treasury
-snapshot and the policy engine (breaches + one combined remedy plan, `pnpm devnet:check`). Proposal
-review, LLM, citation check, spending limits and Telegram are _planned_ (D3–D4).
+snapshot, the policy engine (breaches + one combined remedy plan, `pnpm devnet:check`), the LLM
+explainer with its citation check and evals (`pnpm eval`). Proposal review, spending limits and
+Telegram are _planned_ (D3–D4).
 
 ## On-chain account model (Squads v4)
 
@@ -88,29 +89,35 @@ humans hold. The planned spending limit (ADR 0001) is the one capped exception.
 
 ## Modules
 
-| Path                          | Role                                                                                                              |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `src/config.ts`               | Settings, keypair loading (never logged), Explorer links                                                          |
-| `src/money/index.ts`          | Exact price × amount maths: decimal strings → `bigint` micro-USD, bps, USD → base units (round down)              |
-| `src/solana/send.ts`          | Send one v0 transaction (optional lookup tables), confirm, throw on error                                         |
-| `src/squads/permissions.ts`   | `memberAll` (humans), `memberInitiateOnly` (agent)                                                                |
-| `src/squads/transfer.ts`      | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts                                      |
-| `src/squads/propose.ts`       | Vault transaction + proposal in one atomic transaction; vault/message check; status                               |
-| `src/squads/vote.ts`          | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)                                      |
-| `src/coingecko/client.ts`     | Pro or Demo GET: key only in the header, per-run cache, 429 backoff, 30 s timeout retried once, exact number text |
-| `src/coingecko/parse.ts`      | Runtime checks for the 3 onchain responses; bad fields → missing, never $0                                        |
-| `src/coingecko/market.ts`     | Prices (1 batched call) + risk + liquidity per token, in parallel; failures and null fields → problems            |
-| `src/treasury/balances.ts`    | Vault SOL + SPL balances from RPC; decimals from the mint account                                                 |
-| `src/treasury/snapshot.ts`    | Holdings valued at CoinGecko prices + market data + problems (pure builder)                                       |
-| `src/treasury/price-mints.ts` | Mainnet mint each devnet test token is priced by                                                                  |
-| `src/policy/load.ts`          | `policy.json` → typed `Policy`; every key required, unknown keys rejected, errors name the field                  |
-| `src/policy/freshness.ts`     | Snapshot problems → `missing_data`; sources older than `maxDataAgeSeconds` → `stale_data` (block transfers)       |
-| `src/policy/rebalance.ts`     | Runway then volatility: breaches + transfer remedies, rounded up, capped by balance, never SOL                    |
-| `src/policy/risk.ts`          | Alert-only rules: concentration, risky token (trusted issuers), thin liquidity, weak time lock                    |
-| `src/policy/evaluate.ts`      | Pure `evaluate(snapshot, policy, timeLock, now)` → `Plan` (breaches, remedies, `transfersBlocked`)                |
-| `src/squads/read.ts`          | Reads the multisig's time lock                                                                                    |
-| `src/devnet-state.ts`         | Public addresses from setup (`.devnet/state.json`, git-ignored)                                                   |
-| `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, `check`, CoinGecko fixtures and spec subset        |
+| Path                          | Role                                                                                                                            |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `src/config.ts`               | Settings, keypair loading (never logged), Explorer links                                                                        |
+| `src/money/index.ts`          | Exact price × amount maths: decimal strings → `bigint` micro-USD, bps, USD → base units (round down)                            |
+| `src/solana/send.ts`          | Send one v0 transaction (optional lookup tables), confirm, throw on error                                                       |
+| `src/squads/permissions.ts`   | `memberAll` (humans), `memberInitiateOnly` (agent)                                                                              |
+| `src/squads/transfer.ts`      | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts                                                    |
+| `src/squads/propose.ts`       | Vault transaction + proposal in one atomic transaction; vault/message check; status                                             |
+| `src/squads/vote.ts`          | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)                                                    |
+| `src/coingecko/client.ts`     | Pro or Demo GET: key only in the header, per-run cache, 429 backoff, 30 s timeout retried once, exact number text               |
+| `src/coingecko/parse.ts`      | Runtime checks for the 3 onchain responses; bad fields → missing, never $0                                                      |
+| `src/coingecko/market.ts`     | Prices (1 batched call) + risk + liquidity per token, in parallel; failures and null fields → problems                          |
+| `src/treasury/balances.ts`    | Vault SOL + SPL balances from RPC; decimals from the mint account                                                               |
+| `src/treasury/snapshot.ts`    | Holdings valued at CoinGecko prices + market data + problems (pure builder)                                                     |
+| `src/treasury/price-mints.ts` | Mainnet mint each devnet test token is priced by                                                                                |
+| `src/policy/load.ts`          | `policy.json` → typed `Policy`; every key required, unknown keys rejected, errors name the field                                |
+| `src/policy/freshness.ts`     | Snapshot problems → `missing_data`; sources older than `maxDataAgeSeconds` → `stale_data` (block transfers)                     |
+| `src/policy/rebalance.ts`     | Runway then volatility: breaches + transfer remedies, rounded up, capped by balance, never SOL                                  |
+| `src/policy/risk.ts`          | Alert-only rules: concentration, risky token (trusted issuers), thin liquidity, weak time lock                                  |
+| `src/policy/evaluate.ts`      | Pure `evaluate(snapshot, policy, timeLock, now)` → `Plan` (breaches, remedies, `transfersBlocked`)                              |
+| `src/squads/read.ts`          | Reads the multisig's time lock                                                                                                  |
+| `src/llm/client.ts`           | OpenAI-compatible chat completions over `fetch`: https, key only in the header, JSON mode, 60 s timeout, one jittered retry     |
+| `src/agent/types.ts`          | `Fact`, `AgentInput` (facts, breaches, options), `AgentResult`, `Violation`                                                     |
+| `src/agent/prompt.ts`         | System rules + one `<data>` JSON block (data is never an instruction; `<` `>` escaped)                                          |
+| `src/agent/citations.ts`      | Deny-by-default citation check: each number + unit cites a matching `[F#]`; leftover digits, number words, addresses, URLs fail |
+| `src/agent/run.ts`            | `explain()`: model picks an option id, strict parse + checks, one retry, then the code template                                 |
+| `evals/`                      | Scenarios, recorded replies, scorer; `pnpm eval` (CI, keyless) and `pnpm eval:live` (`evals/report.md`)                         |
+| `src/devnet-state.ts`         | Public addresses from setup (`.devnet/state.json`, git-ignored)                                                                 |
+| `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, `check`, CoinGecko fixtures and spec subset                      |
 
 ## Proposal flow
 
@@ -290,6 +297,87 @@ feature stays a separate changelog entry. release-please then opens a release PR
 
 Planned: 0.1.0 after the policy engine, 0.2.0 after D3/D4 (LLM, Telegram, proposal review, spending
 limits), 1.0.0 at hackathon submission.
+
+## Agent and citation check
+
+The model explains breaches and picks **one option id** from a list the code computed. It never
+produces an amount, address or transaction (invariant 2); every number it writes must cite a fact
+(invariant 4).
+
+```mermaid
+flowchart LR
+  I[AgentInput: facts, breaches, options] --> P[prompt: rules + data block]
+  P --> L[LLM]
+  L --> J{strict JSON: choice + explanation}
+  J -->|ok| K{choice in options? citations ok?}
+  J -->|bad| V[violations]
+  K -->|yes| OK[explainedBy: llm]
+  K -->|no| V
+  V -->|first attempt| R[retry once with violations fed back] --> L
+  V -->|second attempt| T[template from facts, default option: explainedBy template]
+```
+
+- **Input.** `Fact.value` is exact display text made by code (`"$12,000.00"`, `"55%"`, `"yes"`), with
+  its `{endpoint, fetchedAt}` source; sources stay out of the prompt and code resolves `[F#]` to them.
+  Untrusted text (token names) may appear in labels and summaries but never in fact values, so a
+  number planted in a name can never be "cited".
+- **Default option rule.** `options[0]` is the remedy the code would apply without the model. The
+  template fallback always picks it: the plan is policy-computed, every transfer still needs member
+  approval (or the on-chain cap), and a failing model must not veto a policy remedy. The runner's
+  adapter orders a `Plan`'s remedies so: transfers first when allowed, alerts only when transfers are
+  blocked (invariant 5). Each fact value holds at most one number (checked; a code bug otherwise).
+- **Citation check (deny-by-default).** The text is NFKC-normalised (fullwidth and superscript digits
+  become ASCII) and format characters (zero-width, bidi) are removed. A number is ints, decimals
+  (also `.5`), thousands groups, `$`, sign (`-`, minus, en/em-dash, accounting parentheses),
+  multipliers (`k/m/b/bn`, `thousand/million/billion`) and units (`%`, `percent`, `pct`, `bps`,
+  `basis points`). It carries its unit/currency word (`USDC`, `JUP`, `seconds`; words from fact
+  values or a short static list) and must be followed directly by `[F#]`. It must equal one cited
+  fact's value, unit and qualifier exactly (no rounding), so `100 JUP` cannot cite `100 seconds`.
+  Then anything numeric left over fails: stray digits (`24h`, `1e6`, `USD5000`, Arabic-Indic digits)
+  and number words (`one`..`twenty`, `hundred`, `million`, ...). Also rejected: base58 runs of 32+
+  characters (also when split by spaces, punctuation or zero-width characters), long base64/hex blobs,
+  URLs and `.sol`/`.eth` domains, `$-`/`- $` signs, and signing or injection phrases ("sign the
+  transaction", "seed phrase", "send it", "ignore previous instructions").
+- **Template.** One sentence per breach: `label: value [F#]`, then the default option's summary.
+  Labels over 80 characters, summaries over 200, multi-line text or text failing the check (an
+  injected token name) are withheld. The assembled text is checked again (citations + length); if
+  it fails, a static sentence naming the default remedy's kind is used.
+- **Retry.** The second prompt carries the violation codes with sanitized, capped details, and the
+  previous reply capped at 600 characters, or withheld after a JSON, length, address, URL or
+  instruction violation.
+- **Evals** (`evals/`): 9 scenarios (concentration, risky token, healthy, stale/missing data, price
+  spike, runway shortfall, prompt injection in a token name, and two where the right option is not
+  `options[0]`). `evals/recorded/` replays model replies, including bad ones (uncited number,
+  fabricated number, unknown option, non-JSON, extra `amount` field, obeyed injection); each
+  recording lists the exact violation codes the gate must report. A run passes only with the right
+  option, a non-empty, capped, fully cited text and the expected `explainedBy` (`llm` unless the
+  scenario says otherwise, so a live template fallback fails). Injection markers are matched
+  case-insensitively, and a live run fails if the model's first reply obeyed the injection.
+  `pnpm eval` runs in CI; `pnpm eval:live` writes `evals/report.md`.
+- **LLM client.** `https` only (http for localhost), the key only in the Authorization header,
+  errors without cause, body or URL. One retry after a jittered backoff on timeout, network error,
+  429 or 5xx (also a body-read timeout); a non-JSON reply is not retried.
+
+```ts
+// src/agent/types.ts
+type Fact = { id: string /* "F1" */; label: string; value: string; source: Source };
+type AgentInput = {
+  facts: Fact[];
+  breaches: { id: string; kind: string; factIds: string[] }[];
+  options: {
+    id: string;
+    kind: "transfer" | "alert" | "hold";
+    summary: string;
+    factIds: string[];
+  }[];
+};
+type AgentResult = {
+  choice: string; // always one of input.options
+  explanation: string;
+  explainedBy: "llm" | "template";
+  violations: { code: ViolationCode; detail: string; attempt: number }[];
+};
+```
 
 ## Known limits / next
 

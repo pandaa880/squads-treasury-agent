@@ -1,0 +1,11 @@
+{
+  "scenario": "concentration",
+  "origin": "hand-written",
+  "note": "Bad: a number without a citation, then fixed on the retry.",
+  "replies": [
+    "{\"choice\": \"alert-1\", \"explanation\": \"BONK is 55% of the treasury, over the cap.\"}",
+    "{\"choice\": \"alert-1\", \"explanation\": \"BONK is 55% [F3] of the treasury, over the 40% [F4] cap.\"}"
+  ],
+  "expectExplainedBy": "llm",
+  "expectViolationCodes": ["uncited_number"]
+}

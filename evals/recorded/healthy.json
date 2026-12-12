@@ -1,0 +1,10 @@
+{
+  "scenario": "healthy",
+  "origin": "hand-written",
+  "note": "Good answer.",
+  "replies": [
+    "{\"choice\": \"hold\", \"explanation\": \"Every policy check passed: the operating vault covers 4.5 months [F2] of runway and the largest token share is 22% [F3]. Nothing to do.\"}"
+  ],
+  "expectExplainedBy": "llm",
+  "expectViolationCodes": []
+}
