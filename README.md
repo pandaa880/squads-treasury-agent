@@ -67,6 +67,18 @@ Devnet tokens have no market, so test tokens stand in for mainnet ones: `tUSDC` 
 
 Market data: [CoinGecko](https://www.coingecko.com) onchain API (GeckoTerminal data).
 
+## Evals
+
+The LLM only picks one remedy id from a list the code computed, and every number it writes must cite
+a source fact (`[F1]`) whose value matches; otherwise the run falls back to a code template.
+`evals/scenarios/` holds 7 treasury situations (including a prompt injection in a token name);
+`evals/recorded/` holds model replies, good and bad, replayed without a key.
+
+```sh
+pnpm eval         # recorded replies, deterministic; runs in CI and gates merges
+pnpm eval:live    # live LLM (LLM_BASE_URL, LLM_API_KEY, LLM_MODEL in .env); writes evals/report.md
+```
+
 ## Development
 
 ```sh
