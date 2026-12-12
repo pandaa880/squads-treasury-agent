@@ -29,6 +29,8 @@ export type DevnetState = {
   genesisHash?: string;
   spendingLimit?: SpendingLimitRef;
   mints: TestMint[];
+  /** Test symbols already minted into the reserve vault (one-time, so reruns don't mint again). */
+  reserveFunded?: string[];
 };
 
 const STATE_PATH = ".devnet/state.json";
