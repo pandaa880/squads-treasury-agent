@@ -42,7 +42,10 @@ function actionFinding(action: ConfigAction, ctx: ConfigContext): Finding {
     case "AddMember": {
       const { key, permissions } = action.newMember;
       const names = permissionNames(permissions);
-      const facts = [tx("new member", key.toBase58()), tx("permissions", names.join(", "))];
+      const facts = [
+        tx("new member", key.toBase58()),
+        tx("permissions", names.join(", ") || "none"),
+      ];
       return canMoveFunds(permissions)
         ? finding(
             "critical",
@@ -69,38 +72,51 @@ function actionFinding(action: ConfigAction, ctx: ConfigContext): Finding {
         now("current threshold", String(threshold)),
         tx("new threshold", String(action.newThreshold)),
       ];
-      return action.newThreshold < threshold
-        ? finding(
-            "critical",
-            "threshold_lowered",
-            `lowers the threshold from ${threshold} to ${action.newThreshold}`,
-            facts,
-          )
-        : finding(
-            "info",
-            "threshold_raised",
-            `changes the threshold from ${threshold} to ${action.newThreshold}`,
-            facts,
-          );
+      if (action.newThreshold < threshold) {
+        return finding(
+          "critical",
+          "threshold_lowered",
+          `lowers the threshold from ${threshold} to ${action.newThreshold}`,
+          facts,
+        );
+      }
+      if (action.newThreshold === threshold) {
+        return finding("info", "threshold_unchanged", `keeps the threshold at ${threshold}`, facts);
+      }
+      return finding(
+        "medium",
+        "threshold_raised",
+        `raises the threshold from ${threshold} to ${action.newThreshold}: too high can lock the treasury`,
+        facts,
+      );
     }
     case "SetTimeLock": {
       const facts = [
         now("current time lock (s)", String(timeLock)),
         tx("new time lock (s)", String(action.newTimeLock)),
       ];
-      return action.newTimeLock < timeLock
-        ? finding(
-            "critical",
-            "time_lock_reduced",
-            `reduces the time lock from ${timeLock} s to ${action.newTimeLock} s`,
-            facts,
-          )
-        : finding(
-            "info",
-            "time_lock_changed",
-            `sets the time lock from ${timeLock} s to ${action.newTimeLock} s`,
-            facts,
-          );
+      if (action.newTimeLock < timeLock) {
+        return finding(
+          "critical",
+          "time_lock_reduced",
+          `reduces the time lock from ${timeLock} s to ${action.newTimeLock} s`,
+          facts,
+        );
+      }
+      if (action.newTimeLock === timeLock) {
+        return finding(
+          "info",
+          "time_lock_unchanged",
+          `keeps the time lock at ${timeLock} s`,
+          facts,
+        );
+      }
+      return finding(
+        "medium",
+        "time_lock_increased",
+        `raises the time lock from ${timeLock} s to ${action.newTimeLock} s: too long delays every payment`,
+        facts,
+      );
     }
     case "AddSpendingLimit": {
       const amount = action.amount.toString();
@@ -133,6 +149,17 @@ function actionFinding(action: ConfigAction, ctx: ConfigContext): Finding {
         "rent_collector_changed",
         `changes the rent collector to ${next === "none" ? "none" : short(next)}`,
         [tx("new rent collector", next)],
+      );
+    }
+    default: {
+      // A variant this SDK version doesn't know: never pass it silently.
+      // oxlint-disable-next-line no-underscore-dangle -- SDK discriminant field
+      const kind = String((action as { __kind?: unknown }).__kind);
+      return finding(
+        "high",
+        "unknown_config_action",
+        `unknown config action ${kind}; review it by hand`,
+        [tx("action", kind)],
       );
     }
   }

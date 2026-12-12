@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
-  createApproveInstruction,
-  createCloseAccountInstruction,
-  createSetAuthorityInstruction,
-  createTransferCheckedInstruction,
-  createTransferInstruction,
   AuthorityType,
+  createApproveInstruction,
+  createAssociatedTokenAccountIdempotentInstruction,
+  createBurnInstruction,
+  createCloseAccountInstruction,
+  createMintToInstruction,
+  createSetAuthorityInstruction,
+  createSyncNativeInstruction,
+  createTransferCheckedInstruction,
+  createTransferCheckedWithFeeInstruction,
+  createTransferInstruction,
   getAssociatedTokenAddressSync,
   TOKEN_2022_PROGRAM_ID,
+  TOKEN_PROGRAM_ID,
 } from "@solana/spl-token";
 import {
   ComputeBudgetProgram,
@@ -21,6 +27,7 @@ import * as multisig from "@sqds/multisig";
 import { buildOutsideTransfer } from "../src/demo/suspicious.ts";
 import type { Pricing } from "../src/review/pricing.ts";
 import { reviewPolicyFrom } from "../src/review/policy.ts";
+import { configFindings } from "../src/review/rules-config.ts";
 import { reviewPendingProposals } from "../src/review/review.ts";
 import type { ProposalReview } from "../src/review/types.ts";
 import { buildVaultTransfer } from "../src/squads/transfer.ts";
@@ -31,7 +38,9 @@ const policy = reviewPolicyFrom({ vaults: { operating: 0, reserve: 1 } });
 const mint = Keypair.generate().publicKey;
 const DECIMALS = 6;
 const WHOLE = 10n ** BigInt(DECIMALS);
+const SOL = 1_000_000_000n;
 const PRICE_SOURCE = { endpoint: "/onchain/simple/networks/solana/token_price", fetchedAt: "t0" };
+const someone = () => Keypair.generate().publicKey;
 
 /** Treasury worth $100,000; the test mint costs $1 and SOL $100. */
 function pricing(overrides: Partial<Pricing> = {}): Pricing {
@@ -48,11 +57,23 @@ function pricing(overrides: Partial<Pricing> = {}): Pricing {
   };
 }
 
+/** Multisig + both vaults' token accounts for the test mint, as setup creates them. */
 function chainWith(threshold = 2, transactionIndex = 1, timeLock = 0): FakeChain {
   const chain = new FakeChain();
   chain.setMultisig({ threshold, transactionIndex, timeLock });
+  for (const index of [0, 1]) {
+    chain.setTokenAccount(ata(chain.vault(index)), { mint, owner: chain.vault(index) });
+    chain.setTokenAccount(
+      ata(chain.vault(index), TOKEN_2022_PROGRAM_ID),
+      { mint, owner: chain.vault(index) },
+      TOKEN_2022_PROGRAM_ID,
+    );
+  }
   return chain;
 }
+
+const ata = (owner: PublicKey, program = TOKEN_PROGRAM_ID) =>
+  getAssociatedTokenAddressSync(mint, owner, true, program);
 
 function vaultMessage(chain: FakeChain, ...instructions: TransactionInstruction[]) {
   return new TransactionMessage({
@@ -60,6 +81,17 @@ function vaultMessage(chain: FakeChain, ...instructions: TransactionInstruction[
     recentBlockhash: PublicKey.default.toBase58(),
     instructions,
   });
+}
+
+async function review(chain: FakeChain, withPricing: Pricing | null = pricing()) {
+  return (
+    await reviewPendingProposals({
+      read: chain.read,
+      multisigPda: chain.multisigPda,
+      policy,
+      pricing: withPricing,
+    })
+  ).reviews;
 }
 
 /** One Active proposal #1 holding `message`, reviewed. */
@@ -70,17 +102,17 @@ async function reviewOne(
 ): Promise<ProposalReview> {
   chain.setProposal(1, "Active", options.approvals ?? 0);
   chain.setVaultTransaction(1, 0, message);
-  const { reviews } = await reviewPendingProposals({
-    read: chain.read,
-    multisigPda: chain.multisigPda,
-    policy,
-    pricing: options.withPricing === undefined ? pricing() : options.withPricing,
-  });
+  const reviews = await review(
+    chain,
+    options.withPricing === undefined ? pricing() : options.withPricing,
+  );
   expect(reviews).toHaveLength(1);
   return reviews[0]!;
 }
 
-const kinds = (review: ProposalReview) => review.findings.map((f) => `${f.severity}:${f.kind}`);
+const kinds = (r: ProposalReview) => r.findings.map((f) => `${f.severity}:${f.kind}`);
+const factsOf = (r: ProposalReview, i = 0) =>
+  Object.fromEntries(r.findings[i]!.facts.map((f) => [f.label, f.value]));
 
 function ownTransfer(chain: FakeChain, amount = 1_000n * WHOLE) {
   return buildVaultTransfer({
@@ -93,100 +125,177 @@ function ownTransfer(chain: FakeChain, amount = 1_000n * WHOLE) {
   });
 }
 
-describe("pending proposals", () => {
-  it("reads only Active or Approved proposals after the stale index", async () => {
+function checkedTo(
+  chain: FakeChain,
+  destination: PublicKey,
+  amount = WHOLE,
+  program = TOKEN_PROGRAM_ID,
+) {
+  return createTransferCheckedInstruction(
+    ata(chain.vault(0), program),
+    mint,
+    destination,
+    chain.vault(0),
+    amount,
+    DECIMALS,
+    [],
+    program,
+  );
+}
+
+describe("which proposals are read", () => {
+  it("reads every index: drops stale Active ones, keeps stale Approved and Executing", async () => {
     const chain = new FakeChain();
-    chain.setMultisig({ threshold: 2, transactionIndex: 5, staleTransactionIndex: 1 });
-    const statuses = ["Active", "Active", "Executed", "Rejected", "Approved"] as const;
+    chain.setMultisig({ threshold: 2, transactionIndex: 7, staleTransactionIndex: 3 });
+    const statuses = [
+      "Active",
+      "Approved",
+      "Executing",
+      "Active",
+      "Executed",
+      "Rejected",
+      "Cancelled",
+    ] as const;
     statuses.forEach((status, i) => {
       chain.setProposal(i + 1, status);
       chain.setVaultTransaction(i + 1, 0, ownTransfer(chain));
     });
-    const { reviews } = await reviewPendingProposals({
-      read: chain.read,
-      multisigPda: chain.multisigPda,
-      policy,
-    });
-    expect(reviews.map((r) => [r.index, r.status])).toEqual([
-      [2n, "Active"],
-      [5n, "Approved"],
+    expect((await review(chain)).map((r) => [r.index, r.status])).toEqual([
+      [2n, "Approved"],
+      [3n, "Executing"],
+      [4n, "Active"],
     ]);
   });
 
   it("skips an index whose proposal account is missing", async () => {
-    const chain = chainWith(2, 1);
+    const chain = chainWith();
     chain.setVaultTransaction(1, 0, ownTransfer(chain));
-    const { reviews } = await reviewPendingProposals({
-      read: chain.read,
-      multisigPda: chain.multisigPda,
-      policy,
-    });
-    expect(reviews).toEqual([]);
+    expect(await review(chain)).toEqual([]);
   });
 
-  it("flags a proposal whose transaction is neither vault nor config", async () => {
-    const chain = chainWith(2, 1);
+  it("flags a missing transaction account (high, with facts)", async () => {
+    const chain = chainWith();
     chain.setProposal(1, "Active");
-    const { reviews } = await reviewPendingProposals({
-      read: chain.read,
-      multisigPda: chain.multisigPda,
-      policy,
-    });
-    expect(kinds(reviews[0]!)).toEqual(["medium:unsupported_transaction"]);
+    const [r] = await review(chain);
+    expect(kinds(r!)).toEqual(["high:unsupported_transaction"]);
+    expect(factsOf(r!)["transaction account"]).toBe(chain.transactionPda(1).toBase58());
+  });
+
+  it("flags an unknown Squads account kind (high)", async () => {
+    const chain = chainWith();
+    chain.setProposal(1, "Active");
+    chain.set(chain.transactionPda(1), Buffer.alloc(64, 7));
+    expect(kinds((await review(chain))[0]!)).toEqual(["high:unsupported_transaction"]);
+  });
+
+  it("reports a corrupt proposal as unreadable and still reviews the others", async () => {
+    const chain = chainWith(2, 2);
+    chain.set(
+      chain.proposalPda(1),
+      Buffer.from([...multisig.generated.proposalDiscriminator, 1, 2]),
+    );
+    chain.setProposal(2, "Active");
+    chain.setVaultTransaction(2, 0, ownTransfer(chain));
+    const reviews = await review(chain);
+    expect(reviews.map((r) => [r.index, r.status])).toEqual([
+      [1n, "Unreadable"],
+      [2n, "Active"],
+    ]);
+    expect(kinds(reviews[0]!)).toEqual(["high:unreadable_account"]);
   });
 
   it("refuses an account that is not a Squads multisig", async () => {
     const chain = new FakeChain();
-    await expect(
-      reviewPendingProposals({ read: chain.read, multisigPda: chain.multisigPda, policy }),
-    ).rejects.toThrow(/multisig/);
+    await expect(review(chain)).rejects.toThrow(/multisig/);
   });
 });
 
 describe("approval stage", () => {
   it("marks threshold − 1 approvals as one approval from execution", async () => {
     const chain = chainWith(2);
-    const review = await reviewOne(chain, ownTransfer(chain), { approvals: 1 });
-    expect(review.stage).toBe("one_approval_from_execution");
-    const finding = review.findings.find((f) => f.kind === "one_approval_from_execution")!;
+    const r = await reviewOne(chain, ownTransfer(chain), { approvals: 1 });
+    expect(r.stage).toBe("one_approval_from_execution");
+    const finding = r.findings.find((f) => f.kind === "one_approval_from_execution")!;
     expect(finding.facts.map((f) => [f.label, f.value, f.source.endpoint])).toEqual([
       ["approvals", "1", "rpc:proposal"],
       ["threshold", "2", "rpc:multisig"],
     ]);
   });
 
-  it("does not mark proposals further from execution", async () => {
-    const chain = chainWith(3);
-    const review = await reviewOne(chain, ownTransfer(chain), { approvals: 1 });
-    expect(review.stage).toBe("needs_approvals");
-    expect(review.findings).toEqual([]);
+  it("also marks an Active proposal that already has threshold approvals", async () => {
+    const chain = chainWith(2);
+    expect((await reviewOne(chain, ownTransfer(chain), { approvals: 2 })).stage).toBe(
+      "one_approval_from_execution",
+    );
   });
 
-  it("marks an approved proposal as awaiting execution", async () => {
+  it("does not mark proposals further from execution", async () => {
+    const chain = chainWith(3);
+    const r = await reviewOne(chain, ownTransfer(chain), { approvals: 1 });
+    expect(r.stage).toBe("needs_approvals");
+    expect(r.findings).toEqual([]);
+  });
+
+  it.each(["Approved", "Executing"] as const)("marks %s as awaiting execution", async (status) => {
     const chain = chainWith(2);
-    chain.setProposal(1, "Approved", 2);
+    chain.setProposal(1, status, 2);
     chain.setVaultTransaction(1, 0, ownTransfer(chain));
-    const { reviews } = await reviewPendingProposals({
-      read: chain.read,
-      multisigPda: chain.multisigPda,
-      policy,
-      pricing: pricing(),
-    });
-    expect(reviews[0]!.stage).toBe("approved");
-    expect(kinds(reviews[0]!)).toEqual(["info:approved_awaiting_execution"]);
+    const [r] = await review(chain);
+    expect(r!.stage).toBe("approved");
+    expect(kinds(r!)).toEqual(["info:approved_awaiting_execution"]);
   });
 });
 
-describe("vault transfers: destination", () => {
-  it("passes a transfer to an allowlisted vault without any token-account read", async () => {
+describe("batch transactions", () => {
+  it("decodes every batch transaction and flags missing ones (high)", async () => {
     const chain = chainWith();
-    const review = await reviewOne(chain, ownTransfer(chain));
-    expect(review.findings).toEqual([]);
+    const outsider = someone();
+    chain.setTokenAccount(ata(outsider), { mint, owner: outsider });
+    chain.setProposal(1, "Executing", 2);
+    chain.setBatch(1, 0, [
+      ownTransfer(chain),
+      vaultMessage(chain, checkedTo(chain, ata(outsider))),
+      null,
+    ]);
+    const [r] = await review(chain);
+    expect(r!.transactionKind).toBe("batch");
+    expect(kinds(r!)).toEqual([
+      "high:unreadable_account",
+      "high:outside_destination",
+      "info:approved_awaiting_execution",
+    ]);
+    expect(r!.findings[0]!.message).toContain("batch transaction 3");
+    expect(r!.findings[1]!.message).toMatch(/^batch transaction 2: /);
+    expect(r!.findings[1]!.facts[0]!.source.endpoint).toBe("rpc:token_account");
+  });
+});
+
+describe("transfer destination", () => {
+  it("passes a transfer to an allowlisted vault's token account verified on chain", async () => {
+    const chain = chainWith();
+    expect((await reviewOne(chain, ownTransfer(chain))).findings).toEqual([]);
   });
 
-  it("flags an outside owner from a token account the message creates (high)", async () => {
+  it("does not trust ATA derivation: a vault ATA reassigned to an attacker is outside", async () => {
     const chain = chainWith();
-    const outsider = Keypair.generate().publicKey;
+    const attacker = someone();
+    chain.setTokenAccount(ata(chain.vault(1)), { mint, owner: attacker });
+    const r = await reviewOne(chain, ownTransfer(chain));
+    expect(kinds(r)).toEqual(["high:outside_destination"]);
+    expect(factsOf(r)["destination owner"]).toBe(attacker.toBase58());
+  });
+
+  it("flags a vault ATA address that does not exist on chain (unverified)", async () => {
+    const chain = chainWith();
+    chain.delete(ata(chain.vault(1)));
+    const r = await reviewOne(chain, ownTransfer(chain));
+    expect(kinds(r)).toEqual(["high:unverified_destination"]);
+    expect(factsOf(r)["destination account"]).toBe(ata(chain.vault(1)).toBase58());
+  });
+
+  it("trusts a validated create in the same message, and flags the vault paying for an outsider", async () => {
+    const chain = chainWith();
+    const outsider = someone();
     const message = buildOutsideTransfer({
       vault: chain.vault(0),
       mint,
@@ -194,296 +303,482 @@ describe("vault transfers: destination", () => {
       outsideOwner: outsider,
       amount: 10n * WHOLE,
     });
-    const review = await reviewOne(chain, message);
-    expect(kinds(review)).toEqual(["high:outside_destination"]);
-    const facts = review.findings[0]!.facts;
-    expect(facts[0]).toMatchObject({ label: "destination owner", value: outsider.toBase58() });
-    expect(facts[1]).toMatchObject({ label: "amount (tUSDC)", value: "10" });
-    expect(facts[1]!.source.endpoint).toBe("rpc:vault_transaction");
+    const r = await reviewOne(chain, message);
+    expect(kinds(r)).toEqual(["high:outside_destination", "medium:vault_funds_outside_account"]);
+    expect(factsOf(r)).toMatchObject({
+      "destination owner": outsider.toBase58(),
+      "amount (tUSDC)": "10",
+    });
+    expect(r.findings[0]!.facts.find((f) => f.label === "amount (tUSDC)")!.source.endpoint).toBe(
+      "rpc:vault_transaction",
+    );
   });
 
-  it("flags an outside owner read from an existing token account (high)", async () => {
+  it("does not trust a create whose address does not match the derivation", async () => {
     const chain = chainWith();
-    const outsider = Keypair.generate().publicKey;
-    const destination = Keypair.generate().publicKey;
+    const fake = someone();
+    const create = createAssociatedTokenAccountIdempotentInstruction(
+      chain.vault(0),
+      fake,
+      chain.vault(1),
+      mint,
+    );
+    expect(
+      kinds(await reviewOne(chain, vaultMessage(chain, create, checkedTo(chain, fake)))),
+    ).toEqual(["high:unverified_destination"]);
+  });
+
+  it("does not trust a create that names a non-token program", async () => {
+    const chain = chainWith();
+    const fakeProgram = someone();
+    const address = getAssociatedTokenAddressSync(mint, chain.vault(1), true, fakeProgram);
+    const create = createAssociatedTokenAccountIdempotentInstruction(
+      chain.vault(0),
+      address,
+      chain.vault(1),
+      mint,
+      fakeProgram,
+    );
+    const r = await reviewOne(chain, vaultMessage(chain, create, checkedTo(chain, address)));
+    expect(kinds(r)).toContain("high:unverified_destination");
+  });
+
+  it("flags an outsider's existing token account (high)", async () => {
+    const chain = chainWith();
+    const outsider = someone();
+    const destination = someone();
     chain.setTokenAccount(destination, { mint, owner: outsider });
-    const source = getAssociatedTokenAddressSync(mint, chain.vault(0), true);
-    const ix = createTransferCheckedInstruction(
-      source,
-      mint,
-      destination,
-      chain.vault(0),
-      5n * WHOLE,
-      DECIMALS,
+    const r = await reviewOne(
+      chain,
+      vaultMessage(chain, checkedTo(chain, destination, 5n * WHOLE)),
     );
-    const review = await reviewOne(chain, vaultMessage(chain, ix));
-    expect(kinds(review)).toEqual(["high:outside_destination"]);
-    expect(review.findings[0]!.facts[0]!.source.endpoint).toBe("rpc:token_account");
+    expect(kinds(r)).toEqual(["high:outside_destination"]);
+    expect(r.findings[0]!.facts[0]!.source.endpoint).toBe("rpc:token_account");
   });
 
-  it("accepts a non-associated token account owned by an allowlisted vault", async () => {
+  it.each([
+    ["delegate", { delegate: someone() }],
+    ["close authority", { closeAuthority: someone() }],
+  ])("flags a vault destination whose %s is outside the vaults", async (label, extra) => {
     const chain = chainWith();
-    const destination = Keypair.generate().publicKey;
-    chain.setTokenAccount(destination, { mint, owner: chain.vault(1) });
-    const source = getAssociatedTokenAddressSync(mint, chain.vault(0), true);
-    const ix = createTransferCheckedInstruction(
-      source,
-      mint,
-      destination,
-      chain.vault(0),
-      WHOLE,
-      DECIMALS,
-    );
-    const review = await reviewOne(chain, vaultMessage(chain, ix));
-    expect(review.findings).toEqual([]);
-  });
-
-  it("flags a destination whose token account does not exist (high, unverified)", async () => {
-    const chain = chainWith();
-    const source = getAssociatedTokenAddressSync(mint, chain.vault(0), true);
-    const ix = createTransferCheckedInstruction(
-      source,
-      mint,
-      Keypair.generate().publicKey,
-      chain.vault(0),
-      WHOLE,
-      DECIMALS,
-    );
-    const review = await reviewOne(chain, vaultMessage(chain, ix));
-    expect(kinds(review)).toEqual(["high:unverified_destination"]);
+    chain.setTokenAccount(ata(chain.vault(1)), { mint, owner: chain.vault(1), ...extra });
+    const r = await reviewOne(chain, ownTransfer(chain));
+    expect(kinds(r)).toEqual(["high:destination_has_outside_control"]);
+    expect(Object.keys(factsOf(r))).toContain(`destination ${label}`);
   });
 
   it("reads the mint of an unchecked `transfer` from the destination account", async () => {
     const chain = chainWith();
-    const outsider = Keypair.generate().publicKey;
-    const destination = Keypair.generate().publicKey;
-    chain.setTokenAccount(destination, { mint, owner: outsider });
-    const source = getAssociatedTokenAddressSync(mint, chain.vault(0), true);
-    const ix = createTransferInstruction(source, destination, chain.vault(0), 50_000n * WHOLE);
-    const review = await reviewOne(chain, vaultMessage(chain, ix));
-    expect(kinds(review)).toEqual(["high:outside_destination", "high:large_transfer"]);
-    expect(review.findings[0]!.message).toContain("50,000 tUSDC");
+    const outsider = someone();
+    chain.setTokenAccount(ata(outsider), { mint, owner: outsider });
+    const ix = createTransferInstruction(
+      ata(chain.vault(0)),
+      ata(outsider),
+      chain.vault(0),
+      50_000n * WHOLE,
+    );
+    const r = await reviewOne(chain, vaultMessage(chain, ix));
+    expect(kinds(r)).toEqual(["high:outside_destination", "high:large_transfer"]);
+    expect(r.findings[0]!.message).toContain("50,000 tUSDC");
   });
 
-  it("decodes Token-2022 transfers: own vault passes, outsider is flagged", async () => {
+  it("checks Token-2022 transfers against the on-chain owner", async () => {
     const chain = chainWith();
-    const own = buildOutsideTransfer({
-      vault: chain.vault(0),
-      mint,
-      decimals: DECIMALS,
-      outsideOwner: chain.vault(1),
-      amount: WHOLE,
-      tokenProgramId: TOKEN_2022_PROGRAM_ID,
-    });
-    // Without the create instruction the owner must come from the Token-2022 associated address.
-    own.instructions.shift();
-    expect((await reviewOne(chain, own)).findings).toEqual([]);
-
-    const outsider = Keypair.generate().publicKey;
-    const destination = Keypair.generate().publicKey;
-    chain.setTokenAccount(destination, { mint, owner: outsider }, TOKEN_2022_PROGRAM_ID);
-    const source = getAssociatedTokenAddressSync(mint, chain.vault(0), true, TOKEN_2022_PROGRAM_ID);
-    const ix = createTransferCheckedInstruction(
-      source,
-      mint,
-      destination,
-      chain.vault(0),
+    const own = checkedTo(
+      chain,
+      ata(chain.vault(1), TOKEN_2022_PROGRAM_ID),
       WHOLE,
-      DECIMALS,
-      [],
       TOKEN_2022_PROGRAM_ID,
     );
+    expect((await reviewOne(chain, vaultMessage(chain, own))).findings).toEqual([]);
+    const outsider = someone();
+    const destination = someone();
+    chain.setTokenAccount(destination, { mint, owner: outsider }, TOKEN_2022_PROGRAM_ID);
+    const ix = checkedTo(chain, destination, WHOLE, TOKEN_2022_PROGRAM_ID);
     expect(kinds(await reviewOne(chain, vaultMessage(chain, ix)))).toEqual([
       "high:outside_destination",
     ]);
   });
 
-  it("checks SOL transfers: to a vault passes, to an outsider is flagged", async () => {
+  it("decodes Token-2022 transferCheckedWithFee as a transfer", async () => {
+    const chain = chainWith();
+    const outsider = someone();
+    chain.setTokenAccount(
+      ata(outsider, TOKEN_2022_PROGRAM_ID),
+      { mint, owner: outsider },
+      TOKEN_2022_PROGRAM_ID,
+    );
+    const ix = createTransferCheckedWithFeeInstruction(
+      ata(chain.vault(0), TOKEN_2022_PROGRAM_ID),
+      mint,
+      ata(outsider, TOKEN_2022_PROGRAM_ID),
+      chain.vault(0),
+      20_000n * WHOLE,
+      DECIMALS,
+      0n,
+    );
+    expect(kinds(await reviewOne(chain, vaultMessage(chain, ix)))).toEqual([
+      "high:outside_destination",
+      "high:large_transfer",
+    ]);
+  });
+
+  it("flags an unknown transfer-hook program passed to a Token-2022 transfer", async () => {
+    const chain = chainWith();
+    const hook = someone();
+    chain.setProgram(hook);
+    const ix = checkedTo(
+      chain,
+      ata(chain.vault(1), TOKEN_2022_PROGRAM_ID),
+      WHOLE,
+      TOKEN_2022_PROGRAM_ID,
+    );
+    ix.keys.push({ pubkey: hook, isSigner: false, isWritable: false });
+    const r = await reviewOne(chain, vaultMessage(chain, ix));
+    expect(kinds(r)).toEqual(["high:transfer_hook_program"]);
+    expect(factsOf(r)["hook program"]).toBe(hook.toBase58());
+  });
+});
+
+describe("SOL movements", () => {
+  it("passes a SOL transfer to a vault, flags one to an outsider", async () => {
     const chain = chainWith();
     const toVault = SystemProgram.transfer({
       fromPubkey: chain.vault(0),
       toPubkey: chain.vault(1),
-      lamports: 1_000_000_000n,
+      lamports: SOL,
     });
     expect((await reviewOne(chain, vaultMessage(chain, toVault))).findings).toEqual([]);
     const toOutsider = SystemProgram.transfer({
       fromPubkey: chain.vault(0),
-      toPubkey: Keypair.generate().publicKey,
-      lamports: 1_000_000_000n,
+      toPubkey: someone(),
+      lamports: SOL,
     });
-    const review = await reviewOne(chain, vaultMessage(chain, toOutsider));
-    expect(kinds(review)).toEqual(["high:outside_destination"]);
-    expect(review.findings[0]!.message).toContain("1 SOL");
+    const r = await reviewOne(chain, vaultMessage(chain, toOutsider));
+    expect(kinds(r)).toEqual(["high:outside_destination"]);
+    expect(r.findings[0]!.message).toContain("1 SOL");
+  });
+
+  it.each([
+    [
+      "createAccount",
+      (v: PublicKey) =>
+        SystemProgram.createAccount({
+          fromPubkey: v,
+          newAccountPubkey: someone(),
+          lamports: Number(SOL),
+          space: 0,
+          programId: someone(),
+        }),
+    ],
+    [
+      "createAccountWithSeed",
+      (v: PublicKey) => {
+        const base = someone();
+        return SystemProgram.createAccountWithSeed({
+          fromPubkey: v,
+          newAccountPubkey: someone(),
+          basePubkey: base,
+          seed: "seed",
+          lamports: Number(SOL),
+          space: 0,
+          programId: someone(),
+        });
+      },
+    ],
+    [
+      "transferWithSeed",
+      (v: PublicKey) =>
+        SystemProgram.transfer({
+          fromPubkey: someone(),
+          basePubkey: v,
+          toPubkey: someone(),
+          lamports: SOL,
+          seed: "s",
+          programId: SystemProgram.programId,
+        }),
+    ],
+    [
+      "withdrawNonceAccount",
+      (v: PublicKey) =>
+        SystemProgram.nonceWithdraw({
+          noncePubkey: someone(),
+          authorizedPubkey: v,
+          toPubkey: someone(),
+          lamports: Number(SOL),
+        }),
+    ],
+  ])("treats %s as a SOL movement", async (via, build) => {
+    const chain = chainWith();
+    const r = await reviewOne(chain, vaultMessage(chain, build(chain.vault(0))));
+    expect(kinds(r)).toEqual(["high:outside_destination"]);
+    expect(r.findings[0]!.message).toContain(`(${via})`);
+    expect(r.findings[0]!.message).toContain("1 SOL");
+  });
+
+  it("assigning a vault to another program is critical, another account medium", async () => {
+    const chain = chainWith();
+    const onVault = SystemProgram.assign({ accountPubkey: chain.vault(0), programId: someone() });
+    expect(kinds(await reviewOne(chain, vaultMessage(chain, onVault)))).toEqual([
+      "critical:account_reassigned",
+    ]);
+    const other = SystemProgram.assign({ accountPubkey: someone(), programId: someone() });
+    expect(kinds(await reviewOne(chain, vaultMessage(chain, other)))).toEqual([
+      "medium:account_reassigned",
+    ]);
+  });
+
+  it("flags an undecoded System instruction (high)", async () => {
+    const chain = chainWith();
+    const allocate = SystemProgram.allocate({ accountPubkey: chain.vault(0), space: 10 });
+    expect(kinds(await reviewOne(chain, vaultMessage(chain, allocate)))).toEqual([
+      "high:unreviewed_instruction",
+    ]);
   });
 });
 
-describe("vault transfers: size", () => {
-  it("flags a transfer above maxSingleTransferBps of the treasury (high)", async () => {
+describe("transfer size", () => {
+  it("flags an outside transfer above maxSingleTransferBps (high), with tenth-of-a-bps display", async () => {
     const chain = chainWith();
-    const review = await reviewOne(chain, ownTransfer(chain, 10_100n * WHOLE));
-    expect(kinds(review)).toEqual(["high:large_transfer"]);
-    const facts = Object.fromEntries(review.findings[0]!.facts.map((f) => [f.label, f.value]));
-    expect(facts).toEqual({
-      "amount (tUSDC)": "10,100",
+    const outsider = someone();
+    chain.setTokenAccount(ata(outsider), { mint, owner: outsider });
+    const r = await reviewOne(
+      chain,
+      vaultMessage(chain, checkedTo(chain, ata(outsider), 10_004_500_000n)),
+    );
+    expect(kinds(r)).toEqual(["high:outside_destination", "high:large_transfer"]);
+    expect(factsOf(r, 1)).toEqual({
+      "amount (tUSDC)": "10,004.5",
       "price (tUSDC, USD)": "1",
-      "transfer value (USD)": "$10,100.00",
+      "transfer value (USD)": "$10,004.50",
       "treasury value (USD)": "$100,000.00",
-      "share of treasury (bps)": "1010",
+      "share of treasury (bps)": "1000.4",
     });
-    expect(review.findings[0]!.facts[1]!.source).toEqual(PRICE_SOURCE);
+    expect(r.findings[1]!.facts[1]!.source).toEqual(PRICE_SOURCE);
+  });
+
+  it("rates a large transfer between own vaults as info", async () => {
+    const chain = chainWith();
+    expect(kinds(await reviewOne(chain, ownTransfer(chain, 30_000n * WHOLE)))).toEqual([
+      "info:large_transfer",
+    ]);
   });
 
   it("compares exactly: the limit itself passes, one base unit more is flagged", async () => {
     const chain = chainWith();
     expect((await reviewOne(chain, ownTransfer(chain, 10_000n * WHOLE))).findings).toEqual([]);
     expect(kinds(await reviewOne(chain, ownTransfer(chain, 10_000n * WHOLE + 1n)))).toEqual([
-      "high:large_transfer",
+      "info:large_transfer",
     ]);
+  });
+
+  it("adds up outside transfers split to stay under the limit", async () => {
+    const chain = chainWith();
+    const [a, b] = [someone(), someone()];
+    chain.setTokenAccount(ata(a), { mint, owner: a });
+    chain.setTokenAccount(ata(b), { mint, owner: b });
+    const r = await reviewOne(
+      chain,
+      vaultMessage(
+        chain,
+        checkedTo(chain, ata(a), 6_000n * WHOLE),
+        checkedTo(chain, ata(b), 6_000n * WHOLE),
+      ),
+    );
+    expect(kinds(r)).toEqual([
+      "high:outside_destination",
+      "high:outside_destination",
+      "high:large_outflow_total",
+    ]);
+    expect(factsOf(r, 2)).toMatchObject({
+      "outside transfers": "2",
+      "total value (USD)": "$12,000.00",
+      "share of treasury (bps)": "1200.0",
+    });
   });
 
   it("reports a transfer as unpriced without a snapshot (info)", async () => {
     const chain = chainWith();
-    const review = await reviewOne(chain, ownTransfer(chain), { withPricing: null });
-    expect(kinds(review)).toEqual(["info:unpriced_transfer"]);
-    expect(review.findings[0]!.message).toContain("no treasury snapshot");
+    const r = await reviewOne(chain, ownTransfer(chain), { withPricing: null });
+    expect(kinds(r)).toEqual(["info:unpriced_transfer"]);
+    expect(r.findings[0]!.message).toContain("no treasury snapshot");
   });
 
   it("reports unpriced when a holding has no price, never as $0", async () => {
     const chain = chainWith();
-    const review = await reviewOne(chain, ownTransfer(chain), {
-      withPricing: pricing({ complete: false }),
-    });
-    expect(kinds(review)).toEqual(["info:unpriced_transfer"]);
+    expect(
+      kinds(
+        await reviewOne(chain, ownTransfer(chain), { withPricing: pricing({ complete: false }) }),
+      ),
+    ).toEqual(["info:unpriced_transfer"]);
   });
 
   it("reports unpriced when the token has no price", async () => {
     const chain = chainWith();
-    const review = await reviewOne(chain, ownTransfer(chain), {
+    const r = await reviewOne(chain, ownTransfer(chain), {
       withPricing: pricing({ byMint: new Map() }),
     });
-    expect(review.findings[0]!.message).toContain("no price for this token");
+    expect(r.findings[0]!.message).toContain("no price for this token");
   });
 });
 
-describe("vault token account control (critical)", () => {
-  it.each([
+describe("control of token accounts", () => {
+  const builders = [
     [
       "setAuthority",
       "token_authority_change",
-      (v: PublicKey, a: PublicKey) =>
-        createSetAuthorityInstruction(
-          a,
-          v,
-          AuthorityType.AccountOwner,
-          Keypair.generate().publicKey,
-        ),
+      (account: PublicKey, authority: PublicKey) =>
+        createSetAuthorityInstruction(account, authority, AuthorityType.AccountOwner, someone()),
     ],
     [
       "approve",
       "token_delegate_approved",
-      (v: PublicKey, a: PublicKey) =>
-        createApproveInstruction(a, Keypair.generate().publicKey, v, 1n),
+      (account: PublicKey, authority: PublicKey) =>
+        createApproveInstruction(account, someone(), authority, 7n),
     ],
     [
       "closeAccount",
       "token_account_closed",
-      (v: PublicKey, a: PublicKey) =>
-        createCloseAccountInstruction(a, Keypair.generate().publicKey, v),
+      (account: PublicKey, authority: PublicKey) =>
+        createCloseAccountInstruction(account, someone(), authority),
     ],
-  ])("%s signed by the vault", async (_name, kind, build) => {
+  ] as const;
+
+  it.each(builders)("%s signed by the vault is critical", async (_name, kind, build) => {
     const chain = chainWith();
-    const account = getAssociatedTokenAddressSync(mint, chain.vault(0), true);
-    const review = await reviewOne(chain, vaultMessage(chain, build(chain.vault(0), account)));
-    expect(kinds(review)).toEqual([`critical:${kind}`]);
+    const r = await reviewOne(chain, vaultMessage(chain, build(someone(), chain.vault(0))));
+    expect(kinds(r)).toEqual([`critical:${kind}`]);
+  });
+
+  it.each(builders)(
+    "%s on a vault-owned account is critical whoever the authority is",
+    async (_name, kind, build) => {
+      const chain = chainWith();
+      const r = await reviewOne(chain, vaultMessage(chain, build(ata(chain.vault(1)), someone())));
+      expect(kinds(r)).toEqual([`critical:${kind}`]);
+      expect(factsOf(r)["account owner"]).toBe(chain.vault(1).toBase58());
+    },
+  );
+
+  it.each(builders)("%s on someone else's account is info", async (_name, kind, build) => {
+    const chain = chainWith();
+    const account = someone();
+    chain.setTokenAccount(account, { mint, owner: someone() });
+    expect(kinds(await reviewOne(chain, vaultMessage(chain, build(account, someone()))))).toEqual([
+      `info:${kind}`,
+    ]);
+  });
+
+  it("lists the delegate and amount of an approve in facts", async () => {
+    const chain = chainWith();
+    const delegate = someone();
+    const ix = createApproveInstruction(ata(chain.vault(0)), delegate, chain.vault(0), 7n);
+    expect(factsOf(await reviewOne(chain, vaultMessage(chain, ix)))).toMatchObject({
+      delegate: delegate.toBase58(),
+      "delegated amount (base units)": "7",
+    });
+  });
+
+  it("burning from a vault account is critical", async () => {
+    const chain = chainWith();
+    const ix = createBurnInstruction(ata(chain.vault(0)), mint, chain.vault(0), 5n);
+    expect(kinds(await reviewOne(chain, vaultMessage(chain, ix)))).toEqual(["critical:token_burn"]);
+  });
+
+  it("minting with the vault as authority is critical, otherwise high", async () => {
+    const chain = chainWith();
+    const byVault = createMintToInstruction(mint, someone(), chain.vault(0), 5n);
+    expect(kinds(await reviewOne(chain, vaultMessage(chain, byVault)))).toEqual([
+      "critical:token_mint",
+    ]);
+    const byOther = createMintToInstruction(mint, someone(), someone(), 5n);
+    expect(kinds(await reviewOne(chain, vaultMessage(chain, byOther)))).toEqual([
+      "high:token_mint",
+    ]);
+  });
+
+  it("flags a confidential-transfer instruction (high)", async () => {
+    const chain = chainWith();
+    const ix = new TransactionInstruction({
+      programId: TOKEN_2022_PROGRAM_ID,
+      keys: [{ pubkey: chain.vault(0), isSigner: true, isWritable: true }],
+      data: Buffer.from([27, 7]),
+    });
+    expect(kinds(await reviewOne(chain, vaultMessage(chain, ix)))).toEqual([
+      "high:confidential_transfer",
+    ]);
+  });
+
+  it("flags any undecoded token instruction (high)", async () => {
+    const chain = chainWith();
+    const ix = createSyncNativeInstruction(ata(chain.vault(0)));
+    expect(kinds(await reviewOne(chain, vaultMessage(chain, ix)))).toEqual([
+      "high:unreviewed_instruction",
+    ]);
   });
 });
 
-describe("programs", () => {
-  it("flags an unknown program (medium) and ignores compute budget", async () => {
-    const chain = chainWith();
-    const unknown = new TransactionInstruction({
-      programId: Keypair.generate().publicKey,
-      keys: [{ pubkey: chain.vault(0), isSigner: true, isWritable: true }],
-      data: Buffer.from([1, 2, 3]),
-    });
-    const budget = ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 });
-    const review = await reviewOne(chain, vaultMessage(chain, budget, unknown));
-    expect(kinds(review)).toEqual(["medium:unknown_program"]);
+const call = (programId: PublicKey, ...accounts: PublicKey[]) =>
+  new TransactionInstruction({
+    programId,
+    keys: accounts.map((pubkey) => ({ pubkey, isSigner: false, isWritable: true })),
+    data: Buffer.from([1]),
   });
 
-  it("flags a token instruction the review does not decode (medium)", async () => {
+describe("unknown programs", () => {
+  it("is critical when the vault is among its accounts, and lists them", async () => {
     const chain = chainWith();
-    const account = getAssociatedTokenAddressSync(mint, chain.vault(0), true);
-    const burn = new TransactionInstruction({
-      programId: new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"),
-      keys: [
-        { pubkey: account, isSigner: false, isWritable: true },
-        { pubkey: mint, isSigner: false, isWritable: true },
-        { pubkey: chain.vault(0), isSigner: true, isWritable: false },
-      ],
-      data: Buffer.from([8, 1, 0, 0, 0, 0, 0, 0, 0]),
+    const program = someone();
+    const r = await reviewOne(chain, vaultMessage(chain, call(program, chain.vault(0))));
+    expect(kinds(r)).toEqual(["critical:unknown_program"]);
+    expect(factsOf(r)).toMatchObject({
+      program: program.toBase58(),
+      "account 0": chain.vault(0).toBase58(),
     });
-    expect(kinds(await reviewOne(chain, vaultMessage(chain, burn)))).toEqual([
-      "medium:unreviewed_instruction",
-    ]);
+  });
+
+  it("is critical when a vault token account is among its accounts", async () => {
+    const chain = chainWith();
+    expect(
+      kinds(await reviewOne(chain, vaultMessage(chain, call(someone(), ata(chain.vault(1)))))),
+    ).toEqual(["critical:unknown_program"]);
+  });
+
+  it("is high otherwise; compute budget is ignored", async () => {
+    const chain = chainWith();
+    const budget = ComputeBudgetProgram.setComputeUnitLimit({ units: 200_000 });
+    expect(
+      kinds(await reviewOne(chain, vaultMessage(chain, budget, call(someone(), someone())))),
+    ).toEqual(["high:unknown_program"]);
   });
 });
 
 describe("address lookup tables", () => {
   it("resolves accounts through a readable table", async () => {
     const chain = chainWith();
-    const outsider = Keypair.generate().publicKey;
-    const destination = Keypair.generate().publicKey;
+    const outsider = someone();
+    const destination = someone();
     chain.setTokenAccount(destination, { mint, owner: outsider });
     const table = chain.setLookupTable([destination, mint]);
-    const source = getAssociatedTokenAddressSync(mint, chain.vault(0), true);
-    const ix = createTransferCheckedInstruction(
-      source,
-      mint,
-      destination,
-      chain.vault(0),
-      WHOLE,
-      DECIMALS,
-    );
     chain.setProposal(1, "Active");
-    chain.setVaultTransaction(1, 0, vaultMessage(chain, ix), [table]);
-    const { reviews } = await reviewPendingProposals({
-      read: chain.read,
-      multisigPda: chain.multisigPda,
-      policy,
-      pricing: pricing(),
-    });
-    expect(kinds(reviews[0]!)).toEqual(["high:outside_destination"]);
+    chain.setVaultTransaction(1, 0, vaultMessage(chain, checkedTo(chain, destination)), [table]);
+    expect(kinds((await review(chain))[0]!)).toEqual(["high:outside_destination"]);
   });
 
   it("flags a table that cannot be read as unresolved (high)", async () => {
     const chain = chainWith();
-    const destination = Keypair.generate().publicKey;
+    const destination = someone();
     const table = chain.setLookupTable([destination, mint]);
-    const source = getAssociatedTokenAddressSync(mint, chain.vault(0), true);
-    const ix = createTransferCheckedInstruction(
-      source,
-      mint,
-      destination,
-      chain.vault(0),
-      WHOLE,
-      DECIMALS,
-    );
     chain.setProposal(1, "Active");
-    chain.setVaultTransaction(1, 0, vaultMessage(chain, ix), [table]);
+    chain.setVaultTransaction(1, 0, vaultMessage(chain, checkedTo(chain, destination)), [table]);
     chain.delete(table.key);
-    const { reviews } = await reviewPendingProposals({
-      read: chain.read,
-      multisigPda: chain.multisigPda,
-      policy,
-      pricing: pricing(),
-    });
-    expect(kinds(reviews[0]!)).toEqual([
+    const [r] = await review(chain);
+    expect(kinds(r!)).toEqual([
       "high:unresolved_accounts",
       "high:unverified_destination",
       "info:unpriced_transfer",
     ]);
-    expect(reviews[0]!.findings[0]!.facts[0]).toMatchObject({
+    expect(r!.findings[0]!.facts[0]).toMatchObject({
       label: "lookup table",
       value: table.key.toBase58(),
     });
@@ -497,17 +792,11 @@ async function reviewConfig(
   const chain = chainWith(current.threshold, 1, current.timeLock);
   chain.setProposal(1, "Active");
   chain.setConfigTransaction(1, actions);
-  const { reviews } = await reviewPendingProposals({
-    read: chain.read,
-    multisigPda: chain.multisigPda,
-    policy,
-  });
-  return reviews[0]!;
+  return (await review(chain, null))[0]!;
 }
-const someone = () => Keypair.generate().publicKey;
 
 describe("config proposals", () => {
-  it("lowering the threshold is critical, raising it is info", async () => {
+  it("threshold: lowered critical, raised medium, unchanged info", async () => {
     const lowered = await reviewConfig([{ __kind: "ChangeThreshold", newThreshold: 1 }]);
     expect(kinds(lowered)).toEqual(["critical:threshold_lowered"]);
     expect(lowered.findings[0]!.facts.map((f) => [f.value, f.source.endpoint])).toEqual([
@@ -515,18 +804,21 @@ describe("config proposals", () => {
       ["1", "rpc:config_transaction"],
     ]);
     expect(kinds(await reviewConfig([{ __kind: "ChangeThreshold", newThreshold: 3 }]))).toEqual([
-      "info:threshold_raised",
+      "medium:threshold_raised",
+    ]);
+    expect(kinds(await reviewConfig([{ __kind: "ChangeThreshold", newThreshold: 2 }]))).toEqual([
+      "info:threshold_unchanged",
     ]);
   });
 
-  it("adding a member with Vote or Execute is critical, Initiate only is info", async () => {
+  it("member added with Vote or Execute is critical, Initiate only is info", async () => {
     const withExecute = {
       key: someone(),
       permissions: Permissions.fromPermissions([Permission.Initiate, Permission.Execute]),
     };
-    const review = await reviewConfig([{ __kind: "AddMember", newMember: withExecute }]);
-    expect(kinds(review)).toEqual(["critical:member_added_with_vote_or_execute"]);
-    expect(review.findings[0]!.message).toContain("Initiate, Execute");
+    const r = await reviewConfig([{ __kind: "AddMember", newMember: withExecute }]);
+    expect(kinds(r)).toEqual(["critical:member_added_with_vote_or_execute"]);
+    expect(r.findings[0]!.message).toContain("Initiate, Execute");
     const initiateOnly = {
       key: someone(),
       permissions: Permissions.fromPermissions([Permission.Initiate]),
@@ -536,18 +828,28 @@ describe("config proposals", () => {
     ]);
   });
 
+  it("states 'none' for a member added without permissions", async () => {
+    const none = { key: someone(), permissions: Permissions.fromPermissions([]) };
+    expect(
+      factsOf(await reviewConfig([{ __kind: "AddMember", newMember: none }])).permissions,
+    ).toBe("none");
+  });
+
   it("removing a member is medium", async () => {
     expect(kinds(await reviewConfig([{ __kind: "RemoveMember", oldMember: someone() }]))).toEqual([
       "medium:member_removed",
     ]);
   });
 
-  it("reducing the time lock is critical, raising it is info", async () => {
+  it("time lock: reduced critical, increased medium, unchanged info", async () => {
     expect(kinds(await reviewConfig([{ __kind: "SetTimeLock", newTimeLock: 0 }]))).toEqual([
       "critical:time_lock_reduced",
     ]);
     expect(kinds(await reviewConfig([{ __kind: "SetTimeLock", newTimeLock: 120 }]))).toEqual([
-      "info:time_lock_changed",
+      "medium:time_lock_increased",
+    ]);
+    expect(kinds(await reviewConfig([{ __kind: "SetTimeLock", newTimeLock: 60 }]))).toEqual([
+      "info:time_lock_unchanged",
     ]);
   });
 
@@ -579,10 +881,26 @@ describe("config proposals", () => {
   });
 
   it("reports every action of a multi-action proposal, most severe first", async () => {
-    const review = await reviewConfig([
-      { __kind: "SetTimeLock", newTimeLock: 120 },
+    const r = await reviewConfig([
+      { __kind: "SetTimeLock", newTimeLock: 60 },
       { __kind: "ChangeThreshold", newThreshold: 1 },
     ]);
-    expect(kinds(review)).toEqual(["critical:threshold_lowered", "info:time_lock_changed"]);
+    expect(kinds(r)).toEqual(["critical:threshold_lowered", "info:time_lock_unchanged"]);
+  });
+
+  it("flags a config action this SDK version does not know (high)", () => {
+    const source = { endpoint: "rpc:x", fetchedAt: "t" };
+    const current = {
+      threshold: 2,
+      timeLock: 0,
+      transactionIndex: 1n,
+      staleTransactionIndex: 0n,
+      source,
+    };
+    const unknown = {
+      __kind: "SetArchivalAuthority",
+    } as unknown as multisig.generated.ConfigAction;
+    const [finding] = configFindings([unknown], { proposalIndex: 1n, current, txSource: source });
+    expect(finding).toMatchObject({ severity: "high", kind: "unknown_config_action" });
   });
 });
