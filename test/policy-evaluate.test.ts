@@ -174,6 +174,21 @@ describe("evaluate: operating volatility", () => {
     expect(alerts(plan)).toEqual(["operating_volatility", "concentration"]);
   });
 
+  it("no volatility breach when the runway top-up alone brings vault 0 under the cap", () => {
+    // Now: $15,000 of $45,000 volatile (33.3% > 30%). The $30,000 runway top-up makes it
+    // $15,000 of $75,000 (20%), so the breach is measured after the top-up and is gone.
+    const holdings = [
+      holdWhole(0, "tUSDC", 30_000n),
+      holdWhole(0, "tJUP", 7_500n), // $15,000
+      holdWhole(1, "tUSDC", 40_000n),
+    ];
+    const plan = run(testSnapshot(holdings));
+    expect(kinds(plan)).toContain("operating_runway");
+    expect(kinds(plan)).not.toContain("operating_volatility");
+    expect(transfers(plan).map((t) => t.breach)).toEqual(["operating_runway"]);
+    expect(vault0ShareBps(applyTransfers(holdings, plan))).toBeLessThanOrEqual(3000n);
+  });
+
   it("runs after the runway top-up, on the post-runway vault 0", () => {
     const holdings = [
       holdWhole(0, "tUSDC", 50_000n),
