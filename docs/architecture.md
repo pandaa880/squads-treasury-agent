@@ -225,8 +225,10 @@ Every breach lists its `sources` (endpoint + fetch time) for the D3 citation che
 through `src/money` (`bigint` micro-USD, bps, base units). Stablecoins are exempt from the
 concentration rule (a mostly-stablecoin treasury is the goal). A `stablecoins` entry that is not a
 tracked token is `missing_data` (blocks transfers), so a typo can't turn the stablecoin into a
-"volatile" token the plan moves out. Every valuation path throws on an unpriced holding; none treats
-it as $0.
+"volatile" token the plan moves out. An unpriced holding and a policy vault missing from the snapshot
+are `missing_data` as well, so `evaluate` fails safe by itself; valuation helpers still throw on an
+unpriced holding as a backstop, and none treats it as $0. Tokens are grouped by mint (symbols are not
+unique on Solana); stablecoins are still named by symbol in `policy.json`.
 
 ```mermaid
 flowchart LR

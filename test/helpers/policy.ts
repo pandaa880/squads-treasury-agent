@@ -103,6 +103,13 @@ export function testMarket(
   return market;
 }
 
+/**
+ * Like a real read of vaults 0 and 1: `readVaultHoldings` always emits a SOL row per vault, so a
+ * zero SOL row is added for any of them the test did not list.
+ */
 export function testSnapshot(holdings: Holding[], market = testMarket()): Snapshot {
-  return buildSnapshot(holdings, market, FETCHED_AT);
+  const solRows = [0, 1]
+    .filter((v) => !holdings.some((h) => h.vaultIndex === v && h.symbol === "SOL"))
+    .map((v) => hold(v, "SOL", 0n));
+  return buildSnapshot([...solRows, ...holdings], market, FETCHED_AT);
 }

@@ -39,7 +39,8 @@ for (const b of plan.breaches) console.log(`  - ${describeBreach(b)}`);
 console.log(`\nPlan${plan.transfersBlocked ? " (transfers BLOCKED: missing or stale data)" : ""}:`);
 if (plan.remedies.length === 0) console.log("  nothing to do");
 for (const r of plan.remedies) console.log(`  - ${describeRemedy(r)}`);
-console.log(`\nPrices and token data: CoinGecko (onchain API), fetched ${snapshot.takenAt}`);
+const fetchedAt = snapshot.market.prices?.source.fetchedAt ?? snapshot.takenAt;
+console.log(`\nPrices and token data: CoinGecko (onchain API), fetched ${fetchedAt}`);
 
 function bps(value: bigint): string {
   return `${value / 100n}.${(value % 100n).toString().padStart(2, "0")}%`;

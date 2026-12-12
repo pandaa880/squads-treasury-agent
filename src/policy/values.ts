@@ -31,12 +31,15 @@ export function isSol(h: { mint: string }): boolean {
   return h.mint === SOL.mint;
 }
 
-/** One entry per token held anywhere in the treasury (amount > 0), in first-seen order. */
+/**
+ * One entry per token held anywhere in the treasury (amount > 0), in first-seen order. Grouped by
+ * mint: symbols are not unique on Solana, so two mints sharing one must not merge.
+ */
 export function heldTokens(holdings: ValuedHolding[]): ValuedHolding[][] {
-  const bySymbol = new Map<string, ValuedHolding[]>();
+  const byMint = new Map<string, ValuedHolding[]>();
   for (const h of holdings) {
     if (h.amount === 0n) continue;
-    bySymbol.set(h.symbol, [...(bySymbol.get(h.symbol) ?? []), h]);
+    byMint.set(h.mint, [...(byMint.get(h.mint) ?? []), h]);
   }
-  return [...bySymbol.values()];
+  return [...byMint.values()];
 }
