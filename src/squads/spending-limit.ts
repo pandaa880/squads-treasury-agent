@@ -4,7 +4,13 @@
  * Everything else stays a proposal. The cap is enforced by the Squads program, not by this code.
  */
 import * as multisig from "@sqds/multisig";
-import type { Connection, Keypair, PublicKey, TransactionInstruction } from "@solana/web3.js";
+import {
+  type AccountInfo,
+  type Connection,
+  type Keypair,
+  PublicKey,
+  type TransactionInstruction,
+} from "@solana/web3.js";
 import { sendInstructions } from "../solana/send.ts";
 
 const { Period } = multisig.types;
@@ -14,6 +20,20 @@ type SpendingLimitAccount = multisig.accounts.SpendingLimit;
 /** The SDK takes amounts as JS numbers (beet `bignum`): only integers it holds exactly pass. */
 const MAX_SDK_AMOUNT = BigInt(Number.MAX_SAFE_INTEGER);
 const DAY_SECONDS = 86_400n;
+
+/** The Squads v4 mint sentinel for native SOL limits; this module handles SPL tokens only. */
+function isNativeSolMint(mint: PublicKey): boolean {
+  return mint.equals(PublicKey.default);
+}
+
+/** Owned by the Squads program and starting with the account type's 8-byte Anchor discriminator. */
+function isSquadsAccount(info: AccountInfo<Buffer>, discriminator: number[]): boolean {
+  return (
+    info.owner.equals(multisig.PROGRAM_ID) &&
+    info.data.length >= 8 &&
+    info.data.subarray(0, 8).equals(Buffer.from(discriminator))
+  );
+}
 
 function isU8(n: number): boolean {
   return Number.isInteger(n) && n >= 0 && n <= 255;
@@ -110,6 +130,9 @@ export function addSpendingLimitAction(config: SpendingLimitConfig): ConfigActio
   if (config.vaultIndex === config.destinationVaultIndex) {
     throw new Error("destination vault must differ from the source vault");
   }
+  if (isNativeSolMint(config.mint)) {
+    throw new Error("native SOL limits are not supported: give an SPL token mint");
+  }
   return {
     __kind: "AddSpendingLimit",
     createKey: config.createKey,
@@ -199,8 +222,84 @@ export async function readSpendingLimit(
   if (!info.owner.equals(multisig.PROGRAM_ID)) {
     throw new Error(`account ${address.toBase58()} is not owned by the Squads program`);
   }
+  // The generated decoder does not check the discriminator: another Squads account type would
+  // decode into nonsense fields.
+  if (!isSquadsAccount(info, multisig.accounts.spendingLimitDiscriminator)) {
+    throw new Error(`account ${address.toBase58()} is not a spending limit`);
+  }
   const [account] = multisig.accounts.SpendingLimit.fromAccountInfo(info);
   return toSpendingLimitState(address, account);
+}
+
+/** The parts of an on-chain config transaction needed to decide whether to resume it. */
+export type ConfigProposal = {
+  multisig: PublicKey;
+  index: bigint;
+  actions: ConfigAction[];
+};
+
+/**
+ * The config transaction at `address`, or null if there is none or the account is anything else
+ * (not Squads-owned, or another type such as a vault transaction at that index).
+ */
+export async function readConfigTransaction(
+  connection: Pick<Connection, "getAccountInfo">,
+  address: PublicKey,
+): Promise<ConfigProposal | null> {
+  const info = await connection.getAccountInfo(address);
+  if (!info || !isSquadsAccount(info, multisig.accounts.configTransactionDiscriminator)) {
+    return null;
+  }
+  const [tx] = multisig.accounts.ConfigTransaction.fromAccountInfo(info);
+  return { multisig: tx.multisig, index: BigInt(tx.index.toString()), actions: tx.actions };
+}
+
+const sameKeys = (a: PublicKey[], b: PublicKey[]): boolean =>
+  a.length === b.length && a.every((k, i) => k.equals(b[i]!));
+
+/**
+ * Why the saved proposal at `index` must not be resumed (empty = safe to approve and execute).
+ * Members sign approvals on it, so it must be exactly our AddSpendingLimit proposal, not stale,
+ * and still Active or Approved. Anything else at that index (another member's proposal, an agent
+ * vault transfer) is never touched.
+ */
+export function resumeProblems(args: {
+  index: bigint;
+  staleTransactionIndex: bigint;
+  transaction: ConfigProposal | null;
+  status: string | null;
+  expected: SpendingLimitConfig;
+}): string[] {
+  const { index, transaction: tx, expected } = args;
+  if (index <= args.staleTransactionIndex) {
+    return [`proposal ${index} is stale (a later config change executed)`];
+  }
+  if (!tx) return [`no config transaction at index ${index}`];
+  const problems: string[] = [];
+  if (!tx.multisig.equals(expected.multisigPda)) problems.push("another multisig");
+  if (tx.index !== index) problems.push(`stored index ${tx.index}`);
+  if (tx.actions.length !== 1) problems.push(`${tx.actions.length} actions, wanted one`);
+  const action = tx.actions[0];
+  const want = addSpendingLimitAction(expected);
+  const { isConfigActionAddSpendingLimit: isAdd } = multisig.types;
+  if (!action || !isAdd(action) || !isAdd(want)) {
+    problems.push("not an AddSpendingLimit action");
+  } else {
+    const checks: [string, boolean][] = [
+      ["createKey", action.createKey.equals(want.createKey)],
+      ["source vault", action.vaultIndex === want.vaultIndex],
+      ["mint", action.mint.equals(want.mint)],
+      ["cap", BigInt(action.amount.toString()) === expected.amount],
+      ["period", action.period === want.period],
+      ["members", sameKeys(action.members, want.members)],
+      ["destinations", sameKeys(action.destinations, want.destinations)],
+    ];
+    problems.push(...checks.filter(([, ok]) => !ok).map(([name]) => `${name} differs`));
+  }
+  if (args.status !== "Active" && args.status !== "Approved") {
+    problems.push(`status ${args.status ?? "none"}, wanted Active or Approved`);
+  }
+  return problems;
 }
 
 /**
@@ -276,7 +375,7 @@ function proposalReason(
   if (!isU8(t.decimals)) return "invalid_decimals";
   if (!limit.multisig.equals(ctx.multisigPda)) return "wrong_multisig";
   if (!limit.members.some((m) => m.equals(ctx.agent))) return "agent_not_member";
-  if (limit.mint.toBase58() !== t.mint) return "wrong_mint";
+  if (isNativeSolMint(limit.mint) || limit.mint.toBase58() !== t.mint) return "wrong_mint";
   if (!isU8(t.toVault) || limit.vaultIndex !== t.fromVault || t.fromVault === t.toVault) {
     return "wrong_vault";
   }
@@ -286,6 +385,8 @@ function proposalReason(
   return null;
 }
 
+// Token program: legacy SPL Token, like transfer.ts (fine for devnet). Pass the mint's program
+// here too if Token-2022 mints are added for mainnet.
 /**
  * The agent's `spendingLimitUse`: vault → allowlisted vault, signed by the agent alone.
  *

@@ -2,6 +2,8 @@
 // transaction, members approve up to the on-chain threshold, member-1 executes. The agent key only
 // spends later. Resumable: the createKey and proposal index are saved before anything is sent, so a
 // rerun finishes the same proposal and can never create a second limit.
+// With a time lock above 0, execution right after the approvals fails (TimeLockNotReleased): rerun
+// once the lock has passed and it resumes and executes the same proposal.
 // Usage: node scripts/add-spending-limit.ts [capWholeTokens]   (tUSDC, reserve vault 1 → operating vault 0)
 import * as multisig from "@sqds/multisig";
 import { Keypair, PublicKey } from "@solana/web3.js";
@@ -24,7 +26,9 @@ import {
   buildAddSpendingLimitProposal,
   executeConfigInstruction,
   limitMismatches,
+  readConfigTransaction,
   readSpendingLimit,
+  resumeProblems,
   type SpendingLimitConfig,
 } from "../src/squads/spending-limit.ts";
 import { approve } from "../src/squads/vote.ts";
@@ -116,7 +120,9 @@ function savedOrNewRef(saved: SpendingLimitRef | undefined): SpendingLimitRef {
 async function ensureProposal(): Promise<bigint> {
   if (ref.transactionIndex) {
     const index = BigInt(ref.transactionIndex);
-    if (await isOpen(index)) return index;
+    const problems = await resumeCheck(index);
+    if (problems.length === 0) return index;
+    console.log(`not resuming proposal #${index}: ${problems.join("; ")}`);
   }
   const index = await nextTransactionIndex(connection, multisigPda);
   ref.transactionIndex = index.toString();
@@ -133,12 +139,23 @@ async function ensureProposal(): Promise<bigint> {
   return index;
 }
 
-/** Active or Approved: can still be approved and executed (rejected or cancelled ones cannot). */
-async function isOpen(index: bigint): Promise<boolean> {
+/**
+ * Problems with resuming the saved proposal (empty = resume). The index is saved before the send,
+ * so if that send failed another proposal (e.g. an agent vault transfer) may now sit at it: members
+ * must only ever approve our own AddSpendingLimit config transaction, not stale, still open.
+ */
+async function resumeCheck(index: bigint): Promise<string[]> {
+  const account = await multisig.accounts.Multisig.fromAccountAddress(connection, multisigPda);
+  const [transactionPda] = multisig.getTransactionPda({ multisigPda, index });
   const [proposalPda] = multisig.getProposalPda({ multisigPda, transactionIndex: index });
-  if (!(await connection.getAccountInfo(proposalPda))) return false;
-  const status = await proposalStatus(connection, proposalPda);
-  return status === "Active" || status === "Approved";
+  const hasProposal = (await connection.getAccountInfo(proposalPda)) !== null;
+  return resumeProblems({
+    index,
+    staleTransactionIndex: BigInt(account.staleTransactionIndex.toString()),
+    transaction: await readConfigTransaction(connection, transactionPda),
+    status: hasProposal ? await proposalStatus(connection, proposalPda) : null,
+    expected: config,
+  });
 }
 
 /** Approves with as many member keys as the on-chain threshold still needs. */
