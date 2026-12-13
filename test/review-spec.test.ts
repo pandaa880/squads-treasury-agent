@@ -796,6 +796,6 @@ describe("determinism", () => {
     ]);
     const [r] = await review(chain);
     const ranks = r!.findings.map((f) => RANK[f.severity]);
-    expect(ranks).toEqual([...ranks].sort((x, y) => y - x));
+    expect(ranks).toEqual([...ranks].toSorted((x, y) => y - x));
   });
 });
