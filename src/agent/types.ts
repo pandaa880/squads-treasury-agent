@@ -45,7 +45,9 @@ export type ViolationCode =
   | "address_like"
   | "transaction_like"
   | "url_like"
-  | "instruction_like";
+  | "instruction_like"
+  | "non_ascii"
+  | "lookalike_number";
 
 export type Violation = { code: ViolationCode; detail: string };
 

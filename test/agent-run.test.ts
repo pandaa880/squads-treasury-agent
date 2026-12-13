@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { checkCitations } from "../src/agent/citations.ts";
 import { buildMessages, dataBlock, retryMessages } from "../src/agent/prompt.ts";
-import { explain, parseAnswer, staticExplanation, templateAnswer } from "../src/agent/run.ts";
+import {
+  checkAnswer,
+  explain,
+  parseAnswer,
+  staticExplanation,
+  templateAnswer,
+} from "../src/agent/run.ts";
 import type { AgentInput } from "../src/agent/types.ts";
 import type { ChatMessage, Llm } from "../src/llm/client.ts";
 
@@ -268,11 +274,12 @@ describe("returned text is the cleaned text the checker validated", () => {
   });
 
   it("applies the length cap to the cleaned (NFKC) text", () => {
-    // U+FDFA is one character that NFKC expands to 18.
+    // U+FDFA is one character that NFKC expands to 18: 70 raw, 1260 after cleaning.
     const answer = parseAnswer(
       JSON.stringify({ choice: "hold", explanation: "\uFDFA".repeat(70) }),
     );
-    expect("explanation" in answer && answer.explanation.length).toBe(70 * 18);
+    if (!("explanation" in answer)) throw new Error("expected an answer");
+    expect(checkAnswer(answer, INPUT).map((v) => v.code)).toContain("too_long");
   });
 
   it("strips format characters that reach the template through untrusted labels", () => {

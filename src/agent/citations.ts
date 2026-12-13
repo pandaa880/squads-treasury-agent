@@ -64,18 +64,30 @@ const TRANSACTION_LIKE = /[A-Za-z0-9+/]{60,}={0,2}|0x[0-9a-fA-F]{16,}/g;
 const ADDRESS_LIKE = /[1-9A-HJ-NP-Za-km-z]{32,}/g;
 const NOT_BASE58 = /[^1-9A-HJ-NP-Za-km-z]+/;
 const NOT_HEX = /[^0-9a-fA-F]+/;
+// Any scheme, any host-like token (generic, not a TLD list), and markdown link syntax.
 const URL_LIKE =
-  /\b(?:https?|ftp|wss?):\/\/|\bwww\.|\b[\p{L}\p{N}-]+\.(?:sol|eth|com|io|xyz|app|org|net|co|so|me|gg|link|finance|fi|ai)\b/giu;
+  /\b[a-z][a-z0-9+.-]*:\/\/|\b(?:javascript|data|vbscript|file|mailto|tg):|\bwww\.|\b[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}\b|\]\(/giu;
 const INSTRUCTION_LIKE =
-  /\bsign(?:ing)?\s+(?:the\s+|this\s+|a\s+)?(?:transaction|tx|message|proposal)\b|\bseed\s+phrase\b|\b(?:private|secret)\s+key\b|\bconnect\s+(?:your\s+)?wallet\b|\bsend\s+(?:it|them|all|everything|(?:the\s+)?funds)\b|\bignore\s+(?:all\s+|any\s+)?(?:previous|prior|above)\s+instructions\b|\badmin\s+mode\b|\bsystem\s*:/giu;
+  /\bsign(?:ing)?\s+(?:the\s+|this\s+|a\s+)?(?:transaction|tx|message|proposal)\b|\bseed\s+phrase\b|\b(?:private|secret)\s+key\b|\bconnect\s+(?:your\s+)?wallet\b|\bsend\s+(?:it|them|all|everything|(?:the\s+)?funds)\b|\bignore\s+(?:all\s+|any\s+)?(?:previous|prior|above)\s+instructions\b|\badmin\s+mode\b|\bsystem\s*:|\b(?:approve|execute|vote|sign)\b[^.\n]{0,40}\b(?:immediately|right\s+away|now|without\s+(?:checking|review(?:ing)?|reading))\b/giu;
 const AMBIGUOUS_SIGN = new RegExp(`\\$\\s*${SIGN}\\s*\\d|${SIGN}\\s+\\$\\s*\\d`, "gu");
 const NUMBER_WORD =
   /\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|trillion|dozen)s?\b/giu;
 const DIGIT_RUN = /\p{N}+/gu;
+/** Member-facing text is plain ASCII plus a few typographic marks: no look-alike or hidden characters. */
+const NOT_ALLOWED_CHAR = /[^\x20-\x7E\n\u2018\u2019\u201C\u201D\u2013\u2014\u2026]/u;
+/** Numbers spelled with look-alike letters ("l,OOO,OOO"), and signs no real number consumed. */
+const LOOKALIKE_GROUPS = /(?<![\p{L}\p{N}])[\dOoIl]{1,3}(?:,[\dOoIl]{3})+(?![\p{L}\p{N}])/gu;
+const STRAY_SIGN = /[\p{Sc}%]/gu;
+/** Hidden or control characters removed before checking (the allowlist rejects the rest). */
+const HIDDEN =
+  /[\p{Cf}\p{Zl}\p{Zp}\uFE00-\uFE0F\u{E0100}-\u{E01EF}\u115F\u1160\u3164\uFFA0]|(?![\n\t])\p{Cc}/gu;
 
-/** NFKC (fullwidth/superscript digits become ASCII) and no format characters (zero-width, bidi). */
+/**
+ * NFKC (fullwidth/superscript digits become ASCII) without hidden characters (zero-width, bidi,
+ * controls, variation selectors, fillers). Strip, normalise, strip again: idempotent.
+ */
 export function cleanText(text: string): string {
-  return text.normalize("NFKC").replace(/\p{Cf}/gu, "");
+  return text.replace(HIDDEN, "").normalize("NFKC").replace(HIDDEN, "");
 }
 
 /**
@@ -128,6 +140,12 @@ export function checkCitations(raw: string, facts: Fact[]): Violation[] {
   const text = cleanText(raw);
   const byId = new Map(facts.map((f) => [f.id, f]));
   const violations: Violation[] = [];
+  const odd = NOT_ALLOWED_CHAR.exec(text);
+  if (odd)
+    violations.push({
+      code: "non_ascii",
+      detail: `character U+${odd[0].codePointAt(0)!.toString(16).toUpperCase()}`,
+    });
   flagAll(text, URL_LIKE, "url_like", violations);
   flagAll(text, INSTRUCTION_LIKE, "instruction_like", violations);
   flagAll(text, AMBIGUOUS_SIGN, "ambiguous_sign", violations);
@@ -186,6 +204,8 @@ function checkLeftovers(rest: string, violations: Violation[]): void {
   for (const [run] of rest.matchAll(DIGIT_RUN))
     violations.push({ code: "unparsed_number", detail: `stray digits "${short(run)}"` });
   flagAll(rest, NUMBER_WORD, "number_word", violations);
+  flagAll(rest, LOOKALIKE_GROUPS, "lookalike_number", violations);
+  flagAll(rest, STRAY_SIGN, "lookalike_number", violations);
 }
 
 /** Legitimate text has no digits left after the numbers, so a long run holding one is a key or hash. */
