@@ -2,7 +2,7 @@
  * Alert-only rules: token concentration across the whole treasury, risky tokens, thin liquidity and
  * a weak time lock. A vault-to-vault transfer can't fix any of these, so they never plan transfers.
  */
-import { compareDecimal, parseUsdToMicro, shareBps } from "../money/index.ts";
+import { ceilDiv, compareDecimal, parseUsdToMicro } from "../money/index.ts";
 import { type Snapshot, totalMicroUsd } from "../treasury/snapshot.ts";
 import type { Breach, Policy, RiskReason, TimeLock } from "./types.ts";
 import { heldTokens, sumValues, valueSources } from "./values.ts";
@@ -22,7 +22,8 @@ export function concentrationBreaches(snapshot: Snapshot, policy: Policy): Breac
     const value = sumValues(rows);
     // Exact: compared before rounding, so 50.009% is over a 5000 bps cap.
     if (value * BPS <= policy.maxTokenShareBps * total) return [];
-    const share = shareBps(value, total);
+    // Rounded up for display, so a breach never reads as "at" the cap.
+    const share = ceilDiv(value * BPS, total);
     const sources = valueSources(snapshot);
     return [
       { kind: "concentration", symbol, shareBps: share, maxBps: policy.maxTokenShareBps, sources },

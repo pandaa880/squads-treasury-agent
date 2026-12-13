@@ -148,6 +148,14 @@ describe("freshness (invariant 5)", () => {
     expect(kinds(plan)).toContain("concentration");
   });
 
+  it("a held token with no price: no concentration verdict, no throw, transfers blocked", () => {
+    const market = testMarket();
+    market.prices!.prices.delete(TOKENS.tJUP.priceMint);
+    const plan = run(testSnapshot([...NEEDS_BOTH, holdWhole(1, "tJUP", 400_000n)], market));
+    expect(plan.transfersBlocked).toBe(true);
+    expect(kinds(plan)).not.toContain("concentration");
+  });
+
   it("an unparseable fetchedAt in a source blocks transfers instead of passing as fresh", () => {
     const market = testMarket();
     market.prices!.source.fetchedAt = "not a date";
@@ -337,6 +345,7 @@ describe("risk rules are alert-only and exact at their boundaries", () => {
     // 50.0008%: over the cap by less than one bps, so the comparison must be exact.
     const over = run(testSnapshot([holdWhole(0, "tUSDC", 60_000n), holdWhole(1, "tJUP", 30_001n)]));
     expect(breach(over, "concentration").symbol).toBe("tJUP");
+    expect(breach(over, "concentration").shareBps).toBe(5001n);
     expect(transfers(over)).toEqual([]);
   });
 
