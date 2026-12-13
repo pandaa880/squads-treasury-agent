@@ -19,8 +19,8 @@ export function evaluate({ snapshot, policy, timeLock, now }: EvaluateInput): Pl
   const breaches: Breach[] = [
     ...data,
     ...valued.breaches,
-    // An alert, so it survives stale data (invariant 5); it only needs a price for every holding.
-    ...(everyHoldingPriced(snapshot) ? concentrationBreaches(snapshot, policy) : []),
+    // An alert, so it survives stale data (invariant 5).
+    ...concentrationBreaches(snapshot, policy),
     ...tokenRiskBreaches(snapshot, policy),
     ...timeLockBreaches(timeLock, policy),
   ];
@@ -33,10 +33,6 @@ export function evaluate({ snapshot, policy, timeLock, now }: EvaluateInput): Pl
     transfersBlocked,
     evaluatedAt: now.toISOString(),
   };
-}
-
-function everyHoldingPriced(snapshot: Snapshot): boolean {
-  return snapshot.holdings.every((h) => h.amount === 0n || h.valueMicroUsd !== null);
 }
 
 /** Transfer rules alert only when the plan can't fully fix them; every other breach always alerts. */

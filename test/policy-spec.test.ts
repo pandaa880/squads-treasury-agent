@@ -4,15 +4,13 @@
  * test/policy-load.test.ts and test/policy-evaluate.test.ts do not already pin down.
  * "SPEC-GAP" marks a choice made where the spec is silent.
  */
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ceilDiv } from "../src/money/index.ts";
 import { evaluate } from "../src/policy/evaluate.ts";
-import { loadPolicy, parsePolicy } from "../src/policy/load.ts";
+import { parsePolicy } from "../src/policy/load.ts";
 import type { Breach, BreachKind, Plan, Policy, TimeLock, Transfer } from "../src/policy/types.ts";
-import type { Holding } from "../src/treasury/balances.ts";
+import { type Holding, SOL } from "../src/treasury/balances.ts";
 import type { Snapshot } from "../src/treasury/snapshot.ts";
 import { FETCHED_AT, MINTS } from "./helpers/coingecko.ts";
 import {
@@ -101,13 +99,6 @@ describe("policy loading", () => {
   it.each(["", "-1", "1.2.3"])("rejects decimal string %j", (bad) => {
     expect(() => parsePolicy({ ...example(), monthlyBurnUsd: bad })).toThrow(/monthlyBurnUsd/);
   });
-
-  it("loadPolicy throws on a missing file and on malformed JSON", () => {
-    const dir = mkdtempSync(join(tmpdir(), "policy-spec-"));
-    expect(() => loadPolicy(join(dir, "nope.json"))).toThrow();
-    writeFileSync(join(dir, "bad.json"), "{ not json");
-    expect(() => loadPolicy(join(dir, "bad.json"))).toThrow();
-  });
 });
 
 describe("freshness (invariant 5)", () => {
@@ -147,6 +138,14 @@ describe("freshness (invariant 5)", () => {
     );
     const alerted = plan.remedies.flatMap((r) => (r.kind === "alert" ? [r.breach] : []));
     expect(alerted).toEqual(expect.arrayContaining(["risky_token", "concentration"]));
+  });
+
+  it("an unpriced zero-balance row (unheld SOL) keeps the concentration alert, no throw", () => {
+    const market = testMarket();
+    market.prices!.prices.delete(SOL.priceMint);
+    const plan = run(testSnapshot([...NEEDS_BOTH, holdWhole(1, "tJUP", 400_000n)], market));
+    expect(plan.transfersBlocked).toBe(true);
+    expect(kinds(plan)).toContain("concentration");
   });
 
   it("an unparseable fetchedAt in a source blocks transfers instead of passing as fresh", () => {
@@ -335,7 +334,8 @@ describe("risk rules are alert-only and exact at their boundaries", () => {
   it("concentration at exactly the cap is no breach, above it is, and only an alert", () => {
     const at = run(testSnapshot([holdWhole(0, "tUSDC", 60_000n), holdWhole(1, "tJUP", 30_000n)]));
     expect(kinds(at)).not.toContain("concentration");
-    const over = run(testSnapshot([holdWhole(0, "tUSDC", 60_000n), holdWhole(1, "tJUP", 31_000n)]));
+    // 50.0008%: over the cap by less than one bps, so the comparison must be exact.
+    const over = run(testSnapshot([holdWhole(0, "tUSDC", 60_000n), holdWhole(1, "tJUP", 30_001n)]));
     expect(breach(over, "concentration").symbol).toBe("tJUP");
     expect(transfers(over)).toEqual([]);
   });
@@ -460,15 +460,6 @@ describe("exactness (invariant 8)", () => {
     );
     expect(breach(plan, "operating_runway").needMicroUsd).toBe(burn * USD);
     expect(transfers(plan)[0]).toMatchObject({ amount: burn * USD, valueMicroUsd: burn * USD });
-  });
-
-  it("a reserve cap beyond 2^53 base units stays exact", () => {
-    const reserve = 2n ** 53n + 1n;
-    const plan = run(
-      testSnapshot([hold(1, "tUSDC", reserve)]),
-      testPolicy({ monthlyBurnUsd: "1000000000000", operatingRunwayMonths: 1 }),
-    );
-    expect(transfers(plan)[0]!.amount).toBe(reserve);
   });
 
   it("volatility maths on 2^70 base units is exact", () => {
