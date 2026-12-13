@@ -144,7 +144,11 @@ sequenceDiagram
   `AddSpendingLimit` action (`configTransactionCreate` + `proposalCreate` in one transaction),
   members approve up to the on-chain threshold, member-1 executes and pays the limit account's rent.
   The script saves the `createKey` (hence the limit address) and the proposal index before sending,
-  so a rerun resumes the same proposal and can never add a second limit. On rerun it checks the
+  so a rerun resumes the same proposal and can never add a second limit. It resumes only if the
+  saved index still holds exactly our proposal (`resumeProblems`): not stale (index above
+  `staleTransactionIndex`), a Squads `ConfigTransaction` (not a vault transaction someone else put at
+  that index), one `AddSpendingLimit` action with our `createKey` and settings, Active or Approved.
+  Otherwise members sign nothing on it and a new proposal is made. On rerun it checks the
   on-chain limit (multisig, mint, vaults, members, period, cap) and fails if the requested cap differs. Our multisig has no config
   authority, so the threshold vote is the only way to add, change or remove a limit.
 - **What it allows.** One mint (tUSDC), from the reserve vault 1, to the operating vault 0 only
@@ -163,7 +167,9 @@ sequenceDiagram
   the plan's real `transfersBlocked` first.
 - **Guards.** Both scripts refuse to sign unless the RPC's genesis hash is devnet's
   (`src/solana/cluster.ts`); the hash is recorded in `.devnet/state.json`. `readSpendingLimit`
-  rejects accounts not owned by the Squads program.
+  rejects accounts not owned by the Squads program or without the spending-limit discriminator
+  (the generated decoder skips that check). SPL tokens only: the native SOL mint sentinel
+  (`PublicKey.default`) is refused when adding a limit and routed to a proposal.
 - **Files:** `src/squads/spending-limit.ts` (add-limit config proposal + execute, read state,
   period reset, `chooseRoute`, agent `spendingLimitUse`), `scripts/add-spending-limit.ts`,
   `scripts/spend.ts`, `src/solana/cluster.ts` (devnet guard, Clock sysvar), `parseUnits` in
