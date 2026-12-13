@@ -57,6 +57,11 @@ export const BADGE_CLASSES: Readonly<Record<string, string>> = {
   Executed: TONE.emerald,
   Rejected: NEUTRAL_BADGE_CLASS,
   Cancelled: NEUTRAL_BADGE_CLASS,
+  // runner action status (src/runner/report.ts); dry-run labels stay neutral
+  "proposed this run": TONE.sky,
+  "already proposed": NEUTRAL_BADGE_CLASS,
+  "moved via spending limit": TONE.emerald,
+  failed: TONE.red,
 };
 
 const FOCUS =
