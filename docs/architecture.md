@@ -232,6 +232,14 @@ the multisig count as outside); every index from 1 is read on each run (fine at 
 page). The cron (`.github/workflows/agent.yml`) runs it every 6 hours, one run at a
 time (concurrency group), and deploys `site/` to GitHub Pages.
 
+Guards on the way out: `act()` re-checks every transfer against the policy's vaults (both ends
+allowlisted, different vaults, u8 indexes, positive amount) before any sender is called, and
+refuses it as a failed action otherwise. Token symbols are cleaned once after the snapshot is read
+(`safeSymbol`: one line, no control/format characters, at most 32), and the finished report goes
+through `sanitizeReport` (every string cleaned and capped) before it is written or sent. The
+Telegram message caps run problems (5 shown, 300 characters each), so the attribution always fits.
+A dry run sends nothing at all: the message is printed instead of sent.
+
 ```mermaid
 sequenceDiagram
   participant Cron as GitHub Actions

@@ -1,6 +1,6 @@
 // One unattended agent run on devnet: read, evaluate, review, explain, act within limits, write
 // site/report.json + site/index.html, notify. Usage: pnpm run:agent [--dry-run]
-// --dry-run builds and prints every action and sends nothing on chain (Telegram still notifies).
+// --dry-run builds and prints every action and the message; it sends nothing (no chain, no Telegram).
 import * as multisig from "@sqds/multisig";
 import { PublicKey, TransactionMessage } from "@solana/web3.js";
 import { coinGeckoFromEnv } from "../src/coingecko/client.ts";
@@ -170,6 +170,8 @@ async function main(): Promise<0 | 1> {
         const reportUrl = process.env.REPORT_URL || undefined;
         await notify(formatRunMessage(report, { problems, reportUrl }));
       },
+      previewMessage: (report, problems) =>
+        log(`dry run, message not sent:\n${formatRunMessage(report, { problems })}`),
       log,
     },
     { dryRun },
@@ -181,6 +183,6 @@ async function main(): Promise<0 | 1> {
   }
   for (const p of outcome.problems) log(`problem: ${p}`);
   if (outcome.reportWritten) log("wrote site/report.json and site/index.html");
-  if (dryRun) log("dry run: nothing sent on chain");
+  if (dryRun) log("dry run: nothing sent (no chain, no Telegram)");
   return outcome.exitCode;
 }

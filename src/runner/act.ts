@@ -46,6 +46,8 @@ export type ActArgs = {
   route: Omit<RouteContext, "transfersBlocked">;
   dryRun: boolean;
   sender: Sender;
+  /** The policy's vault indexes (invariant 3): the only allowed transfer endpoints. */
+  allowedVaults: readonly number[];
 };
 
 /** Transfers the run may make: the plan's, only when the plan option was chosen. */
@@ -79,8 +81,31 @@ function spentFrom(
   return { ...limit, remainingAmount: left > 0n ? left : 0n, lastReset: nowSeconds };
 }
 
+const isU8 = (n: number): boolean => Number.isInteger(n) && n >= 0 && n <= 255;
+
+/**
+ * Why a transfer must not be sent, or null. Defence in depth: the policy engine already only plans
+ * allowlisted moves, but nothing reaches a sender unless it is checked again here (invariant 3).
+ */
+export function refusalReason(transfer: Transfer, allowedVaults: readonly number[]): string | null {
+  if (!isU8(transfer.fromVault) || !isU8(transfer.toVault)) return "vault index is not 0-255";
+  if (!allowedVaults.includes(transfer.fromVault))
+    return `vault ${transfer.fromVault} is not allowlisted`;
+  if (!allowedVaults.includes(transfer.toVault))
+    return `vault ${transfer.toVault} is not allowlisted`;
+  if (transfer.fromVault === transfer.toVault) return "source and destination vault are the same";
+  if (transfer.amount <= 0n) return "amount is not positive";
+  return null;
+}
+
 async function actOne(transfer: Transfer, args: ActArgs): Promise<ActResult> {
   const key = transferKey(transfer);
+  // Checked first: the coverage maths below assumes a positive amount.
+  const refused = refusalReason(transfer, args.allowedVaults);
+  if (refused) {
+    const error = `refused before sending: ${refused}`;
+    return { transfer, key, ignored: [], kind: "failed", route: "proposal", error };
+  }
   const { covered, ignored } = coverage(transfer, args.open);
   const base = { transfer, key, ignored };
   if (covered !== null) return { ...base, kind: "already_proposed", index: covered };

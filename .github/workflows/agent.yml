@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "Build and print actions, send nothing on chain (no Pages deploy)"
+        description: "Build and print actions and the message, send nothing (no chain, no Telegram, no Pages deploy)"
         type: boolean
         default: false
 

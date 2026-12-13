@@ -4,10 +4,13 @@
  * (marked llm or template), actions with links, problems, CoinGecko attribution.
  */
 import type { RunReport } from "../report/types.ts";
+import { safeText } from "../runner/sanitize.ts";
 import { MAX_MESSAGE_CHARS } from "./telegram.ts";
 
 export const ATTRIBUTION = "Market data: CoinGecko (onchain API, GeckoTerminal data).";
 const MAX_FINDINGS = 5;
+const MAX_PROBLEMS = 5;
+const MAX_PROBLEM_CHARS = 300;
 
 export function formatRunMessage(
   report: RunReport,
@@ -22,7 +25,7 @@ export function formatRunMessage(
   };
   const fixed = [
     actionsSection(report),
-    list("Run problems", extras.problems ?? []),
+    list("Run problems", boundedProblems(extras.problems ?? [])),
     extras.reportUrl ? `Report: ${extras.reportUrl}` : "",
     ATTRIBUTION,
   ];
@@ -51,6 +54,13 @@ function cut(text: string, keep: number): string {
   const note = " … (cut)";
   if (text.length <= keep) return text;
   return keep > note.length + 20 ? `${text.slice(0, keep - note.length)}${note}` : "";
+}
+
+/** Problems are fixed (never cut by `fit`), so each is capped and only the first few are listed. */
+function boundedProblems(problems: string[]): string[] {
+  const shown = problems.slice(0, MAX_PROBLEMS).map((p) => safeText(p, MAX_PROBLEM_CHARS));
+  const more = problems.length - shown.length;
+  return more > 0 ? [...shown, `and ${more} more (see the report)`] : shown;
 }
 
 function findingsSection(report: RunReport): string {

@@ -66,6 +66,7 @@ function fakeSender(): Sender & {
 function run(overrides: Partial<Parameters<typeof act>[0]> = {}) {
   const sender = fakeSender();
   const result = act({
+    allowedVaults: [0, 1],
     plan: plan([runway, volatility]),
     result: { choice: PLAN_OPTION_ID },
     open: [],

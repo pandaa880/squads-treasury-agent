@@ -88,7 +88,7 @@ or the code template when `LLM_*` is unset), act within limits, write `site/repo
 `site/index.html` (styled by `site/report.css`, built with the Tailwind CLI first), and notify.
 
 ```sh
-pnpm run:agent --dry-run   # builds and prints every action, sends nothing on chain
+pnpm run:agent --dry-run   # builds and prints every action and the message; sends nothing
 pnpm run:agent             # proposes on devnet (or moves within the spending limit, if one exists)
 pnpm telegram:test         # sends one test message
 ```

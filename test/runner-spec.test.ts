@@ -1,3 +1,4 @@
+// oxlint-disable consistent-function-scoping -- helpers stay inside the checklist group they serve
 /**
  * Spec-based adversarial tests for the runner (PR #12). Written from the PR body, AGENTS.md
  * invariants 1-9 and docs/architecture.md, not from the implementation.
@@ -176,6 +177,7 @@ describe("1. stale or missing data (invariant 5)", () => {
     };
     const lim = { ...limit(mint), members: [agent], vaultIndex: transfer.fromVault };
     const out = await act({
+      allowedVaults: [0, 1],
       plan,
       result: { choice: PLAN_OPTION_ID },
       open: [],
@@ -437,6 +439,7 @@ describe("3. partial failure", () => {
       destinations: [multisig.getVaultPda({ multisigPda, index: transfer.toVault })[0]],
     };
     const out = await act({
+      allowedVaults: [0, 1],
       plan: { breaches: [], remedies: [transfer], transfersBlocked: false, evaluatedAt: "t" },
       result: { choice: PLAN_OPTION_ID },
       open: [],
@@ -584,6 +587,7 @@ describe("5. spending-limit route", () => {
       spend: vi.fn(async () => "s"),
     };
     const out = await act({
+      allowedVaults: [0, 1],
       plan: { breaches: [], remedies: [transfer], transfersBlocked: blocked, evaluatedAt: "t" },
       result: { choice: PLAN_OPTION_ID },
       open: [],
@@ -665,6 +669,7 @@ describe("5. spending-limit route", () => {
     };
     const second = { ...transfer, breach: "operating_volatility" as const };
     await act({
+      allowedVaults: [0, 1],
       plan: {
         breaches: [],
         remedies: [transfer, second],
@@ -869,7 +874,10 @@ describe("8. destinations (invariant 3)", () => {
       propose: vi.fn(async () => ({ index: 1n, signature: "p" })),
       spend: vi.fn(async () => "s"),
     };
-    const extra = allowedVaults === undefined ? {} : { policy: allowedVaults };
+    const vaults = (
+      allowedVaults as { vaults?: { operating: number; reserve: number } } | undefined
+    )?.vaults ?? { operating: 0, reserve: 1 };
+    const extra = { allowedVaults: [vaults.operating, vaults.reserve] };
     const out = await act({
       plan: plan(t),
       result: { choice: PLAN_OPTION_ID },
@@ -951,6 +959,7 @@ describe("9. dry run", () => {
     };
     const sender = { propose: vi.fn(), spend: vi.fn() } as unknown as Sender;
     const out = await act({
+      allowedVaults: [0, 1],
       plan: { breaches: [], remedies: [t], transfersBlocked: false, evaluatedAt: "t" },
       result: { choice: PLAN_OPTION_ID },
       open: [],
