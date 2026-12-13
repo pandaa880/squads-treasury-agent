@@ -17,8 +17,8 @@ never decoded it. The agent:
 
 > **Status: D2 (devnet).** Agent proposals work end to end; treasury snapshots with live CoinGecko
 > data work (`pnpm snapshot`), and the policy engine turns them into breaches and a remedy plan
-> (`pnpm devnet:check`). Proposal review, LLM explanation, Telegram alerts and spending limits are
-> being built. Entry for the Long Tail hackathon (CoinGecko × Superteam),
+> (`pnpm devnet:check`). The spending-limit route is built (not yet run on devnet). Proposal review,
+> LLM explanation and Telegram alerts are being built. Entry for the Long Tail hackathon (CoinGecko × Superteam),
 > AI Agents track.
 
 ## Why you can trust it with a treasury
@@ -26,8 +26,9 @@ never decoded it. The agent:
 - **The agent key can only propose.** It is a multisig member with Initiate permission only. The
   Squads program rejects its approve and execute calls, and funds move only after the members'
   threshold approves.
-- **Autonomy is capped on-chain** _(planned)_: for small rebalances, members can set a Squads
-  spending limit (amount per period, own vaults only). A bug or a leaked key cannot exceed it.
+- **Autonomy is capped on-chain:** for runway top-ups (stablecoin, reserve → operating vault),
+  members can set a Squads spending limit (default 2,000 tUSDC a day). The agent moves within it on
+  its own; everything else is a proposal. A bug or a leaked key cannot exceed it.
 - **The model never produces amounts, addresses or transactions.** Code computes and builds them.
 - Details: [architecture](docs/architecture.md) and [ADR 0001](docs/adr/0001-agent-permissions.md).
 
@@ -55,6 +56,8 @@ pnpm devnet:vote execute 1 member-1
 pnpm devnet:vote close 1 member-1       # anyone can close; rent goes back to the agent key
 pnpm devnet:prove                       # checks every agent-key limit from ADR 0001 on devnet
 pnpm snapshot                           # vault balances valued with live CoinGecko data
+pnpm devnet:spending-limit              # members add the agent's cap: 2,000 tUSDC/day, vault 1 → 0
+pnpm devnet:spend 100                   # agent tops up vault 0 alone; over the cap → "needs a proposal"
 pnpm devnet:check                       # policy.json breaches + remedy plan (creates nothing)
 ```
 
