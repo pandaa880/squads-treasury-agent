@@ -520,7 +520,7 @@ async function reviewConfig(
   chain.setConfigTransaction(1, actions);
   return (await review(chain))[0]!;
 }
-const member = (...p: number[]) => ({
+const member = (...p: multisig.types.Permission[]) => ({
   key: someone(),
   permissions: Permissions.fromPermissions(p),
 });
