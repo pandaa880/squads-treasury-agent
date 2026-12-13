@@ -62,7 +62,7 @@ export function decimalOrNull(value: unknown): string | null {
   if (typeof value !== "string" || value !== value.trim()) return null;
   try {
     parseDecimal(value);
-    return value.trim();
+    return value;
   } catch {
     return null;
   }

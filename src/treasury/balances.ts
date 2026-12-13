@@ -57,13 +57,15 @@ async function tokenBalance(
   owner: PublicKey,
 ): Promise<bigint> {
   const { value } = await connection.getParsedTokenAccountsByOwner(owner, { mint });
-  // RPC is untrusted: count only accounts whose parsed data names this mint and this owner.
-  const ours = value.filter((a) => {
+  // RPC is untrusted: an account that is not ours (or unparsed) means the read is wrong. Fail the
+  // run (alert, no proposal) rather than drop it and under-count the vault.
+  for (const a of value) {
     const info = (a.account.data as { parsed?: { info?: { mint?: unknown; owner?: unknown } } })
       .parsed?.info;
-    return info?.mint === mint.toBase58() && info?.owner === owner.toBase58();
-  });
-  return sumTokenAmounts(ours.map((a) => a.account.data));
+    if (info?.mint !== mint.toBase58() || info?.owner !== owner.toBase58())
+      throw new Error("unexpected token account data from RPC");
+  }
+  return sumTokenAmounts(value.map((a) => a.account.data));
 }
 
 /** Sums `parsed.info.tokenAmount.amount` (a base-unit integer string) over parsed token accounts. */

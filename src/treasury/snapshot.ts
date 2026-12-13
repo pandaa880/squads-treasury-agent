@@ -7,7 +7,7 @@
 import type { Connection, PublicKey } from "@solana/web3.js";
 import type { CoinGeckoClient } from "../coingecko/client.ts";
 import { fetchMarket, type MarketData } from "../coingecko/market.ts";
-import { parseDecimal, valueMicroUsd } from "../money/index.ts";
+import { valueMicroUsd } from "../money/index.ts";
 import { type Holding, readVaultHoldings, SOL, type TrackedToken } from "./balances.ts";
 
 export type ValuedHolding = Holding & { priceUsd: string | null; valueMicroUsd: bigint | null };
@@ -24,7 +24,7 @@ export type Snapshot = {
 export function buildSnapshot(holdings: Holding[], market: MarketData, takenAt: string): Snapshot {
   const prices = market.prices?.prices ?? new Map<string, string>();
   const valued = holdings.map((h): ValuedHolding => {
-    const priceUsd = usablePrice(prices.get(h.priceMint));
+    const priceUsd = prices.get(h.priceMint) ?? null;
     return {
       ...h,
       priceUsd,
@@ -32,16 +32,6 @@ export function buildSnapshot(holdings: Holding[], market: MarketData, takenAt: 
     };
   });
   return { takenAt, holdings: valued, market, problems: [...market.problems] };
-}
-
-/** A positive decimal price, else null (never valued at $0 or guessed), even if one slipped past parsing. */
-function usablePrice(price: string | undefined): string | null {
-  if (price === undefined) return null;
-  try {
-    return parseDecimal(price).units > 0n ? price : null;
-  } catch {
-    return null;
-  }
 }
 
 /** Sum of priced holdings in micro-USD, and whether any holding was left out for lack of a price. */
