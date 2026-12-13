@@ -35,8 +35,11 @@ function asString(v: unknown, path: string): string {
   return v;
 }
 
-function asNumber(v: unknown, path: string): number {
-  if (typeof v !== "number") fail(path, "a number", v);
+/** A vault index: a whole number 0–255 (Squads vault indexes are u8). */
+function asVaultIndex(v: unknown, path: string): number {
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 0 || v > 255) {
+    fail(path, "a whole number 0-255", v);
+  }
   return v;
 }
 
@@ -65,7 +68,7 @@ export function parseRunReport(input: unknown): RunReport {
   const holdings = asArray(r.holdings, ".holdings").map((v, i) => {
     const h = asObject(v, `.holdings[${i}]`);
     return {
-      vault: asNumber(h.vault, `.holdings[${i}].vault`),
+      vault: asVaultIndex(h.vault, `.holdings[${i}].vault`),
       symbol: asString(h.symbol, `.holdings[${i}].symbol`),
       standsFor: asString(h.standsFor, `.holdings[${i}].standsFor`),
       amount: asString(h.amount, `.holdings[${i}].amount`),

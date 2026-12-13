@@ -5,6 +5,7 @@ import {
   BADGE_CLASSES,
   NEUTRAL_BADGE_CLASS,
   renderReport,
+  timeHtml,
 } from "../src/report/render.ts";
 import type { RunReport } from "../src/report/types.ts";
 
@@ -185,11 +186,53 @@ describe("renderReport", () => {
     expect(attrs).toContain(`${BADGE_BASE_CLASS} ${BADGE_CLASSES.devnet}`);
   });
 
-  it("always includes the CoinGecko attribution and the propose-only footer", () => {
+  it("puts the CoinGecko attribution right below breaches and holdings, only when shown", () => {
+    const attribution =
+      /Powered by <a [^>]*href="https:\/\/www\.coingecko\.com\/en\/api\/"[^>]*>CoinGecko API<\/a>/g;
+    const empty = renderReport(emptyReport);
+    expect(empty.match(attribution)).toBeNull();
+    expect(empty).toContain("The agent can only propose. Members approve in Squads.");
+    const html = renderReport({
+      ...emptyReport,
+      breaches: [{ kind: "thin_liquidity", text: "t", sources: [] }],
+      holdings: [{ vault: 0, symbol: "tUSDC", standsFor: "USDC", amount: "1", valueUsd: "1" }],
+    });
+    expect(html.match(attribution)).toHaveLength(2);
+    const breachesSection = html.slice(html.indexOf('id="breaches"'), html.indexOf('id="plan"'));
+    const holdingsSection = html.slice(html.indexOf('id="holdings"'), html.indexOf("<footer"));
+    expect(breachesSection).toMatch(attribution);
+    expect(holdingsSection).toMatch(attribution);
+  });
+
+  it("colours Squads proposal statuses: approved/executing amber, executed green", () => {
+    expect(Object.keys(BADGE_CLASSES)).not.toContain("Voting");
+    for (const status of [
+      "Draft",
+      "Active",
+      "Approved",
+      "Executing",
+      "Executed",
+      "Rejected",
+      "Cancelled",
+    ]) {
+      expect(Object.hasOwn(BADGE_CLASSES, status)).toBe(true);
+    }
+    expect(BADGE_CLASSES.Approved).toBe(BADGE_CLASSES.medium);
+    expect(BADGE_CLASSES.Executing).toBe(BADGE_CLASSES.medium);
+    expect(BADGE_CLASSES.Executed).toBe(BADGE_CLASSES.transfer);
+  });
+
+  it("shows ISO timestamps as readable UTC and anything else as escaped text", () => {
+    expect(timeHtml("2026-12-12T03:11:28.367Z")).toBe(
+      '<time datetime="2026-12-12T03:11:28.367Z">12 Dec 2026, 03:11:28 UTC</time>',
+    );
+    expect(timeHtml("2026-12-12T08:41:28+05:30")).toContain("12 Dec 2026, 03:11:28 UTC");
+    expect(timeHtml("not <a> date")).toBe("not &lt;a&gt; date");
+    expect(timeHtml("1700000000")).toBe("1700000000");
     const html = renderReport(emptyReport);
-    expect(html).toContain("Data provided by CoinGecko");
-    expect(html).toContain('href="https://www.coingecko.com/en/api"');
-    expect(html).toContain("The agent can only propose. Members approve in Squads.");
+    expect(html).toContain(
+      'Generated <time datetime="2026-12-12T00:00:00.000Z">12 Dec 2026, 00:00:00 UTC</time>',
+    );
   });
 
   it("shows the blocked banner only when transfersBlocked", () => {
@@ -233,7 +276,7 @@ describe("renderReport", () => {
       "Move 1,000 tUSDC",
       "https://app.squads.so/example-proposal-3",
       "concentration",
-      "Data provided by CoinGecko",
+      "Powered by",
     ]) {
       expect(html).toContain(value);
     }
