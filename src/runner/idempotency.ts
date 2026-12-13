@@ -74,7 +74,9 @@ export function coverage(
   const touching = open.filter((p) => p.amounts.has(key));
   const clean = touching.filter((p) => p.clean);
   const openAmount = clean.reduce((sum, p) => sum + p.amounts.get(key)!, 0n);
-  const covered = clean.length > 0 && openAmount >= enough ? clean[0]!.index : null;
+  // The largest one is the one members should look at (never a 1-unit decoy).
+  const largest = clean.toSorted((a, b) => (a.amounts.get(key)! > b.amounts.get(key)! ? -1 : 1))[0];
+  const covered = largest && openAmount >= enough ? largest.index : null;
   return {
     covered,
     counted: clean.map((p) => p.index),

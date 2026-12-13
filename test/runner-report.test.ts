@@ -48,6 +48,16 @@ describe("buildRunReport", () => {
     expect(r.explanation).toEqual({ text: "Top up [F1].", explainedBy: "llm" });
   });
 
+  it("lists the other counted proposals next to the covering one", () => {
+    const r = report([
+      { transfer, key: "k", counted: [1n, 5n], ignored: [], kind: "already_proposed", index: 5n },
+    ]);
+    expect(r.proposals.map((p) => [p.index, p.status])).toEqual([
+      ["#5", "already proposed"],
+      ["#1", "counted"],
+    ]);
+  });
+
   it("turns each action into a proposal row with a link", () => {
     const key = "k";
     const r = report([

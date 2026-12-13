@@ -30,6 +30,12 @@ describe("redactSecrets", () => {
     );
   });
 
+  it("leaves ordinary words from a URL secret's path alone", () => {
+    const llm = { LLM_BASE_URL: "https://llm.example/v1beta/openai/" } as NodeJS.ProcessEnv;
+    const text = "https://explorer.solana.com/tx/abc?cluster=devnet explained by openai";
+    expect(redactSecrets(text, llm)).toBe(text);
+  });
+
   it("strips URL credentials and query strings, keeping Explorer cluster links", () => {
     expect(redactSecrets("GET https://user:pass@rpc.example.com/x failed", {})).toBe(
       "GET https://[redacted]@rpc.example.com/x failed",

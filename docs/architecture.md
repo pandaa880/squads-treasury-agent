@@ -296,7 +296,9 @@ sequenceDiagram
   for the key are added up across proposals. At or above the plan's amount minus
   `COVER_TOLERANCE_BPS` (500 = 5%, rounded up in `bigint`; TODO(orchestrator): move to policy.json)
   the transfer is covered; below it the agent proposes only the shortfall. So a price move between
-  runs never doubles what moves, and a 1-unit decoy changes the amount by one unit. Unclean ones (a
+  runs never doubles what moves, and a 1-unit decoy changes the amount by one unit. The shortfall is
+  routed like any transfer, so a shortfall under the cap may move through the spending limit (still
+  within the on-chain cap and its destinations); the next run plans from the new balances. Unclean ones (a
   bundle, a batch) are never counted and are reported as ignored. The memo carries `treasury-agent <breach> <key>`.
 - **Routing.** `chooseRoute` with the plan's real `transfersBlocked`; the spending limit is used only
   if it exists on chain and covers the move; otherwise a proposal. Live runs refuse to sign unless

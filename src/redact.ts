@@ -75,6 +75,7 @@ function urlParts(value: string): string[] {
   } catch {
     return [];
   }
-  const segments = url.pathname.split("/").filter((s) => s.length >= MIN_SECRET_LENGTH);
+  // Only token-like segments (long, with a digit): words such as "openai" or "solana" stay.
+  const segments = url.pathname.split("/").filter((s) => s.length >= 16 && /\d/.test(s));
   return [value.replace(/\/+$/, ""), ...segments].filter((s) => s.length >= MIN_SECRET_LENGTH);
 }
