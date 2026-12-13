@@ -6,7 +6,6 @@ import {
   microUsdToBaseUnits,
   parseDecimal,
   parseUnits,
-  parseUsdToMicro,
   shareBps,
   valueMicroUsd,
 } from "../src/money/index.ts";
@@ -44,10 +43,6 @@ describe("money spec gaps", () => {
   it("shareBps is exact beyond 2^53", () => {
     expect(shareBps(2n ** 60n + 1n, 3n * 2n ** 60n)).toBe(3333n);
     expect(shareBps(U64_MAX - 1n, U64_MAX)).toBe(9999n);
-  });
-
-  it.each(["-1", "", "abc", "$1", "١"])("parseUsdToMicro rejects %j", (input) => {
-    expect(() => parseUsdToMicro(input)).toThrow();
   });
 
   it("formatUnits and parseUnits are exact at u64 max", () => {

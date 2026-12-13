@@ -50,7 +50,7 @@ function input(overrides: Partial<Parameters<typeof buildVaultTransfer>[0]> = {}
 // Rules below have no coverage in test/transfer.test.ts, test/propose.test.ts, test/config.test.ts.
 describe("buildVaultTransfer spec gaps", () => {
   it("refuses the native SOL mint sentinel (SOL is never moved as SPL)", () => {
-    expect(() => buildVaultTransfer(input({ mint: PublicKey.default }))).toThrow();
+    expect(() => buildVaultTransfer(input({ mint: PublicKey.default }))).toThrow(/native SOL/);
   });
 
   it("encodes amounts beyond 2^53 exactly", () => {
@@ -121,8 +121,8 @@ describe("proposeVaultTransaction spec", () => {
       multisigPda: Keypair.generate().publicKey,
       index: 0,
     })[0];
-    await expect(propose({ vaultIndex: 1 })).rejects.toThrow();
-    await expect(propose({ vault: foreign })).rejects.toThrow();
+    await expect(propose({ vaultIndex: 1 })).rejects.toThrow(/message is not from vault/);
+    await expect(propose({ vault: foreign })).rejects.toThrow(/message is not from vault/);
     expect(sendMock).not.toHaveBeenCalled();
   });
 });
@@ -136,19 +136,15 @@ describe("sendInstructions spec", () => {
       lamports: 1,
     });
     const err = { InstructionError: [0, { Custom: 6004 }] };
-    const status = { slot: 1, confirmations: 1, err, confirmationStatus: "confirmed" };
     const conn = {
       getLatestBlockhash: async () => ({
         blockhash: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
         lastValidBlockHeight: 100,
       }),
       sendTransaction: async () => "sig",
-      sendRawTransaction: async () => "sig",
       confirmTransaction: async () => ({ context: { slot: 1 }, value: { err } }),
-      getSignatureStatuses: async () => ({ context: { slot: 1 }, value: [status] }),
-      getSignatureStatus: async () => ({ context: { slot: 1 }, value: status }),
     } as unknown as Connection;
-    await expect(sendInstructions(conn, payer, [ix])).rejects.toThrow();
+    await expect(sendInstructions(conn, payer, [ix])).rejects.toThrow(/failed/);
   });
 });
 
@@ -179,7 +175,7 @@ describe("config spec", () => {
   });
 
   it.each([
-    ["[11,22,33,44,55,66,77,88,99,111,222]", /11,\s*22,\s*33/],
+    ["[11,22,33]x", /11,\s*22,\s*33/],
     ["SECRETSECRETSECRET", /SECRETSECRET/],
   ])("a corrupt key file error does not echo the file contents (%s)", (body, leak) => {
     writeFileSync(join(dir, "member-2.json"), body);
@@ -193,10 +189,9 @@ describe("config spec", () => {
     expect(message).not.toMatch(leak);
   });
 
-  it("Explorer links use the configured cluster (default devnet)", () => {
-    const sig = "5".repeat(88);
-    expect(explorerUrl("tx", sig)).toContain(`/tx/${sig}`);
-    expect(explorerUrl("tx", sig)).toContain("cluster=devnet");
-    expect(explorerUrl("address", vault0.toBase58())).toContain("cluster=devnet");
+  it("Explorer links encode their value and stay on devnet", () => {
+    expect(explorerUrl("tx", "a/b?c")).toBe(
+      "https://explorer.solana.com/tx/a%2Fb%3Fc?cluster=devnet",
+    );
   });
 });
