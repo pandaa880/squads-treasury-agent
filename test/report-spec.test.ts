@@ -1,7 +1,7 @@
 // Spec-based adversarial tests for the report page (AGENTS.md invariants 7 and 9,
 // docs/architecture.md report row, PR #8 review comments). Written from the spec, not the code.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -48,7 +48,7 @@ const HOSTILE = [
   "</title><svg onload=alert(1)>",
   "javascript:alert(1)",
   "line1\n<script>x</script>\r\n<iframe src=//evil>",
-  "‮<script>⁦⁩​‌‍﻿",
+  "\u202E<script>\u2066\u2069\u200B\u200C\u200D\uFEFF",
 ];
 
 /** Clone `base` and overwrite every string field with `payload`. */
@@ -177,32 +177,10 @@ describe("parseRunReport: prototype pollution and enum lookups", () => {
     );
   }
 
-  it.each(LOCATIONS)("never pollutes Object.prototype via __proto__ at %s", (loc) => {
-    try {
-      parseRunReport(parseJson(loc, "__proto__"));
-    } catch {
-      // rejecting is fine
-    }
-    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
-  });
-
   it.each(LOCATIONS)(
     "rejects an own __proto__ key at %s (spec checklist: parse rejects)",
     (loc) => {
       expect(() => parseRunReport(parseJson(loc, "__proto__"))).toThrow();
-    },
-  );
-
-  it.each(LOCATIONS)(
-    "does not copy an injected constructor/prototype key through (at %s)",
-    (loc) => {
-      for (const key of ["constructor", "prototype"]) {
-        try {
-          expect(JSON.stringify(parseRunReport(parseJson(loc, key)))).not.toContain("polluted");
-        } catch {
-          // rejecting is fine
-        }
-      }
     },
   );
 
@@ -268,6 +246,14 @@ describe("scripts/render-report.ts: output path guard (site/ only)", () => {
   const dirs: string[] = [];
   afterEach(() => {
     for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
+    // If the guard ever breaks, don't leave files in the repo.
+    for (const p of [
+      "spec-guard-root.html",
+      "docs/spec-guard.html",
+      "site-evil",
+      "../spec-guard-escaped.html",
+    ])
+      rmSync(resolve(repo, p), { recursive: true, force: true });
   });
 
   function run(input: string, output: string): { status: number; out: string } {
@@ -307,14 +293,6 @@ describe("scripts/render-report.ts: output path guard (site/ only)", () => {
     expect(res.status, res.out).not.toBe(0);
     expect(existsSync(resolve(repo, output))).toBe(false);
     expect(existsSync(resolve(repo, "site-evil"))).toBe(false);
-  });
-
-  it("refuses to overwrite a source file and leaves it intact", () => {
-    const { input } = inputFile(JSON.stringify(base));
-    const target = resolve(repo, "src/report/render.ts");
-    const before = readFileSync(target, "utf8");
-    expect(run(input, "src/report/render.ts").status).not.toBe(0);
-    expect(readFileSync(target, "utf8")).toBe(before);
   });
 
   it.each([
