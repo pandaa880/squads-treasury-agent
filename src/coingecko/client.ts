@@ -39,7 +39,7 @@ export type ClientOptions = {
 };
 
 export function createCoinGeckoClient(options: ClientOptions): CoinGeckoClient {
-  if (!options.apiKey) throw new Error("COINGECKO_API_KEY is not set");
+  if (!options.apiKey?.trim()) throw new Error("COINGECKO_API_KEY is not set");
   const plan = COINGECKO_PLANS[options.plan ?? "pro"];
   if (!plan) throw new Error('COINGECKO_API_PLAN must be "pro" or "demo"');
   const {

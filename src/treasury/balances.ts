@@ -57,7 +57,13 @@ async function tokenBalance(
   owner: PublicKey,
 ): Promise<bigint> {
   const { value } = await connection.getParsedTokenAccountsByOwner(owner, { mint });
-  return sumTokenAmounts(value.map((a) => a.account.data));
+  // RPC is untrusted: count only accounts whose parsed data names this mint and this owner.
+  const ours = value.filter((a) => {
+    const info = (a.account.data as { parsed?: { info?: { mint?: unknown; owner?: unknown } } })
+      .parsed?.info;
+    return info?.mint === mint.toBase58() && info?.owner === owner.toBase58();
+  });
+  return sumTokenAmounts(ours.map((a) => a.account.data));
 }
 
 /** Sums `parsed.info.tokenAmount.amount` (a base-unit integer string) over parsed token accounts. */

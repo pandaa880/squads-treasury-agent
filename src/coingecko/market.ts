@@ -32,7 +32,11 @@ function tokenPath(mint: string): string {
   return `/onchain/networks/${NETWORK}/tokens/${encodeURIComponent(mint)}`;
 }
 
-export async function fetchMarket(client: CoinGeckoClient, mints: string[]): Promise<MarketData> {
+export async function fetchMarket(
+  client: CoinGeckoClient,
+  requested: string[],
+): Promise<MarketData> {
+  const mints = [...new Set(requested)];
   if (mints.length > MAX_ADDRESSES) throw new Error(`at most ${MAX_ADDRESSES} tokens per run`);
   const market: MarketData = { prices: null, risk: new Map(), liquidity: new Map(), problems: [] };
   if (mints.length === 0) return market;

@@ -58,13 +58,20 @@ function attributes(body: unknown): Obj {
 
 /** A non-negative decimal string, or null when absent or malformed. */
 export function decimalOrNull(value: unknown): string | null {
-  if (typeof value !== "string") return null;
+  // Padded text is malformed, not a number to trim and trust.
+  if (typeof value !== "string" || value !== value.trim()) return null;
   try {
     parseDecimal(value);
     return value.trim();
   } catch {
     return null;
   }
+}
+
+/** A count: digits only. */
+function integerOrNull(value: unknown): string | null {
+  const text = decimalOrNull(value);
+  return text !== null && /^\d+$/.test(text) ? text : null;
 }
 
 function positiveDecimalOrNull(value: unknown): string | null {
@@ -86,7 +93,7 @@ export function parseTokenPrices(fetched: Fetched, requested: string[]): PriceRe
   const raw = isObj(map) ? map : {};
   const prices = new Map<string, string>();
   const missing: string[] = [];
-  for (const mint of requested) {
+  for (const mint of new Set(requested)) {
     const price = positiveDecimalOrNull(Object.hasOwn(raw, mint) ? raw[mint] : undefined);
     if (price === null) missing.push(mint);
     else prices.set(mint, price);
@@ -103,7 +110,7 @@ export function parseTokenInfo(fetched: Fetched, mint: string): TokenRisk {
     gtScore: decimalOrNull(attrs.gt_score),
     mintAuthority: authority(attrs.mint_authority),
     freezeAuthority: authority(attrs.freeze_authority),
-    holdersCount: decimalOrNull(holders.count),
+    holdersCount: integerOrNull(holders.count),
     source: sourceOf(fetched),
   };
 }
