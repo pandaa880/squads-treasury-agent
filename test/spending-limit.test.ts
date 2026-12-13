@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type AccountInfo, Keypair, type PublicKey } from "@solana/web3.js";
+import { type AccountInfo, Keypair, PublicKey } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync, TOKEN_PROGRAM_ID } from "@solana/spl-token";
 import * as multisig from "@sqds/multisig";
 import {
@@ -11,7 +11,10 @@ import {
   approversNeeded,
   executeConfigInstruction,
   limitMismatches,
+  readConfigTransaction,
   readSpendingLimit,
+  resumeProblems,
+  type ConfigProposal,
   toSpendingLimitState,
   type SpendingLimitConfig,
   type SpendingLimitState,
@@ -20,6 +23,8 @@ import {
 
 const { Period } = multisig.types;
 const {
+  ConfigTransaction,
+  VaultTransaction,
   SpendingLimit,
   configTransactionCreateStruct,
   spendingLimitUseStruct,
@@ -273,6 +278,175 @@ describe("readSpendingLimit", () => {
   it("rejects an account owned by another program", async () => {
     const fake = limitAccountInfo(Keypair.generate().publicKey);
     await expect(readSpendingLimit(fakeConnection(fake), limitPda)).rejects.toThrow(/Squads/);
+  });
+
+  it("rejects a Squads account of another type (8-byte discriminator)", async () => {
+    const info = { ...limitAccountInfo(multisig.PROGRAM_ID), data: configTxData([]) };
+    await expect(readSpendingLimit(fakeConnection(info), limitPda)).rejects.toThrow(
+      /not a spending limit/,
+    );
+  });
+});
+
+const config: SpendingLimitConfig = {
+  multisigPda,
+  createKey,
+  vaultIndex: 1,
+  destinationVaultIndex: 0,
+  mint: usdc,
+  amount: CAP,
+  agent,
+};
+
+function configTxData(actions: multisig.types.ConfigAction[], index = 5): Buffer {
+  return ConfigTransaction.fromArgs({
+    multisig: multisigPda,
+    creator: member,
+    index,
+    bump: 255,
+    actions,
+  }).serialize()[0];
+}
+
+function squadsInfo(data: Buffer): AccountInfo<Buffer> {
+  return { data, owner: multisig.PROGRAM_ID, lamports: 1, executable: false };
+}
+
+describe("readConfigTransaction", () => {
+  const [txPda] = multisig.getTransactionPda({ multisigPda, index: 5n });
+
+  it("reads a config transaction", async () => {
+    const tx = await readConfigTransaction(
+      fakeConnection(squadsInfo(configTxData([addSpendingLimitAction(config)]))),
+      txPda,
+    );
+    expect(tx?.index).toBe(5n);
+    expect(tx?.actions).toHaveLength(1);
+  });
+
+  it("returns null when missing, not Squads-owned, or a vault transaction", async () => {
+    expect(await readConfigTransaction(fakeConnection(null), txPda)).toBeNull();
+    const foreign = { ...squadsInfo(configTxData([])), owner: Keypair.generate().publicKey };
+    expect(await readConfigTransaction(fakeConnection(foreign), txPda)).toBeNull();
+    const vaultTx = VaultTransaction.fromArgs({
+      multisig: multisigPda,
+      creator: agent,
+      index: 5,
+      bump: 255,
+      vaultIndex: 0,
+      vaultBump: 255,
+      ephemeralSignerBumps: new Uint8Array(),
+      message: {
+        numSigners: 1,
+        numWritableSigners: 1,
+        numWritableNonSigners: 0,
+        accountKeys: [vault0],
+        instructions: [],
+        addressTableLookups: [],
+      },
+    }).serialize()[0];
+    expect(await readConfigTransaction(fakeConnection(squadsInfo(vaultTx)), txPda)).toBeNull();
+  });
+});
+
+describe("resumeProblems (only resume our own open AddSpendingLimit proposal)", () => {
+  const ours: ConfigProposal = {
+    multisig: multisigPda,
+    index: 5n,
+    actions: [addSpendingLimitAction(config)],
+  };
+  const base: Parameters<typeof resumeProblems>[0] = {
+    index: 5n,
+    staleTransactionIndex: 4n,
+    transaction: ours,
+    status: "Active",
+    expected: config,
+  };
+
+  it("accepts our Active or Approved proposal", () => {
+    expect(resumeProblems(base)).toEqual([]);
+    expect(resumeProblems({ ...base, status: "Approved" })).toEqual([]);
+  });
+
+  it.each<[string, Partial<typeof base>, RegExp]>([
+    ["stale (a later config change executed)", { staleTransactionIndex: 5n }, /stale/],
+    ["no config transaction at the index (e.g. a vault transfer)", { transaction: null }, /config/],
+    ["another multisig", { transaction: { ...ours, multisig: agent } }, /multisig/],
+    ["another index", { transaction: { ...ours, index: 6n } }, /index/],
+    [
+      "two actions",
+      { transaction: { ...ours, actions: [...ours.actions, ...ours.actions] } },
+      /one/,
+    ],
+    [
+      "another action kind",
+      { transaction: { ...ours, actions: [{ __kind: "ChangeThreshold", newThreshold: 1 }] } },
+      /AddSpendingLimit/,
+    ],
+    [
+      "another createKey",
+      {
+        transaction: {
+          ...ours,
+          actions: [addSpendingLimitAction({ ...config, createKey: Keypair.generate().publicKey })],
+        },
+      },
+      /createKey/,
+    ],
+    [
+      "a bigger cap",
+      {
+        transaction: {
+          ...ours,
+          actions: [addSpendingLimitAction({ ...config, amount: CAP * 2n })],
+        },
+      },
+      /cap/,
+    ],
+    [
+      "another destination",
+      {
+        transaction: {
+          ...ours,
+          actions: [addSpendingLimitAction({ ...config, destinationVaultIndex: 2 })],
+        },
+      },
+      /destinations/,
+    ],
+    [
+      "another spender",
+      { transaction: { ...ours, actions: [addSpendingLimitAction({ ...config, agent: member })] } },
+      /members/,
+    ],
+    ["rejected", { status: "Rejected" }, /status/],
+    ["executed", { status: "Executed" }, /status/],
+    ["no proposal", { status: null }, /status/],
+  ])("refuses %s", (_name, override, problem) => {
+    const problems = resumeProblems({ ...base, ...override });
+    expect(problems.join("; ")).toMatch(problem);
+  });
+
+  it("matches the action decoded from chain data (amount as a beet bignum)", async () => {
+    const [txPda] = multisig.getTransactionPda({ multisigPda, index: 5n });
+    const decoded = await readConfigTransaction(
+      fakeConnection(squadsInfo(configTxData([addSpendingLimitAction(config)]))),
+      txPda,
+    );
+    expect(resumeProblems({ ...base, transaction: decoded })).toEqual([]);
+  });
+});
+
+describe("native SOL mint sentinel (this module is SPL-only)", () => {
+  it("addSpendingLimitAction rejects PublicKey.default as mint", () => {
+    expect(() => addSpendingLimitAction({ ...config, mint: PublicKey.default })).toThrow(/SOL/);
+  });
+
+  it("chooseRoute sends a SOL limit to a proposal", () => {
+    const sol = PublicKey.default;
+    expect(chooseRoute(topUp({ mint: sol.toBase58() }), limit({ mint: sol }), ctx)).toEqual({
+      route: "proposal",
+      reason: "wrong_mint",
+    });
   });
 });
 
