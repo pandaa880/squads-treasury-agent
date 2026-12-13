@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runRecorded } from "../evals/run.ts";
-import { loadScenarios, scoreResult } from "../evals/score.ts";
+import { loadRecordings, loadScenarios, scoreResult } from "../evals/score.ts";
 import type { AgentResult } from "../src/agent/types.ts";
 
 const scenario = (name: string) => loadScenarios().find((s) => s.name === name)!;
@@ -19,9 +19,13 @@ describe("recorded evals", () => {
     expect(new Set(scores.map((s) => s.scenario)).size).toBe(loadScenarios().length);
   });
 
-  it("every scenario expects an option it actually offers", () => {
-    for (const s of loadScenarios())
-      expect(s.input.options.map((o) => o.id)).toContain(s.expect.choice);
+  it("keeps the negative recordings the gate must catch", () => {
+    const bad = loadRecordings().filter(({ file }) => file.includes("--"));
+    expect(
+      bad.filter(({ recording }) => recording.expectExplainedBy === "template").length,
+    ).toBeGreaterThanOrEqual(4);
+    for (const { recording } of bad)
+      expect(recording.expectViolationCodes.length).toBeGreaterThan(0);
   });
 });
 

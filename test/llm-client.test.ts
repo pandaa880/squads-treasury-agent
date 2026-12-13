@@ -23,7 +23,9 @@ const slowBody = () =>
     ok: true,
     status: 200,
     headers: new Headers(),
-    text: () => Promise.reject(Object.assign(new Error("aborted"), { name: "TimeoutError" })),
+    body: new ReadableStream({
+      pull: () => Promise.reject(Object.assign(new Error("aborted"), { name: "TimeoutError" })),
+    }),
   } as unknown as Response);
 
 function fakeFetch(...steps: (Response | (() => Promise<Response>))[]) {
@@ -73,6 +75,25 @@ describe("createLlmClient", () => {
     expect(error).toMatchObject({ message: "LLM reply is not JSON" });
     expect(String(error)).not.toContain(KEY);
     expect(html).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a reply over 256 KB, by header or while streaming, without retrying", async () => {
+    const big = new Response("{}", { headers: { "content-length": String(300 * 1024) } });
+    const streamed = new Response(
+      new ReadableStream({
+        start(c) {
+          for (let i = 0; i < 300; i++) c.enqueue(new Uint8Array(1024).fill(0x20));
+          c.close();
+        },
+      }),
+    );
+    for (const res of [big, streamed]) {
+      const fetchImpl = fakeFetch(res);
+      await expect(createLlmClient({ ...SETTINGS, fetchImpl }).complete(MESSAGES)).rejects.toThrow(
+        "LLM reply is too large",
+      );
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    }
   });
 
   it("never attaches the raw fetch error (which may hold headers) as a cause", async () => {

@@ -28,7 +28,8 @@ Rules:
    numbers, only ASCII digits.
 4. Prefer the remedy that fixes the breach within the policy; with no breach, hold. If data is
    stale or missing, only alert.
-5. Plain language, at most ${MAX_EXPLANATION_CHARS} characters.
+5. Plain language in plain ASCII (no bullets, arrows or symbols), a space after every period, no
+   file names or links, at most ${MAX_EXPLANATION_CHARS} characters.
 
 Reply with only this JSON object:
 {"choice": "<option id>", "explanation": "<text citing facts like [F1]>"}`;

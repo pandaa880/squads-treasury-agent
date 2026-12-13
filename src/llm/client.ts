@@ -75,9 +75,8 @@ export function createLlmClient(options: LlmClientOptions): Llm {
     }
     let body: unknown;
     try {
-      const text = await res.text();
-      if (text.length > MAX_REPLY_BYTES)
-        return { retryable: false, error: "LLM reply is too large" };
+      const text = await readCapped(res, MAX_REPLY_BYTES);
+      if (text === null) return { retryable: false, error: "LLM reply is too large" };
       body = JSON.parse(text);
     } catch (error) {
       return isTimeout(error)
@@ -168,4 +167,23 @@ function isRetryableError(error: unknown): boolean {
 /** Error class name only: provider messages are not echoed. */
 function errorName(error: unknown): string {
   return error instanceof Error ? error.name : "unknown error";
+}
+
+/** Reads the body as UTF-8, stopping (and cancelling) once it passes `maxBytes`: null if it did. */
+async function readCapped(res: Response, maxBytes: number): Promise<string | null> {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => undefined);
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
 }
