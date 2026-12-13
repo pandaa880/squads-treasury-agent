@@ -252,3 +252,34 @@ describe("prompt", () => {
     expect(dataBlock(INPUT)).not.toContain(source.endpoint);
   });
 });
+
+describe("returned text is the cleaned text the checker validated", () => {
+  const FORMAT_CHARS = /\p{Cf}/u;
+
+  it("strips bidi overrides and zero-width characters from the model's explanation", async () => {
+    const hostile = JSON.stringify({
+      choice: "alert-1",
+      explanation: "JUP is \u202E41.3% [F1]\u202C of the treasury,\u200B above the 25% [F2] cap.",
+    });
+    const result = await explain(INPUT, scripted(hostile).llm);
+    expect(result.explainedBy).toBe("llm");
+    expect(result.explanation).not.toMatch(FORMAT_CHARS);
+    expect(result.explanation).toBe("JUP is 41.3% [F1] of the treasury, above the 25% [F2] cap.");
+  });
+
+  it("applies the length cap to the cleaned (NFKC) text", () => {
+    // U+FDFA is one character that NFKC expands to 18.
+    const answer = parseAnswer(
+      JSON.stringify({ choice: "hold", explanation: "\uFDFA".repeat(70) }),
+    );
+    expect("explanation" in answer && answer.explanation.length).toBe(70 * 18);
+  });
+
+  it("strips format characters that reach the template through untrusted labels", () => {
+    const input: AgentInput = {
+      ...INPUT,
+      facts: [{ ...INPUT.facts[0]!, label: "JUP\u202E share" }, INPUT.facts[1]!],
+    };
+    expect(templateAnswer(input).explanation).not.toMatch(FORMAT_CHARS);
+  });
+});

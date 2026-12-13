@@ -5,7 +5,7 @@
  * (`options[0]`). The model never produces amounts, addresses or transactions (invariant 2).
  */
 import { extractJsonObject, type Llm } from "../llm/client.ts";
-import { checkCitations } from "./citations.ts";
+import { checkCitations, cleanText } from "./citations.ts";
 import { buildMessages, MAX_EXPLANATION_CHARS, retryMessages } from "./prompt.ts";
 import type { AgentInput, AgentOption, AgentResult, Fact, Violation } from "./types.ts";
 
@@ -59,8 +59,9 @@ export function parseAnswer(reply: string): Answer | Violation {
     typeof explanation !== "string"
   )
     return { code: "bad_json", detail: 'expected only string fields "choice" and "explanation"' };
-  // Trimmed here, so the length check and the returned text are the same string.
-  return { choice, explanation: explanation.trim() };
+  // Cleaned (NFKC, no format characters such as bidi overrides or zero-width spaces) and trimmed
+  // here, so the length cap, the citation check and the text members see are the same string.
+  return { choice, explanation: cleanText(explanation).trim() };
 }
 
 export function checkAnswer(answer: Answer, input: AgentInput): Violation[] {
@@ -91,7 +92,8 @@ const MAX_SUMMARY_CHARS = 200;
  */
 export function templateAnswer(input: AgentInput): Answer {
   const option = input.options[0]!;
-  const assembled = assembleTemplate(input, option);
+  // Labels may carry untrusted token names: return the cleaned text the checks validate.
+  const assembled = cleanText(assembleTemplate(input, option));
   const ok =
     assembled.length <= MAX_EXPLANATION_CHARS &&
     checkCitations(assembled, input.facts).length === 0;

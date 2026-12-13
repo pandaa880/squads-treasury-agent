@@ -50,7 +50,7 @@ async function runLive(record: boolean): Promise<Score[]> {
   for (const scenario of loadScenarios()) {
     const { llm: capturing, replies } = capture(llm);
     const result = await explain(scenario.input, capturing);
-    const score = scoreResult(scenario, result, "live", { firstReply: replies[0] ?? "" });
+    const score = scoreResult(scenario, result, "live", { replies });
     scores.push(score);
     if (record && score.pass) saveRecording(scenario.name, settings.model, replies, result);
   }
