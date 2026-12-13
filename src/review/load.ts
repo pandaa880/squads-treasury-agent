@@ -133,8 +133,15 @@ export async function loadPendingProposals(
   );
 }
 
+/**
+ * null only when there is no proposal account (a transaction may exist without one). An account that
+ * is there but not a Squads Proposal (other owner or discriminator) is Unreadable, never skipped: a
+ * hostile RPC must not be able to hide a proposal by mislabelling it.
+ */
 function decodeProposal(info: Info): { status: ProposalStatus; approvals: number } | null {
-  if (!info || !isSquads(info, generated.proposalDiscriminator)) return null;
+  if (!info) return null;
+  if (!isSquads(info, generated.proposalDiscriminator))
+    return { status: "Unreadable", approvals: 0 };
   try {
     const [proposal] = accounts.Proposal.fromAccountInfo(info);
     // oxlint-disable-next-line no-underscore-dangle -- SDK discriminant field
