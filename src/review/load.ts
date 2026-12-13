@@ -71,6 +71,13 @@ export type ChainAccounts = { infos: Map<string, Info>; source: Source };
 
 const now = () => new Date().toISOString();
 
+/**
+ * Counts read from RPC are untrusted: caps keep a hostile value from hanging the run. Squads batches
+ * are small; a treasury multisig is far below this many transactions.
+ */
+export const MAX_BATCH_SIZE = 64;
+export const MAX_TRANSACTION_INDEX = 100_000n;
+
 export async function loadMultisig(
   read: AccountReader,
   multisigPda: PublicKey,
@@ -96,6 +103,11 @@ export async function loadMultisig(
  * stale Active proposals are dropped.
  */
 export function proposalIndexes(info: MultisigInfo): bigint[] {
+  if (info.transactionIndex > MAX_TRANSACTION_INDEX) {
+    throw new Error(
+      `multisig transaction index ${info.transactionIndex} is above ${MAX_TRANSACTION_INDEX}: review it by hand`,
+    );
+  }
   const indexes: bigint[] = [];
   for (let i = 1n; i <= info.transactionIndex; i += 1n) indexes.push(i);
   return indexes;
@@ -103,7 +115,10 @@ export function proposalIndexes(info: MultisigInfo): bigint[] {
 
 type BatchHeader = { kind: "batch_header"; vaultIndex: number; size: number };
 
-/** Proposals that can still be approved or executed, with their transactions. */
+/**
+ * Proposals that can still be approved or executed, with their transactions. Draft proposals are
+ * left out: they cannot be approved until activated, and are reviewed on the run after that.
+ */
 export async function loadPendingProposals(
   read: AccountReader,
   multisigPda: PublicKey,
@@ -133,8 +148,15 @@ export async function loadPendingProposals(
   );
 }
 
+/**
+ * null only when there is no proposal account (a transaction may exist without one). An account that
+ * is there but not a Squads Proposal (other owner or discriminator) is Unreadable, never skipped: a
+ * hostile RPC must not be able to hide a proposal by mislabelling it.
+ */
 function decodeProposal(info: Info): { status: ProposalStatus; approvals: number } | null {
-  if (!info || !isSquads(info, generated.proposalDiscriminator)) return null;
+  if (!info) return null;
+  if (!isSquads(info, generated.proposalDiscriminator))
+    return { status: "Unreadable", approvals: 0 };
   try {
     const [proposal] = accounts.Proposal.fromAccountInfo(info);
     // oxlint-disable-next-line no-underscore-dangle -- SDK discriminant field
@@ -167,6 +189,9 @@ function decodeTransaction(key: PublicKey, info: Info): PendingTransaction | Bat
     }
     if (isSquads(info, generated.batchDiscriminator)) {
       const [batch] = accounts.Batch.fromAccountInfo(info);
+      if (batch.size > MAX_BATCH_SIZE) {
+        return unreadable(`batch size ${batch.size} is above ${MAX_BATCH_SIZE}`);
+      }
       return { kind: "batch_header", vaultIndex: batch.vaultIndex, size: batch.size };
     }
   } catch {

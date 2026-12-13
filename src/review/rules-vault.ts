@@ -185,12 +185,13 @@ function actionFindings(action: VaultAction, ctx: VaultContext): VaultReview {
       return only(...createFindings(action, ctx));
     case "harmless":
       return only();
-    case "other_instruction":
+    case "other_instruction": {
+      const vaultInvolved = touchesVault(ctx, action.accounts);
       return only(
         make(
-          "high",
+          vaultInvolved ? "critical" : "high",
           "unreviewed_instruction",
-          `instruction ${action.tag ?? "?"} of ${short(action.programId)} is not decoded by the review`,
+          `instruction ${action.tag ?? "?"} of ${short(action.programId)} is not decoded by the review${vaultInvolved ? " and uses vault accounts" : ""}`,
           [
             tx("program", action.programId.toBase58()),
             tx("instruction tag", action.tag === null ? "none" : String(action.tag)),
@@ -198,26 +199,29 @@ function actionFindings(action: VaultAction, ctx: VaultContext): VaultReview {
           ],
         ),
       );
+    }
     case "unknown_program": {
-      const touchesVault = action.accounts.some((k) => isVault(ctx, k) || isVaultOwned(ctx, k));
+      const vaultInvolved = touchesVault(ctx, action.accounts);
       return only(
         make(
-          touchesVault ? "critical" : "high",
+          vaultInvolved ? "critical" : "high",
           "unknown_program",
-          `calls an unknown program ${short(action.programId)}${touchesVault ? " with vault accounts (the vault's signature carries into it)" : ""}`,
+          `calls an unknown program ${short(action.programId)}${vaultInvolved ? " with vault accounts (the vault's signature carries into it)" : ""}`,
           [tx("program", action.programId.toBase58()), ...accountFacts(ctx, action.accounts)],
         ),
       );
     }
-    case "unresolved_program":
+    case "unresolved_program": {
+      const vaultInvolved = touchesVault(ctx, action.accounts);
       return only(
         make(
-          "high",
+          vaultInvolved ? "critical" : "high",
           "unresolved_accounts",
-          "an instruction's program could not be resolved",
+          `an instruction's program could not be resolved${vaultInvolved ? " and it uses vault accounts" : ""}`,
           accountFacts(ctx, action.accounts),
         ),
       );
+    }
   }
 }
 
@@ -229,6 +233,11 @@ function finder(ctx: VaultContext) {
     message: ctx.label === "vault transaction" ? message : `${ctx.label}: ${message}`,
     facts,
   });
+}
+
+/** A vault key or a vault-owned token account: the vault's signature or funds are involved. */
+function touchesVault(ctx: VaultContext, keys: Key[]): boolean {
+  return keys.some((k) => isVault(ctx, k) || isVaultOwned(ctx, k));
 }
 
 function accountFacts(ctx: VaultContext, keys: Key[]): Fact[] {

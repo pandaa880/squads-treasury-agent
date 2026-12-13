@@ -151,6 +151,12 @@ humans hold. The spending limit (ADR 0001, section below) is the one capped exce
 A second pair of eyes on every pending proposal, before the second approval. Read-only: it never
 votes. `pnpm devnet:review` prints the findings for the devnet multisig.
 
+Fail-safe rules: an account that is present but mislabelled (another owner or discriminator) is
+reported as unreadable, never skipped; an unreadable proposal still has its transaction reviewed;
+any undecoded or unresolved instruction that uses a vault account is critical; the outflow total
+adds up the priced transfers and states how many could not be priced; counts read from RPC are
+capped (batch size 64, transaction index 100,000). Draft proposals are left out until activated.
+
 ```mermaid
 flowchart LR
   MS[Multisig account] --> IDX["indexes stale+1 .. transactionIndex"]
@@ -665,6 +671,10 @@ type AgentResult = {
 ```
 
 ## Known limits / next
+
+- Proposal review does not report a multisig `configAuthority` (a controlled multisig can change
+  settings without a proposal); ours has none. An SPL Token multisig authority that includes a
+  vault is treated as an outsider.
 
 - The destination token account must exist (setup creates it). D2: check or create it before proposing.
 - Open-proposal detection (invariant 6) must treat `transactionIndex <= staleTransactionIndex` as stale.

@@ -131,6 +131,8 @@ function accountsToRead(d: DecodedMessage): PublicKey[] {
         case "token_burn":
           return [a.account];
         case "unknown_program":
+        case "other_instruction":
+        case "unresolved_program":
           return a.accounts;
         default:
           return [];
@@ -164,7 +166,7 @@ function proposalFindings(
   decoded: DecodedMessage[],
   shared: Shared,
 ): Finding[] {
-  const { transaction, index } = proposal;
+  const { index } = proposal;
   const finding = (
     severity: Finding["severity"],
     kind: Finding["kind"],
@@ -182,16 +184,34 @@ function proposalFindings(
     value: proposal.proposalAccount.toBase58(),
     source: rpcSource("proposal", proposal.fetchedAt),
   };
-  if (proposal.status === "Unreadable") {
-    return [
-      finding(
-        "high",
-        "unreadable_account",
-        "the proposal account failed to decode; review it by hand",
-        [proposalFact],
-      ),
-    ];
-  }
+  // An unreadable proposal is flagged, and its transaction is still reviewed below.
+  const head =
+    proposal.status === "Unreadable"
+      ? [
+          finding(
+            "high",
+            "unreadable_account",
+            "the proposal account failed to decode; review it by hand",
+            [proposalFact],
+          ),
+        ]
+      : [];
+  return [...head, ...transactionFindings(proposal, decoded, shared, finding, proposalFact)];
+}
+
+function transactionFindings(
+  proposal: PendingProposal,
+  decoded: DecodedMessage[],
+  shared: Shared,
+  finding: (
+    severity: Finding["severity"],
+    kind: Finding["kind"],
+    message: string,
+    facts: Finding["facts"],
+  ) => Finding,
+  proposalFact: Finding["facts"][number],
+): Finding[] {
+  const { transaction, index } = proposal;
   if (transaction.kind === "config") {
     const txSource = rpcSource("config_transaction", proposal.fetchedAt);
     return configFindings(transaction.actions, {
@@ -275,8 +295,11 @@ function totalOutflowFinding(
 ): Finding[] {
   const pricing = shared.pricing;
   if (outflows.length < 2 || !pricing || pricing.totalMicroUsd === 0n) return [];
-  if (outflows.some((v) => v === null)) return [];
-  const total = outflows.reduce<bigint>((sum, v) => sum + (v ?? 0n), 0n);
+  // Unpriced transfers can't be valued: judge the priced ones alone and say how many were left out.
+  const priced = outflows.filter((v): v is bigint => v !== null);
+  const unpriced = outflows.length - priced.length;
+  if (priced.length < 2) return []; // one transfer alone is judged by large_transfer
+  const total = priced.reduce((sum, v) => sum + v, 0n);
   if (total * BPS <= shared.policy.maxSingleTransferBps * pricing.totalMicroUsd) return [];
   const share = formatBps(total, pricing.totalMicroUsd);
   const source = pricing.priceSource ?? pricing.totalSource;
@@ -285,7 +308,7 @@ function totalOutflowFinding(
       proposalIndex: index,
       severity: "high",
       kind: "large_outflow_total",
-      message: `${outflows.length} transfers leave the vaults for ${formatMicroUsd(total)} in total, ${share} bps of the treasury (limit ${shared.policy.maxSingleTransferBps} bps)`,
+      message: `${priced.length} priced transfers leave the vaults for ${formatMicroUsd(total)} in total, ${share} bps of the treasury (limit ${shared.policy.maxSingleTransferBps} bps)${unpriced > 0 ? `; ${unpriced} more could not be priced` : ""}`,
       facts: [
         {
           label: "outside transfers",
@@ -299,6 +322,15 @@ function totalOutflowFinding(
           source: pricing.totalSource,
         },
         { label: "share of treasury (bps)", value: share, source: pricing.totalSource },
+        ...(unpriced > 0
+          ? [
+              {
+                label: "outside transfers left out (no price)",
+                value: String(unpriced),
+                source: rpcSource("vault_transaction", source.fetchedAt),
+              },
+            ]
+          : []),
       ],
     },
   ];

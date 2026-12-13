@@ -4,6 +4,7 @@
 // Usage: pnpm devnet:demo-suspicious [transfer|config|both] [member-1|member-2|member-3]
 //   transfer: 90% of vault 0's tUSDC to a fresh outside address (creates its token account)
 //   config:   add that address as a member with every permission and lower the threshold by one
+import { assertDevnet } from "../src/solana/cluster.ts";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import { Keypair, PublicKey } from "@solana/web3.js";
 import * as multisig from "@sqds/multisig";
@@ -20,7 +21,11 @@ if (!/^member-[123]$/.test(memberName))
   throw new Error("proposer must be member-1, member-2 or member-3");
 
 const connection = connect();
+const genesisHash = await assertDevnet(connection); // before loading any member key
 const state = readState();
+if (state.genesisHash && state.genesisHash !== genesisHash) {
+  throw new Error("devnet state was recorded on another cluster: refusing to sign");
+}
 const multisigPda = new PublicKey(requireMultisig(state));
 const member = loadKeypair(memberName);
 // A fresh address nobody keeps the key of: stands in for an attacker's wallet.
