@@ -110,6 +110,8 @@ humans hold. The planned spending limit (ADR 0001) is the one capped exception.
 | `src/policy/risk.ts`          | Alert-only rules: concentration, risky token (trusted issuers), thin liquidity, weak time lock                                                                 |
 | `src/policy/evaluate.ts`      | Pure `evaluate(snapshot, policy, timeLock, now)` → `Plan` (breaches, remedies, `transfersBlocked`)                                                             |
 | `src/squads/read.ts`          | Reads the multisig's time lock                                                                                                                                 |
+| `src/report/render.ts`        | Pure: one run report (JSON, display strings) → static HTML styled with Tailwind utility classes; escapes all text, https-only links, CoinGecko attribution     |
+| `src/report/tailwind.css`     | Tailwind entry (directives only, no hand-written CSS); `pnpm report:css` builds `site/report.css` next to `index.html`                                         |
 | `src/review/load.ts`          | Batched reads: multisig, open proposals + vault/config/batch transactions, lookup tables, touched accounts; owner and discriminator checked                    |
 | `src/review/keys.ts`          | Account keys of a stored vault message, incl. lookup tables; unreadable entries stay `null`                                                                    |
 | `src/review/decode-vault.ts`  | Inner instructions → actions: Token / Token-2022 transfers (incl. with fee), approve, setAuthority, close, burn, mint; System SOL moves and assign; ATA create |
@@ -120,7 +122,7 @@ humans hold. The planned spending limit (ADR 0001) is the one capped exception.
 | `src/review/pricing.ts`       | Treasury total and prices from a snapshot, for the size rule                                                                                                   |
 | `src/demo/suspicious.ts`      | Demo-only builders: vault → outside transfer, add-member + lower-threshold config actions                                                                      |
 | `src/devnet-state.ts`         | Public addresses from setup (`.devnet/state.json`, git-ignored)                                                                                                |
-| `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, `check`, `review`, `propose-suspicious`, CoinGecko fixtures and spec subset                     |
+| `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, `check`, `report:render`, `review`, `propose-suspicious`, CoinGecko fixtures and spec subset    |
 
 ## Proposal review
 
