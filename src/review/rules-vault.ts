@@ -161,7 +161,7 @@ function actionFindings(action: VaultAction, ctx: VaultContext): VaultReview {
     case "confidential_transfer":
       return only(
         make(
-          "high",
+          touchesVault(ctx, action.accounts) ? "critical" : "high",
           "confidential_transfer",
           "uses a Token-2022 confidential-transfer instruction: amounts and destinations cannot be checked",
           accountFacts(ctx, action.accounts),

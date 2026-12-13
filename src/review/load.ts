@@ -76,7 +76,7 @@ const now = () => new Date().toISOString();
  * are small; a treasury multisig is far below this many transactions.
  */
 export const MAX_BATCH_SIZE = 64;
-export const MAX_TRANSACTION_INDEX = 100_000n;
+export const MAX_TRANSACTION_INDEX = 5_000n;
 
 export async function loadMultisig(
   read: AccountReader,
