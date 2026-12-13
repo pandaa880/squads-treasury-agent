@@ -432,6 +432,21 @@ describe("7. untrusted text to Telegram and the report", () => {
     const text = formatRunMessage(sent[0]!.report, { problems: [HOSTILE, HOSTILE, HOSTILE] });
     expect(text.length).toBeLessThanOrEqual(MAX_MESSAGE_CHARS);
   });
+
+  it("many open proposals never push out the report link and the attribution", async () => {
+    const { sent } = await hostileRun();
+    const row = {
+      index: "#9",
+      status: "ignored",
+      url: "https://example.org/p",
+      summary: "x".repeat(140),
+    };
+    const report = { ...sent[0]!.report, proposals: Array.from({ length: 40 }, () => row) };
+    const text = formatRunMessage(report, { reportUrl: "https://example.org/report" });
+    expect(text).toContain("and 30 more (see the report)");
+    expect(text).toContain("https://example.org/report");
+    expect(text).toContain("CoinGecko");
+  });
 });
 
 // ---------------------------------------------------------------------------------------------

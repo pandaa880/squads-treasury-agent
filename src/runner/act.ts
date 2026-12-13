@@ -21,10 +21,15 @@ import { coverage, type OpenProposal, transferKey, transferMemo } from "./idempo
 export type Route = "spending_limit" | "proposal";
 
 /**
- * `ignored`: open proposals touching the same key that don't cover it (unclean or smaller), reported
- * as "decoy or partial proposal #n ignored".
+ * `transfer`: what this run moves or proposes (the shortfall when open proposals already cover part
+ * of the plan). `counted`: those open proposals. `ignored`: open proposals bundled with anything else.
  */
-export type ActResult = { transfer: Transfer; key: string; ignored: bigint[] } & (
+export type ActResult = {
+  transfer: Transfer;
+  key: string;
+  counted: bigint[];
+  ignored: bigint[];
+} & (
   | { kind: "proposed"; index: bigint; signature: string }
   | { kind: "spent"; signature: string }
   | { kind: "already_proposed"; index: bigint }
@@ -98,17 +103,27 @@ export function refusalReason(transfer: Transfer, allowedVaults: readonly number
   return null;
 }
 
-async function actOne(transfer: Transfer, args: ActArgs): Promise<ActResult> {
-  const key = transferKey(transfer);
+async function actOne(planned: Transfer, args: ActArgs): Promise<ActResult> {
+  const key = transferKey(planned);
   // Checked first: the coverage maths below assumes a positive amount.
-  const refused = refusalReason(transfer, args.allowedVaults);
+  const refused = refusalReason(planned, args.allowedVaults);
   if (refused) {
     const error = `refused before sending: ${refused}`;
-    return { transfer, key, ignored: [], kind: "failed", route: "proposal", error };
+    return {
+      transfer: planned,
+      key,
+      counted: [],
+      ignored: [],
+      kind: "failed",
+      route: "proposal",
+      error,
+    };
   }
-  const { covered, ignored } = coverage(transfer, args.open);
-  const base = { transfer, key, ignored };
-  if (covered !== null) return { ...base, kind: "already_proposed", index: covered };
+  const { covered, counted, ignored, shortfall } = coverage(planned, args.open);
+  if (covered !== null)
+    return { transfer: planned, key, counted, ignored, kind: "already_proposed", index: covered };
+  const transfer = shortfall === planned.amount ? planned : partOf(planned, shortfall);
+  const base = { transfer, key, counted, ignored };
   const decision = chooseRoute(transfer, args.limit, {
     ...args.route,
     transfersBlocked: args.plan.transfersBlocked,
@@ -134,4 +149,9 @@ async function actOne(transfer: Transfer, args: ActArgs): Promise<ActResult> {
 
 function errorText(error: unknown): string {
   return redactSecrets(error instanceof Error ? error.message : "unknown error");
+}
+
+/** The part of a planned transfer still to propose; its value scales down (display only, floored). */
+function partOf(t: Transfer, amount: bigint): Transfer {
+  return { ...t, amount, valueMicroUsd: (t.valueMicroUsd * amount) / t.amount };
 }

@@ -126,11 +126,12 @@ describe("act", () => {
     expect(sender.propose).not.toHaveBeenCalled();
   });
 
-  it("proposes anyway past a decoy or partial proposal, and reports it", async () => {
+  it("proposes only the shortfall past a partial proposal, and ignores an unclean one", async () => {
     const open = [cover(2n, volatility, 1n), cover(3n, volatility, volatility.amount, false)];
     const { sender, result } = run({ open, limit: null, plan: plan([volatility]) });
-    expect(await result).toMatchObject([{ kind: "proposed", ignored: [2n, 3n] }]);
+    expect(await result).toMatchObject([{ kind: "proposed", counted: [2n], ignored: [3n] }]);
     expect(sender.propose).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(sender.propose).mock.calls[0]![0].amount).toBe(volatility.amount - 1n);
   });
 
   it("lowers what the limit has left after each spend in the same run", async () => {

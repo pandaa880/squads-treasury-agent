@@ -23,6 +23,13 @@ describe("redactSecrets", () => {
     expect(redactSecrets("[1,2,3,4,5,6,7,8]", env)).toBe("[redacted]");
   });
 
+  it("redacts a path-token RPC URL quoted with or without its trailing slash", () => {
+    const rpc = { SOLANA_RPC_URL: "https://rpc.example/abcdef123456/" } as NodeJS.ProcessEnv;
+    expect(redactSecrets("failed: https://rpc.example/abcdef123456", rpc)).not.toContain(
+      "abcdef123456",
+    );
+  });
+
   it("strips URL credentials and query strings, keeping Explorer cluster links", () => {
     expect(redactSecrets("GET https://user:pass@rpc.example.com/x failed", {})).toBe(
       "GET https://[redacted]@rpc.example.com/x failed",

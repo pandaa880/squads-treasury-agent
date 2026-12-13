@@ -9,6 +9,7 @@ import { MAX_MESSAGE_CHARS } from "./telegram.ts";
 
 export const ATTRIBUTION = "Market data: CoinGecko (onchain API, GeckoTerminal data).";
 const MAX_FINDINGS = 5;
+const MAX_ACTIONS = 10;
 const MAX_PROBLEMS = 5;
 const MAX_PROBLEM_CHARS = 300;
 
@@ -90,13 +91,13 @@ function explanationSection(report: RunReport): string {
 
 function actionsSection(report: RunReport): string {
   if (report.proposals.length === 0) return "Actions: none this run.";
-  return list(
-    "Actions",
-    report.proposals.map((p) => {
-      const ref = p.index === "—" ? "" : ` ${p.index}`;
-      return `${p.status}${ref}: ${p.summary}${p.url ? ` ${p.url}` : ""}`;
-    }),
-  );
+  // Bounded like the problems: many open proposals must not push out the link and attribution.
+  const rows = report.proposals.slice(0, MAX_ACTIONS).map((p) => {
+    const ref = p.index === "—" ? "" : ` ${p.index}`;
+    return `${p.status}${ref}: ${p.summary}${p.url ? ` ${p.url}` : ""}`;
+  });
+  const more = report.proposals.length - rows.length;
+  return list("Actions", more > 0 ? [...rows, `and ${more} more (see the report)`] : rows);
 }
 
 /** Endpoints carry mint lists; the page keeps them in full, the chat message shortens them. */

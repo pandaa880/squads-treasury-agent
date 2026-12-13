@@ -63,6 +63,9 @@ export function buildRunReport(input: ReportInput): RunReport {
       ...modelNote(input.notProposedByModel ?? 0),
       ...input.actions.flatMap((a) => [
         actionRow(a, policy, input.links),
+        ...(a.kind === "already_proposed" ? [] : a.counted).map((index) =>
+          countedRow(index, input.links),
+        ),
         ...a.ignored.map((index) => ignoredRow(index, input.links)),
       ]),
     ],
@@ -93,7 +96,16 @@ function ignoredRow(index: bigint, links: Links): RunReport["proposals"][number]
     index: `#${index}`,
     status: "ignored",
     url: links.proposal(index),
-    summary: `decoy or partial proposal #${index} ignored`,
+    summary: `proposal #${index} ignored: it does more than this transfer`,
+  };
+}
+
+function countedRow(index: bigint, links: Links): RunReport["proposals"][number] {
+  return {
+    index: `#${index}`,
+    status: "counted",
+    url: links.proposal(index),
+    summary: `open proposal #${index} counted; only the rest was proposed`,
   };
 }
 

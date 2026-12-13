@@ -26,7 +26,12 @@ const SAFE_QUERY = /^cluster=(?:devnet|testnet|mainnet-beta)$/;
 export function redactSecrets(text: string, env: NodeJS.ProcessEnv = process.env): string {
   let out = text;
   for (const value of secretValues(env)) {
-    for (const form of new Set([value, encodeURIComponent(value), compact(value)])) {
+    for (const form of new Set([
+      value,
+      encodeURIComponent(value),
+      compact(value),
+      ...urlParts(value),
+    ])) {
       out = out.replaceAll(form, MARK);
     }
   }
@@ -56,4 +61,20 @@ function secretValues(env: NodeJS.ProcessEnv): string[] {
 /** The keypair JSON may appear without its whitespace. */
 function compact(value: string): string {
   return value.replaceAll(/\s+/g, "");
+}
+
+/**
+ * A URL-valued secret (an RPC URL with the token in its path) may be quoted with or without a
+ * trailing slash: also redact the value without it and each long path segment.
+ */
+function urlParts(value: string): string[] {
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) return [];
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return [];
+  }
+  const segments = url.pathname.split("/").filter((s) => s.length >= MIN_SECRET_LENGTH);
+  return [value.replace(/\/+$/, ""), ...segments].filter((s) => s.length >= MIN_SECRET_LENGTH);
 }

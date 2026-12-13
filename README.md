@@ -107,23 +107,24 @@ agent → Run workflow, with a dry-run switch), then publishes `site/` to GitHub
 secrets once (each command prompts for the value; nothing goes in the repo):
 
 ```sh
-gh secret set COINGECKO_API_KEY
+gh secret set COINGECKO_API_KEY --env production
 gh variable set COINGECKO_API_PLAN --body demo   # or pro
-gh secret set LLM_BASE_URL
-gh secret set LLM_API_KEY
-gh secret set LLM_MODEL
-gh secret set TELEGRAM_BOT_TOKEN
-gh secret set TELEGRAM_CHAT_ID
-gh secret set PROPOSER_KEYPAIR_JSON < ~/.config/treasury-agent/proposer.json
-gh secret set DEVNET_STATE_JSON < .devnet/state.json
-gh secret set SOLANA_RPC_URL
+gh secret set LLM_BASE_URL --env production
+gh secret set LLM_API_KEY --env production
+gh secret set LLM_MODEL --env production
+gh secret set TELEGRAM_BOT_TOKEN --env production
+gh secret set TELEGRAM_CHAT_ID --env production
+gh secret set PROPOSER_KEYPAIR_JSON --env production < ~/.config/treasury-agent/proposer.json
+gh secret set DEVNET_STATE_JSON --env production < .devnet/state.json
+gh secret set SOLANA_RPC_URL --env production
 ```
 
 Then enable Pages with "GitHub Actions" as the source (Settings → Pages). `DEVNET_STATE_JSON` holds
 only public addresses; it replaces the git-ignored `.devnet/state.json` on the runner. Manual runs
-only start on `main`, and only a successful real run (not a dry run) updates the page. Optional:
-add the secrets to the `production` environment instead (`gh secret set NAME --env production`)
-and restrict that environment to `main` under Settings → Environments.
+only start on `main`, and only a successful real run (not a dry run) updates the page. Required:
+put the secrets in the `production` environment (`gh secret set NAME --env production`) and
+restrict that environment to `main` under Settings → Environments, so a branch that edits the
+workflow cannot reach them.
 
 ## Evals
 

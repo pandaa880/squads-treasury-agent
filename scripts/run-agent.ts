@@ -31,13 +31,15 @@ const dryRun = process.argv.includes("--dry-run");
 try {
   process.exitCode = await main();
 } catch (error) {
-  // Setup failed (policy, state, RPC URL…): still tell the members, then fail the job.
+  // Setup failed (policy, state, RPC URL…): tell the members (unless a dry run), then fail the job.
   const message = error instanceof Error ? error.message : "unknown error";
   console.error(redactSecrets(`run failed: ${message}`));
-  await notify(`Squads Treasury Agent run failed before evaluating the policy: ${message}`).catch(
-    (notifyError: unknown) =>
-      console.error(redactSecrets(`notify failed: ${(notifyError as Error).message}`)),
-  );
+  // A dry run sends nothing, not even this.
+  if (!dryRun)
+    await notify(`Squads Treasury Agent run failed before evaluating the policy: ${message}`).catch(
+      (notifyError: unknown) =>
+        console.error(redactSecrets(`notify failed: ${(notifyError as Error).message}`)),
+    );
   process.exitCode = 1;
 }
 

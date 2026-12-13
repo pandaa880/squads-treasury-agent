@@ -236,7 +236,8 @@ the multisig count as outside); every index from 1 is read on each run (fine at 
 `pnpm run:agent [--dry-run]` (`scripts/run-agent.ts` wires the real dependencies into
 `src/runner/run.ts`; the script first runs `pnpm report:css`, so `site/report.css` sits next to the
 page). The cron (`.github/workflows/agent.yml`) runs it every 6 hours, one run at a
-time (concurrency group), and deploys `site/` to GitHub Pages.
+time (concurrency group), and deploys `site/` to GitHub Pages after a successful real run (after a
+failed one the page keeps the last successful run).
 
 Guards on the way out: `act()` re-checks every transfer against the policy's vaults (both ends
 allowlisted, different vaults, u8 indexes, positive amount) before any sender is called, and
@@ -290,12 +291,13 @@ sequenceDiagram
 - **Idempotency (invariant 6).** Key = `mint:fromVault->toVault` (the runway and volatility moves
   never share one). Squads does not store a vault transaction's memo, and any member can write any
   memo, so coverage comes from decoding the open (Active, Approved, Executing) proposals (PR #11
-  loader). An open proposal covers a transfer only if it is a clean vault transaction (only token
-  transfers from its own vault's token account to another listed vault's ATA, plus ATA creation,
-  memo and compute budget) and its summed amount for the key is at least the plan's minus
-  `COVER_TOLERANCE_BPS` (500 = 5%, rounded up in `bigint`; TODO(orchestrator): move to policy.json). Anything else
-  (a 1-unit decoy, a bundle, a batch) is reported as "decoy or partial proposal #n ignored" and the
-  agent proposes anyway, so a member can't block it. The memo carries `treasury-agent <breach> <key>`.
+  loader). Only clean vault transactions count (only token transfers from its own vault's token
+  account to another listed vault's ATA, plus ATA creation, memo and compute budget); their amounts
+  for the key are added up across proposals. At or above the plan's amount minus
+  `COVER_TOLERANCE_BPS` (500 = 5%, rounded up in `bigint`; TODO(orchestrator): move to policy.json)
+  the transfer is covered; below it the agent proposes only the shortfall. So a price move between
+  runs never doubles what moves, and a 1-unit decoy changes the amount by one unit. Unclean ones (a
+  bundle, a batch) are never counted and are reported as ignored. The memo carries `treasury-agent <breach> <key>`.
 - **Routing.** `chooseRoute` with the plan's real `transfersBlocked`; the spending limit is used only
   if it exists on chain and covers the move; otherwise a proposal. Live runs refuse to sign unless
   the RPC is devnet (genesis hash).
@@ -317,7 +319,7 @@ sequenceDiagram
   `DEVNET_STATE_JSON` replaces `.devnet/state.json` (public addresses).
 
 ```ts
-type ActResult = { transfer: Transfer; key: string } & (
+type ActResult = { transfer: Transfer; key: string; counted: bigint[]; ignored: bigint[] } & (
   | { kind: "proposed"; index: bigint; signature: string }
   | { kind: "spent"; signature: string }
   | { kind: "already_proposed"; index: bigint }

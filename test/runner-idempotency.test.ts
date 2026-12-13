@@ -72,10 +72,16 @@ describe("coverage tolerance (default 5%)", () => {
     expect(coverThreshold(101n, 500n)).toBe(96n); // 95.95 → 96
   });
 
-  it("96% covers, 94% doesn't, 1 unit doesn't", () => {
-    expect(coverage(t, open(960_000n))).toEqual({ covered: 1n, ignored: [] });
-    expect(coverage(t, open(940_000n))).toEqual({ covered: null, ignored: [1n] });
-    expect(coverage(t, open(1n))).toEqual({ covered: null, ignored: [1n] });
+  it("96% covers; below that only the shortfall is left to propose", () => {
+    const counted = { counted: [1n], ignored: [] };
+    expect(coverage(t, open(960_000n))).toEqual({ covered: 1n, ...counted, shortfall: 0n });
+    expect(coverage(t, open(940_000n))).toEqual({ covered: null, ...counted, shortfall: 60_000n });
+    expect(coverage(t, open(1n))).toEqual({ covered: null, ...counted, shortfall: 999_999n });
+  });
+
+  it("adds up several open proposals, so a price move between runs never doubles the move", () => {
+    const both = [...open(600_000n), { ...open(380_000n)[0]!, index: 2n }];
+    expect(coverage(t, both)).toMatchObject({ covered: 1n, counted: [1n, 2n], shortfall: 0n });
   });
 });
 
@@ -97,16 +103,16 @@ describe("readOpenProposals + coverage", () => {
     );
     const open = await readOpenProposals(chain.read, chain.multisigPda, [0, 1]);
     expect(open).toEqual([{ index: 1n, clean: true, amounts: new Map([[key(1, 0), AMOUNT]]) }]);
-    expect(coverage(plan(1, 0), open)).toEqual({ covered: 1n, ignored: [] });
+    expect(coverage(plan(1, 0), open)).toMatchObject({ covered: 1n, shortfall: 0n });
   });
 
-  it("a smaller (decoy) proposal does not cover the plan", async () => {
+  it("a smaller (decoy) proposal only lowers what is left to propose", async () => {
     const chain = new FakeChain();
     chain.setMultisig({ threshold: 2, transactionIndex: 1 });
     chain.setProposal(1, "Active");
     chain.setVaultTransaction(1, 0, message(chain, 0, transferIx(chain, 0, chain.vault(1), 1n)));
     const open = await readOpenProposals(chain.read, chain.multisigPda, [0, 1]);
-    expect(coverage(plan(0, 1), open)).toEqual({ covered: null, ignored: [1n] });
+    expect(coverage(plan(0, 1), open)).toMatchObject({ covered: null, shortfall: AMOUNT - 1n });
   });
 
   it("sums several transfers of the same key in one clean proposal", async () => {
@@ -145,7 +151,12 @@ describe("readOpenProposals + coverage", () => {
     );
     const open = await readOpenProposals(chain.read, chain.multisigPda, [0, 1]);
     expect(open[0]!.clean).toBe(false);
-    expect(coverage(plan(0, 1), open)).toEqual({ covered: null, ignored: [1n] });
+    expect(coverage(plan(0, 1), open)).toEqual({
+      covered: null,
+      counted: [],
+      ignored: [1n],
+      shortfall: AMOUNT,
+    });
   });
 
   it("only counts transfers out of the proposal's own vault token account", async () => {

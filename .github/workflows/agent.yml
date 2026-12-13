@@ -28,7 +28,8 @@ jobs:
     if: ${{ github.event_name == 'schedule' || github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Optional: keep the secrets in this environment and restrict it to main (Settings → Environments).
+    # Required setup: keep the secrets in this environment and restrict it to main (Settings →
+    # Environments), so a branch that edits this file cannot reach them.
     environment: production
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -56,7 +57,8 @@ jobs:
           LLM_MODEL: ${{ secrets.LLM_MODEL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          PROPOSER_KEYPAIR_JSON: ${{ secrets.PROPOSER_KEYPAIR_JSON }}
+          # A dry run never signs, so it never gets the agent key.
+          PROPOSER_KEYPAIR_JSON: ${{ inputs.dry_run != true && secrets.PROPOSER_KEYPAIR_JSON || '' }}
           DEVNET_STATE_JSON: ${{ secrets.DEVNET_STATE_JSON }}
           SOLANA_RPC_URL: ${{ secrets.SOLANA_RPC_URL }}
         run: |
@@ -67,7 +69,8 @@ jobs:
             pnpm run:agent
           fi
 
-      # Only a successful, real run replaces the public page (index.html, report.json, report.css).
+      # Only a successful, real run replaces the public page (index.html, report.json, report.css):
+      # after a failed run the page keeps showing the last successful one.
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         if: ${{ success() && inputs.dry_run != true }}
         with:

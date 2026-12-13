@@ -37,8 +37,17 @@ export type OpenProposal = {
   amounts: Map<string, bigint>;
 };
 
-/** The open proposal covering a transfer, if any, and the ones touching its key that don't. */
-export type Coverage = { covered: bigint | null; ignored: bigint[] };
+/**
+ * How open proposals cover a transfer. `counted`: clean ones for the same key, added up;
+ * `covered`: the first of them when together they reach the threshold; `shortfall`: what is left
+ * to propose (0 when covered); `ignored`: unclean ones (bundled with anything else).
+ */
+export type Coverage = {
+  covered: bigint | null;
+  counted: bigint[];
+  ignored: bigint[];
+  shortfall: bigint;
+};
 
 export function transferKey(t: TransferKeyInput): string {
   return `${t.mint}:${t.fromVault}->${t.toVault}`;
@@ -50,9 +59,10 @@ export function transferMemo(t: TransferKeyInput & { breach: BreachKind }): stri
 }
 
 /**
- * Invariant 6 without letting a member block the agent: an open proposal covers a transfer only if
- * it is clean and moves at least the planned amount (less `COVER_TOLERANCE_BPS`) for the same key. Decoys (1 base unit, or a
- * transfer bundled with something else) are reported and the agent proposes anyway.
+ * Invariant 6 without letting a member block the agent: clean open proposals for the same key are
+ * added up. Together at or above the plan (less `COVER_TOLERANCE_BPS`) they cover it; otherwise the
+ * agent proposes only the shortfall, so a price move between runs never doubles what moves and a
+ * 1-unit decoy changes the amount by 1 unit. Unclean proposals are reported and never counted.
  */
 export function coverage(
   t: TransferKeyInput & { amount: bigint },
@@ -62,10 +72,14 @@ export function coverage(
   const key = transferKey(t);
   const enough = coverThreshold(t.amount, toleranceBps);
   const touching = open.filter((p) => p.amounts.has(key));
-  const full = touching.find((p) => p.clean && p.amounts.get(key)! >= enough);
+  const clean = touching.filter((p) => p.clean);
+  const openAmount = clean.reduce((sum, p) => sum + p.amounts.get(key)!, 0n);
+  const covered = clean.length > 0 && openAmount >= enough ? clean[0]!.index : null;
   return {
-    covered: full?.index ?? null,
-    ignored: touching.filter((p) => p !== full).map((p) => p.index),
+    covered,
+    counted: clean.map((p) => p.index),
+    ignored: touching.filter((p) => !p.clean).map((p) => p.index),
+    shortfall: covered === null ? t.amount - openAmount : 0n,
   };
 }
 
