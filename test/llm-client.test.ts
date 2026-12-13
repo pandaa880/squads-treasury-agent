@@ -22,7 +22,8 @@ const slowBody = () =>
   Promise.resolve({
     ok: true,
     status: 200,
-    json: () => Promise.reject(Object.assign(new Error("aborted"), { name: "TimeoutError" })),
+    headers: new Headers(),
+    text: () => Promise.reject(Object.assign(new Error("aborted"), { name: "TimeoutError" })),
   } as unknown as Response);
 
 function fakeFetch(...steps: (Response | (() => Promise<Response>))[]) {

@@ -6,6 +6,9 @@
  */
 import { type LlmSettings, llmSettings } from "../config.ts";
 
+/** A chat reply is a few KB; anything far larger is hostile or broken. */
+const MAX_REPLY_BYTES = 256 * 1024;
+
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 
 /** What the agent needs from a model: messages in, raw text out. Fakes implement this in tests. */
@@ -66,9 +69,16 @@ export function createLlmClient(options: LlmClientOptions): Llm {
       await res.body?.cancel().catch(() => undefined);
       return { retryable: res.status === 429 || res.status >= 500, error: `LLM ${res.status}` };
     }
+    if (Number(res.headers.get("content-length") ?? 0) > MAX_REPLY_BYTES) {
+      await res.body?.cancel().catch(() => undefined);
+      return { retryable: false, error: "LLM reply is too large" };
+    }
     let body: unknown;
     try {
-      body = await res.json();
+      const text = await res.text();
+      if (text.length > MAX_REPLY_BYTES)
+        return { retryable: false, error: "LLM reply is too large" };
+      body = JSON.parse(text);
     } catch (error) {
       return isTimeout(error)
         ? { retryable: true, error: "LLM reply timed out" }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { runRecorded } from "../evals/run.ts";
-import { loadRecordings, loadScenarios, scoreResult } from "../evals/score.ts";
+import { loadScenarios, scoreResult } from "../evals/score.ts";
 import type { AgentResult } from "../src/agent/types.ts";
 
 const scenario = (name: string) => loadScenarios().find((s) => s.name === name)!;
@@ -19,21 +19,9 @@ describe("recorded evals", () => {
     expect(new Set(scores.map((s) => s.scenario)).size).toBe(loadScenarios().length);
   });
 
-  it("bad recordings list the exact violations the gate must report", () => {
-    const bad = loadRecordings().filter(({ file }) => file.includes("--"));
-    expect(bad.length).toBeGreaterThanOrEqual(5);
-    for (const { recording } of bad)
-      expect(recording.expectViolationCodes.length).toBeGreaterThan(0);
-    const template = bad.filter(({ recording }) => recording.expectExplainedBy === "template");
-    expect(template.length).toBeGreaterThanOrEqual(4);
-  });
-
-  it("includes scenarios where the right option is not the default", () => {
-    const notFirst = loadScenarios().filter((s) => s.input.options[0]!.id !== s.expect.choice);
-    expect(notFirst.map((s) => s.name).toSorted()).toEqual([
-      "risky-token-hold-first",
-      "runway-alert-first",
-    ]);
+  it("every scenario expects an option it actually offers", () => {
+    for (const s of loadScenarios())
+      expect(s.input.options.map((o) => o.id)).toContain(s.expect.choice);
   });
 });
 

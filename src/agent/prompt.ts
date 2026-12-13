@@ -84,7 +84,7 @@ function sanitize(detail: string): string {
 export function dataBlock(input: AgentInput): string {
   const data = {
     facts: input.facts.map(({ id, label, value }) => ({ id, label, value })),
-    breaches: input.breaches,
+    breaches: input.breaches.map(({ id, kind, factIds }) => ({ id, kind, factIds })),
     options: input.options.map(({ id, kind, summary }) => ({ id, kind, summary })),
   };
   return JSON.stringify(data, null, 2).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");
