@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MAX_BATCH_SIZE, MAX_TRANSACTION_INDEX, proposalIndexes } from "../src/review/load.ts";
 import {
   AuthorityType,
   createApproveInstruction,
@@ -201,7 +202,8 @@ describe("which proposals are read", () => {
       [1n, "Unreadable"],
       [2n, "Active"],
     ]);
-    expect(kinds(reviews[0]!)).toEqual(["high:unreadable_account"]);
+    // The proposal is flagged and its transaction is still reviewed (here: also unreadable).
+    expect(kinds(reviews[0]!)).toEqual(["high:unreadable_account", "high:unsupported_transaction"]);
   });
 
   it("refuses an account that is not a Squads multisig", async () => {
@@ -528,11 +530,11 @@ describe("SOL movements", () => {
     ]);
   });
 
-  it("flags an undecoded System instruction (high)", async () => {
+  it("flags an undecoded System instruction on a vault account (critical)", async () => {
     const chain = chainWith();
     const allocate = SystemProgram.allocate({ accountPubkey: chain.vault(0), space: 10 });
     expect(kinds(await reviewOne(chain, vaultMessage(chain, allocate)))).toEqual([
-      "high:unreviewed_instruction",
+      "critical:unreviewed_instruction",
     ]);
   });
 });
@@ -597,6 +599,39 @@ describe("transfer size", () => {
     });
   });
 
+  it("still adds up the priced outflows when another outside transfer has no price", async () => {
+    const chain = chainWith();
+    const [a, b, c] = [someone(), someone(), someone()];
+    const unpricedMint = Keypair.generate().publicKey;
+    chain.setTokenAccount(ata(a), { mint, owner: a });
+    chain.setTokenAccount(ata(b), { mint, owner: b });
+    const cAta = getAssociatedTokenAddressSync(unpricedMint, c);
+    chain.setTokenAccount(cAta, { mint: unpricedMint, owner: c });
+    const unpriced = createTransferCheckedInstruction(
+      getAssociatedTokenAddressSync(unpricedMint, chain.vault(0), true),
+      unpricedMint,
+      cAta,
+      chain.vault(0),
+      WHOLE,
+      DECIMALS,
+    );
+    const r = await reviewOne(
+      chain,
+      vaultMessage(
+        chain,
+        checkedTo(chain, ata(a), 6_000n * WHOLE),
+        checkedTo(chain, ata(b), 6_000n * WHOLE),
+        unpriced,
+      ),
+    );
+    const total = r.findings.find((f) => f.kind === "large_outflow_total");
+    expect(total?.message).toContain("1 more could not be priced");
+    expect(Object.fromEntries(total!.facts.map((f) => [f.label, f.value]))).toMatchObject({
+      "total value (USD)": "$12,000.00",
+      "outside transfers left out (no price)": "1",
+    });
+  });
+
   it("reports a transfer as unpriced without a snapshot (info)", async () => {
     const chain = chainWith();
     const r = await reviewOne(chain, ownTransfer(chain), { withPricing: null });
@@ -619,6 +654,29 @@ describe("transfer size", () => {
       withPricing: pricing({ byMint: new Map() }),
     });
     expect(r.findings[0]!.message).toContain("no price for this token");
+  });
+});
+
+describe("untrusted counts from RPC are capped", () => {
+  it("refuses an implausible transaction index and marks an oversized batch unreadable", async () => {
+    expect(() =>
+      proposalIndexes({
+        threshold: 2,
+        timeLock: 0,
+        transactionIndex: MAX_TRANSACTION_INDEX + 1n,
+        staleTransactionIndex: 0n,
+        source: { endpoint: "rpc:multisig", fetchedAt: "t" },
+      }),
+    ).toThrow(/above/);
+    const chain = chainWith();
+    chain.setProposal(1, "Active");
+    chain.setBatch(
+      1,
+      0,
+      Array.from({ length: MAX_BATCH_SIZE + 1 }, () => null),
+    );
+    const [r] = await review(chain, pricing());
+    expect(kinds(r!)).toEqual(["high:unsupported_transaction"]);
   });
 });
 
@@ -709,11 +767,11 @@ describe("control of token accounts", () => {
     ]);
   });
 
-  it("flags any undecoded token instruction (high)", async () => {
+  it("flags any undecoded token instruction on a vault account (critical)", async () => {
     const chain = chainWith();
     const ix = createSyncNativeInstruction(ata(chain.vault(0)));
     expect(kinds(await reviewOne(chain, vaultMessage(chain, ix)))).toEqual([
-      "high:unreviewed_instruction",
+      "critical:unreviewed_instruction",
     ]);
   });
 });
