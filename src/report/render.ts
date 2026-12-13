@@ -76,8 +76,10 @@ const TH = "px-2 py-2 text-left font-medium sm:px-3";
 const TD = "px-2 py-2 align-top sm:px-3";
 
 /** Escape every string from the report: `& < > " '`. Call on any untrusted value. */
+/** HTML-escapes, and drops format characters (bidi overrides, zero-width) that could reorder text. */
 function esc(value: string): string {
   return value
+    .replace(/\p{Cf}/gu, "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
