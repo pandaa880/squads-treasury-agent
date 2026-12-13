@@ -65,6 +65,21 @@ describe("parseRunReport", () => {
       ".holdings[0].vault",
     ],
     [
+      "holding.vault is negative",
+      () => mutate((r) => ((r.holdings as Record<string, unknown>[])[0].vault = -1)),
+      ".holdings[0].vault",
+    ],
+    [
+      "holding.vault is not a whole number",
+      () => mutate((r) => ((r.holdings as Record<string, unknown>[])[0].vault = 0.5)),
+      ".holdings[0].vault",
+    ],
+    [
+      "holding.vault is above 255",
+      () => mutate((r) => ((r.holdings as Record<string, unknown>[])[0].vault = 256)),
+      ".holdings[0].vault",
+    ],
+    [
       "holding.symbol is not a string",
       () => mutate((r) => ((r.holdings as Record<string, unknown>[])[0].symbol = 1)),
       ".holdings[0].symbol",

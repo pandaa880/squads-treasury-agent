@@ -1,6 +1,7 @@
 import type { ReportSource, RunReport } from "./types.ts";
 
-const COINGECKO_API_URL = "https://www.coingecko.com/en/api";
+/** CoinGecko attribution guide: "Powered by Coingecko API" linking here, close to the data. */
+const COINGECKO_API_URL = "https://www.coingecko.com/en/api/";
 
 /** Stylesheet built by `pnpm report:css` (Tailwind CLI), next to index.html. */
 export const STYLESHEET_HREF = "report.css";
@@ -48,11 +49,12 @@ export const BADGE_CLASSES: Readonly<Record<string, string>> = {
   // cluster
   devnet: TONE.violet,
   "mainnet-beta": TONE.emerald,
-  // proposal status
-  Active: NEUTRAL_BADGE_CLASS,
+  // proposal status (Squads v4 ProposalStatus): approved/executing are one step from moving funds
   Draft: NEUTRAL_BADGE_CLASS,
-  Voting: NEUTRAL_BADGE_CLASS,
-  Executed: NEUTRAL_BADGE_CLASS,
+  Active: NEUTRAL_BADGE_CLASS,
+  Approved: TONE.amber,
+  Executing: TONE.amber,
+  Executed: TONE.emerald,
   Rejected: NEUTRAL_BADGE_CLASS,
   Cancelled: NEUTRAL_BADGE_CLASS,
 };
@@ -95,6 +97,26 @@ function linkOrText(url: string): string {
     return esc(url);
   }
   return `<a class="${LINK}" href="${esc(url)}" rel="noopener noreferrer">${esc(url)}</a>`;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const pad2 = (n: number): string => String(n).padStart(2, "0");
+
+/**
+ * An ISO timestamp as readable UTC ("12 Dec 2026, 03:11:28 UTC") inside <time datetime>.
+ * Anything that is not a full ISO date-time is shown as-is (escaped).
+ */
+export function timeHtml(iso: string): string {
+  const ms = /^\d{4}-\d{2}-\d{2}T/.test(iso) ? Date.parse(iso) : Number.NaN;
+  if (Number.isNaN(ms)) return esc(iso);
+  const d = new Date(ms);
+  const text = `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())} UTC`;
+  return `<time datetime="${esc(d.toISOString())}">${text}</time>`;
+}
+
+/** Attribution line placed right below CoinGecko-sourced data (attribution guide). */
+function attributionHtml(): string {
+  return `<p class="mt-2 text-xs/5 ${MUTED}">Powered by <a class="${LINK}" href="${COINGECKO_API_URL}" rel="noopener noreferrer">CoinGecko API</a></p>`;
 }
 
 function badge(label: string, kind: string): string {
@@ -143,7 +165,7 @@ function sourcesHtml(sources: ReportSource[]): string {
   const items = sources
     .map(
       (s) =>
-        `<li><span class="font-mono wrap-anywhere">${esc(s.endpoint)}</span> <span class="whitespace-nowrap">· fetched ${esc(s.fetchedAt)}</span></li>`,
+        `<li><span class="font-mono wrap-anywhere">${esc(s.endpoint)}</span> <span class="whitespace-nowrap">· fetched ${timeHtml(s.fetchedAt)}</span></li>`,
     )
     .join("\n");
   return `<ul class="mt-1.5 space-y-1 text-xs/5 ${MUTED}">${items}</ul>`;
@@ -157,7 +179,7 @@ function breachesHtml(breaches: RunReport["breaches"]): string {
         `<li class="py-2.5 first:pt-0 last:pb-0"><p class="max-w-prose ${TEXT}"><strong class="font-semibold">${esc(b.kind)}</strong>: ${esc(b.text)}</p>${sourcesHtml(b.sources)}</li>`,
     )
     .join("\n");
-  return `<ul class="${LIST}">${items}</ul>`;
+  return `<ul class="${LIST}">${items}</ul>${attributionHtml()}`;
 }
 
 function planHtml(remedies: RunReport["remedies"], transfersBlocked: boolean): string {
@@ -225,7 +247,7 @@ export function renderReport(report: RunReport): string {
 <body class="font-sans text-base/7 text-zinc-900 antialiased selection:bg-sky-200 selection:text-zinc-950 dark:text-zinc-100 dark:selection:bg-sky-800 dark:selection:text-white">
 <main class="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
 <header class="border-b border-zinc-200 pb-6 dark:border-zinc-800">
-  <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm ${MUTED}">${badge(report.cluster, report.cluster)} <span>Generated ${esc(report.generatedAt)}</span></p>
+  <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm ${MUTED}">${badge(report.cluster, report.cluster)} <span>Generated ${timeHtml(report.generatedAt)}</span></p>
   <h1 class="mt-3 text-2xl/8 font-semibold tracking-tight text-balance wrap-anywhere text-zinc-950 sm:text-3xl/9 dark:text-white">${esc(report.multisigLabel)}</h1>
   ${summaryHtml(report)}
 </header>
@@ -240,10 +262,9 @@ ${section("explanation", "Agent explanation", explanationHtml(report.explanation
 
 ${section("proposals", "Proposals", proposalsHtml(report.proposals))}
 
-${section("holdings", "Holdings", `${holdingsHtml(report.holdings)}\n  ${devnetNote}`)}
+${section("holdings", "Holdings", `${holdingsHtml(report.holdings)}${report.holdings.length > 0 ? attributionHtml() : ""}\n  ${devnetNote}`)}
 
 <footer class="mt-12 space-y-1 border-t border-zinc-200 pt-6 text-sm dark:border-zinc-800">
-  <p><a class="${LINK}" href="${COINGECKO_API_URL}" rel="noopener noreferrer">Data provided by CoinGecko</a></p>
   <p class="${MUTED}">The agent can only propose. Members approve in Squads.</p>
 </footer>
 </main>
