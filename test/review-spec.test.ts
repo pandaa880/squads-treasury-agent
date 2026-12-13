@@ -511,21 +511,21 @@ describe("address lookup tables", () => {
   });
 });
 
-describe("config actions relative to current settings", () => {
-  async function reviewConfig(
-    actions: multisig.generated.ConfigAction[],
-    current = { threshold: 3, timeLock: 3600 },
-  ) {
-    const chain = chainWith(current.threshold, 1, current.timeLock);
-    chain.setProposal(1, "Active");
-    chain.setConfigTransaction(1, actions);
-    return (await review(chain))[0]!;
-  }
-  const member = (...p: number[]) => ({
-    key: someone(),
-    permissions: Permissions.fromPermissions(p),
-  });
+async function reviewConfig(
+  actions: multisig.generated.ConfigAction[],
+  current = { threshold: 3, timeLock: 3600 },
+) {
+  const chain = chainWith(current.threshold, 1, current.timeLock);
+  chain.setProposal(1, "Active");
+  chain.setConfigTransaction(1, actions);
+  return (await review(chain))[0]!;
+}
+const member = (...p: number[]) => ({
+  key: someone(),
+  permissions: Permissions.fromPermissions(p),
+});
 
+describe("config actions relative to current settings", () => {
   it("flags threshold lowered by one relative to the current value as critical", async () => {
     const r = await reviewConfig([{ __kind: "ChangeThreshold", newThreshold: 2 }]);
     expect(flagged(r, "critical", "threshold_lowered"), describeFindings(r)).toBe(true);
