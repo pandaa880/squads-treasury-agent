@@ -144,14 +144,23 @@ function checkedTo(
   );
 }
 
+function confidentialTransfer(pubkey: PublicKey) {
+  return new TransactionInstruction({
+    programId: TOKEN_2022_PROGRAM_ID,
+    keys: [{ pubkey, isSigner: false, isWritable: true }],
+    data: Buffer.from([27, 7]),
+  });
+}
+
 describe("which proposals are read", () => {
   it("reads every index: drops stale Active ones, keeps stale Approved and Executing", async () => {
     const chain = new FakeChain();
     chain.setMultisig({ threshold: 2, transactionIndex: 7, staleTransactionIndex: 3 });
+    // Index 3 = staleTransactionIndex: an Active proposal there is stale (the boundary).
     const statuses = [
-      "Active",
       "Approved",
       "Executing",
+      "Active",
       "Active",
       "Executed",
       "Rejected",
@@ -162,8 +171,8 @@ describe("which proposals are read", () => {
       chain.setVaultTransaction(i + 1, 0, ownTransfer(chain));
     });
     expect((await review(chain)).map((r) => [r.index, r.status])).toEqual([
-      [2n, "Approved"],
-      [3n, "Executing"],
+      [1n, "Approved"],
+      [2n, "Executing"],
       [4n, "Active"],
     ]);
   });
@@ -755,16 +764,15 @@ describe("control of token accounts", () => {
     ]);
   });
 
-  it("flags a confidential-transfer instruction (high)", async () => {
+  it("flags a confidential transfer: critical on a vault account, high otherwise", async () => {
     const chain = chainWith();
-    const ix = new TransactionInstruction({
-      programId: TOKEN_2022_PROGRAM_ID,
-      keys: [{ pubkey: chain.vault(0), isSigner: true, isWritable: true }],
-      data: Buffer.from([27, 7]),
-    });
-    expect(kinds(await reviewOne(chain, vaultMessage(chain, ix)))).toEqual([
-      "high:confidential_transfer",
-    ]);
+    expect(
+      kinds(await reviewOne(chain, vaultMessage(chain, confidentialTransfer(chain.vault(0))))),
+    ).toEqual(["critical:confidential_transfer"]);
+    const other = chainWith();
+    expect(
+      kinds(await reviewOne(other, vaultMessage(other, confidentialTransfer(someone())))),
+    ).toEqual(["high:confidential_transfer"]);
   });
 
   it("flags any undecoded token instruction on a vault account (critical)", async () => {

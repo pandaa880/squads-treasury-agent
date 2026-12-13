@@ -133,7 +133,7 @@ Fail-safe rules: an account that is present but mislabelled (another owner or di
 reported as unreadable, never skipped; an unreadable proposal still has its transaction reviewed;
 any undecoded or unresolved instruction that uses a vault account is critical; the outflow total
 adds up the priced transfers and states how many could not be priced; counts read from RPC are
-capped (batch size 64, transaction index 100,000). Draft proposals are left out until activated.
+capped (batch size 64, transaction index 5,000; reading is O(transactionIndex) RPC reads). Draft proposals are left out until activated.
 
 ```mermaid
 flowchart LR

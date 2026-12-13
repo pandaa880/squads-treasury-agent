@@ -133,6 +133,7 @@ function accountsToRead(d: DecodedMessage): PublicKey[] {
         case "unknown_program":
         case "other_instruction":
         case "unresolved_program":
+        case "confidential_transfer":
           return a.accounts;
         default:
           return [];
@@ -253,6 +254,7 @@ function transactionFindings(
       index,
       perMessage.flatMap((m) => m.outflows),
       shared,
+      rpcSource("vault_transaction", proposal.fetchedAt),
     ),
   ];
 }
@@ -292,6 +294,7 @@ function totalOutflowFinding(
   index: bigint,
   outflows: (bigint | null)[],
   shared: Shared,
+  txSource: Finding["facts"][number]["source"],
 ): Finding[] {
   const pricing = shared.pricing;
   if (outflows.length < 2 || !pricing || pricing.totalMicroUsd === 0n) return [];
@@ -310,11 +313,8 @@ function totalOutflowFinding(
       kind: "large_outflow_total",
       message: `${priced.length} priced transfers leave the vaults for ${formatMicroUsd(total)} in total, ${share} bps of the treasury (limit ${shared.policy.maxSingleTransferBps} bps)${unpriced > 0 ? `; ${unpriced} more could not be priced` : ""}`,
       facts: [
-        {
-          label: "outside transfers",
-          value: String(outflows.length),
-          source: rpcSource("vault_transaction", source.fetchedAt),
-        },
+        { label: "outside transfers", value: String(outflows.length), source: txSource },
+        { label: "priced outside transfers", value: String(priced.length), source: txSource },
         { label: "total value (USD)", value: formatMicroUsd(total), source },
         {
           label: "treasury value (USD)",
@@ -327,7 +327,7 @@ function totalOutflowFinding(
               {
                 label: "outside transfers left out (no price)",
                 value: String(unpriced),
-                source: rpcSource("vault_transaction", source.fetchedAt),
+                source: txSource,
               },
             ]
           : []),
