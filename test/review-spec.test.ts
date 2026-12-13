@@ -746,10 +746,10 @@ describe("large input", () => {
   });
 });
 
-describe("determinism", () => {
-  const replacer = (k: string, v: unknown) =>
-    k === "fetchedAt" ? "<t>" : typeof v === "bigint" ? v.toString() : v;
+const replacer = (k: string, v: unknown) =>
+  k === "fetchedAt" ? "<t>" : typeof v === "bigint" ? v.toString() : v;
 
+describe("determinism", () => {
   it("returns identical findings in identical order for the same chain state", async () => {
     const chain = chainWith(2, 3);
     const outsider = someone();
