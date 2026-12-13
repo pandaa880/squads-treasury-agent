@@ -65,12 +65,12 @@ function planVolatility(snapshot: Snapshot, policy: Policy, toppedUp: bigint): R
   const volatile = sumValues(nonStable);
   const total = sumValues(holdings);
   const max = policy.operatingVolatileMaxBps;
-  if (total === 0n || volatile * BPS <= max * total) return { breaches: [], transfers: [] };
-
-  // Sized against the vault after the runway top-up, which already lowers the share.
+  // Judged and sized against the vault after the runway top-up, which already lowers the share:
+  // when the top-up alone brings it under the cap there is no volatility breach. The breach still
+  // reports the vault as it is now (the snapshot facts the explanation cites).
   const after = total + toppedUp;
-  const excess =
-    volatile * BPS > max * after ? ceilDiv(volatile * BPS - max * after, BPS - max) : 0n;
+  if (after === 0n || volatile * BPS <= max * after) return { breaches: [], transfers: [] };
+  const excess = ceilDiv(volatile * BPS - max * after, BPS - max);
   const movable = nonStable
     .filter((h) => !isSol(h) && valueOf(h) > 0n)
     .toSorted((a, b) => compareBigint(valueOf(b), valueOf(a)) || a.symbol.localeCompare(b.symbol));
