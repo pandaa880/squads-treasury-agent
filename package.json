@@ -16,7 +16,9 @@
     "coingecko:capture": "node --env-file-if-exists=.env scripts/capture-coingecko-fixtures.ts",
     "coingecko:spec": "node scripts/coingecko-spec-subset.ts",
     "snapshot": "node --env-file-if-exists=.env scripts/snapshot.ts",
-    "devnet:check": "node --env-file-if-exists=.env scripts/check.ts"
+    "report:render": "pnpm report:css && node scripts/render-report.ts",
+    "devnet:check": "node --env-file-if-exists=.env scripts/check.ts",
+    "report:css": "tailwindcss -i src/report/tailwind.css -o site/report.css --minify"
   },
   "dependencies": {
     "@solana/spl-token": "0.4.15",
@@ -24,9 +26,11 @@
     "@sqds/multisig": "2.1.4"
   },
   "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
     "@types/node": "24.19.4",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
+    "tailwindcss": "4.3.5",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   },
