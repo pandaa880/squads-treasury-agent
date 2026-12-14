@@ -75,6 +75,9 @@ export function parseRunReport(input: unknown): RunReport {
       standsFor: asString(h.standsFor, `.holdings[${i}].standsFor`),
       amount: asString(h.amount, `.holdings[${i}].amount`),
       valueUsd: asNullableString(h.valueUsd, `.holdings[${i}].valueUsd`),
+      ...(h.shareBps === undefined
+        ? {}
+        : { shareBps: asBps(h.shareBps, `.holdings[${i}].shareBps`) }),
     };
   });
 
@@ -143,6 +146,7 @@ export function parseRunReport(input: unknown): RunReport {
     explanation,
     proposals,
     reviewFindings,
+    ...(r.vaults === undefined ? {} : { vaults: asArray(r.vaults, ".vaults").map(asVault) }),
     ...(r.issues === undefined ? {} : { issues: asArray(r.issues, ".issues").map(asIssue) }),
     ...(r.facts === undefined ? {} : { facts: asArray(r.facts, ".facts").map(asFact) }),
     ...(r.summary === undefined
@@ -191,6 +195,16 @@ function asIssue(v: unknown, i: number): ReportIssue {
     sentences: asArray(o.sentences, `${p}.sentences`).map((s, j) =>
       asSentence(s, `${p}.sentences[${j}]`),
     ),
+  };
+}
+
+function asVault(v: unknown, i: number): { index: number; name: string; totalUsd: string } {
+  const p = `.vaults[${i}]`;
+  const o = asObject(v, p);
+  return {
+    index: asVaultIndex(o.index, `${p}.index`),
+    name: asString(o.name, `${p}.name`),
+    totalUsd: asString(o.totalUsd, `${p}.totalUsd`),
   };
 }
 

@@ -39,7 +39,11 @@ export type RunReport = {
     standsFor: string;
     amount: string;
     valueUsd: string | null;
+    /** Share of its vault's value, whole basis points; null when unpriced. Absent before D7b. */
+    shareBps?: string | null;
   }[];
+  /** Vault names and totals, for the per-vault holdings view. Absent before D7b. */
+  vaults?: { index: number; name: string; totalUsd: string }[];
   /** `key` identifies the same issue across runs (kind, or kind:symbol); absent in older reports. */
   breaches: { kind: string; key?: string; text: string; sources: ReportSource[] }[];
   remedies: { kind: "transfer" | "alert"; text: string }[];
