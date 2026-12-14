@@ -77,5 +77,12 @@ function urlParts(value: string): string[] {
   }
   // Only token-like segments (long, with a digit): words such as "openai" or "solana" stay.
   const segments = url.pathname.split("/").filter((s) => s.length >= 16 && /\d/.test(s));
-  return [value.replace(/\/+$/, ""), ...segments].filter((s) => s.length >= MIN_SECRET_LENGTH);
+  // Keys in the query ("?api-key=…") or the user info are echoed alone by some SDK errors.
+  // Token-like only (12+ chars with a digit): "?cluster=devnet" must not redact the word "devnet".
+  const extra = [...url.searchParams.values(), decodeURIComponent(url.password)].filter(
+    (s) => s.length >= 12 && /\d/.test(s),
+  );
+  return [value.replace(/\/+$/, ""), ...segments, ...extra].filter(
+    (s) => s.length >= MIN_SECRET_LENGTH,
+  );
 }

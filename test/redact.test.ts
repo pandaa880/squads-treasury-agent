@@ -47,6 +47,15 @@ describe("redactSecrets", () => {
     expect(redactSecrets(explorer, {})).toBe(explorer);
   });
 
+  it("redacts a query-string key echoed alone, but not short query words", () => {
+    const rpc = {
+      SOLANA_RPC_URL: "https://rpc.example/?api-key=secret-key-123&cluster=devnet",
+    } as NodeJS.ProcessEnv;
+    expect(redactSecrets("invalid api-key: secret-key-123 on devnet", rpc)).toBe(
+      "invalid api-key: [redacted] on devnet",
+    );
+  });
+
   it("ignores unset or very short values", () => {
     expect(redactSecrets("a b c", { LLM_API_KEY: "a", COINGECKO_API_KEY: " " })).toBe("a b c");
   });

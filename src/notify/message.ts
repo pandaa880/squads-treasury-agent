@@ -12,6 +12,8 @@ const MAX_FINDINGS = 5;
 const MAX_ACTIONS = 10;
 const MAX_PROBLEMS = 5;
 const MAX_PROBLEM_CHARS = 300;
+const MAX_SUMMARY_CHARS = 200;
+const MAX_URL_CHARS = 300;
 
 export function formatRunMessage(
   report: RunReport,
@@ -24,13 +26,18 @@ export function formatRunMessage(
     findings: findingsSection(report),
     breaches: breachesSection(report),
   };
-  const fixed = [
-    actionsSection(report),
+  const max = extras.maxChars ?? MAX_MESSAGE_CHARS;
+  const fixedWith = (rows: number) => [
+    actionsSection(report, rows),
     list("Run problems", boundedProblems(extras.problems ?? [])),
     extras.reportUrl ? `Report: ${extras.reportUrl}` : "",
     ATTRIBUTION,
   ];
-  const fitted = fit(shrinkable, [header, ...fixed], extras.maxChars ?? MAX_MESSAGE_CHARS);
+  // The report link and the CoinGecko attribution always survive: drop action rows if needed.
+  let rows = MAX_ACTIONS;
+  let fixed = fixedWith(rows);
+  while (rows > 0 && joined([header, ...fixed]).length > max) fixed = fixedWith(--rows);
+  const fitted = fit(shrinkable, [header, ...fixed], max);
   const sections = [header, fitted.findings, fitted.breaches, fitted.explanation, ...fixed];
   return sections.filter((s) => s !== "").join("\n\n");
 }
@@ -89,12 +96,13 @@ function explanationSection(report: RunReport): string {
   return `Explanation (${report.explanation.explainedBy}):\n${report.explanation.text}`;
 }
 
-function actionsSection(report: RunReport): string {
+function actionsSection(report: RunReport, maxRows: number): string {
   if (report.proposals.length === 0) return "Actions: none this run.";
   // Bounded like the problems: many open proposals must not push out the link and attribution.
-  const rows = report.proposals.slice(0, MAX_ACTIONS).map((p) => {
+  const rows = report.proposals.slice(0, maxRows).map((p) => {
     const ref = p.index === "—" ? "" : ` ${p.index}`;
-    return `${p.status}${ref}: ${p.summary}${p.url ? ` ${p.url}` : ""}`;
+    const url = p.url ? ` ${safeText(p.url, MAX_URL_CHARS)}` : "";
+    return `${p.status}${ref}: ${safeText(p.summary, MAX_SUMMARY_CHARS)}${url}`;
   });
   const more = report.proposals.length - rows.length;
   return list("Actions", more > 0 ? [...rows, `and ${more} more (see the report)`] : rows);
@@ -103,6 +111,10 @@ function actionsSection(report: RunReport): string {
 /** Endpoints carry mint lists; the page keeps them in full, the chat message shortens them. */
 function shortEndpoint(endpoint: string): string {
   return endpoint.replaceAll(/[1-9A-HJ-NP-Za-km-z]{32,}(,[1-9A-HJ-NP-Za-km-z]{32,})*/g, "…");
+}
+
+function joined(sections: string[]): string {
+  return sections.filter((s) => s !== "").join("\n\n");
 }
 
 function list(title: string, lines: string[]): string {

@@ -55,7 +55,8 @@ jobs:
           LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
           LLM_MODEL: ${{ secrets.LLM_MODEL }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          # Dry runs send nothing, so they get neither the bot token nor the keypair.
+          TELEGRAM_BOT_TOKEN: ${{ inputs.dry_run != true && secrets.TELEGRAM_BOT_TOKEN || '' }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           # A dry run never signs, so it never gets the agent key.
           PROPOSER_KEYPAIR_JSON: ${{ inputs.dry_run != true && secrets.PROPOSER_KEYPAIR_JSON || '' }}

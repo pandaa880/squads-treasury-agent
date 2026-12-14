@@ -134,6 +134,28 @@ describe("readOpenProposals + coverage", () => {
     expect(coverage(plan(0, 1), open).covered).toBe(1n);
   });
 
+  it("a proposal that moves two tokens is unclean", async () => {
+    const chain = new FakeChain();
+    chain.setMultisig({ threshold: 2, transactionIndex: 1 });
+    chain.setProposal(1, "Active");
+    const other = Keypair.generate().publicKey;
+    const otherIx = createTransferCheckedInstruction(
+      getAssociatedTokenAddressSync(other, chain.vault(0), true),
+      other,
+      getAssociatedTokenAddressSync(other, chain.vault(1), true),
+      chain.vault(0),
+      5n,
+      6,
+    );
+    chain.setVaultTransaction(
+      1,
+      0,
+      message(chain, 0, transferIx(chain, 0, chain.vault(1)), otherIx),
+    );
+    const open = await readOpenProposals(chain.read, chain.multisigPda, [0, 1]);
+    expect(open[0]!.clean).toBe(false);
+  });
+
   it("a transfer bundled with anything else is unclean and ignored", async () => {
     const chain = new FakeChain();
     chain.setMultisig({ threshold: 2, transactionIndex: 1 });

@@ -142,6 +142,15 @@ describe("act", () => {
     expect(sender.spend).toHaveBeenCalledTimes(1);
   });
 
+  it("lowers the limit by the shortfall spent, not the planned amount", async () => {
+    const open = [cover(2n, runway, 500_000_000n)]; // 500 of 1,000 already proposed
+    const second = { ...runway, breach: "operating_volatility" as const, amount: 1_500_000_000n };
+    const sender = fakeSender();
+    const out = await run({ open, plan: plan([runway, second]), sender }).result;
+    // 500 + 1,500 fits the 2,000 cap; counting the planned 1,000 would push the second to a proposal.
+    expect(out.map((a) => a.kind)).toEqual(["spent", "spent"]);
+  });
+
   it("builds routes but sends nothing on a dry run", async () => {
     const { sender, result } = run({ dryRun: true });
     expect(await result).toMatchObject([

@@ -66,8 +66,10 @@ export async function act(args: ActArgs): Promise<ActResult[]> {
   let limit = args.limit ? { ...args.limit } : null;
   for (const transfer of approvedTransfers(args.plan, args.result)) {
     const result = await actOne(transfer, { ...args, limit });
-    if (result.kind === "spent" && limit)
-      limit = spentFrom(limit, transfer.amount, args.route.nowSeconds);
+    // Only what was spent: a partly covered transfer spends its shortfall, not the planned amount.
+    const spends =
+      result.kind === "spent" || (result.kind === "dry_run" && result.route === "spending_limit");
+    if (spends && limit) limit = spentFrom(limit, result.transfer.amount, args.route.nowSeconds);
     out.push(result);
   }
   return out;

@@ -125,6 +125,8 @@ export function openProposals(args: {
         else if (action.kind !== "create_ata" && action.kind !== "harmless") clean = false;
       }
     }
+    // One plain transfer per proposal: a proposal that also moves another token is not ours to count.
+    if (amounts.size > 1) clean = false;
     return amounts.size > 0 ? [{ index: p.index, clean, amounts }] : [];
   });
 }

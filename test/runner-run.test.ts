@@ -150,6 +150,27 @@ describe("formatRunMessage", () => {
   });
 });
 
+describe("formatRunMessage limits", () => {
+  it("keeps the report link and attribution when every action row is long", async () => {
+    const { d, written } = deps();
+    await runAgent(d, { dryRun: false });
+    const long = "x".repeat(1000);
+    const proposals = Array.from({ length: 12 }, (_, i) => ({
+      index: `#${i}`,
+      status: "failed",
+      url: `https://x/${long}`,
+      summary: long,
+    }));
+    const text = formatRunMessage(
+      { ...written[0]!, proposals },
+      { problems: Array(8).fill(long), reportUrl: "https://report.example/" },
+    );
+    expect(text.length).toBeLessThanOrEqual(4000);
+    expect(text).toContain("Report: https://report.example/");
+    expect(text.endsWith(ATTRIBUTION)).toBe(true);
+  });
+});
+
 describe("runAgent failure handling", () => {
   it("a failed spending-limit read still proposes", async () => {
     const { d, sender } = deps({
