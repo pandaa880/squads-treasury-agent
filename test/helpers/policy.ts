@@ -29,6 +29,7 @@ export function testPolicy(overrides: Partial<Policy> = {}): Policy {
     maxPoolShareBps: 500n,
     blockFreezeAuthority: true,
     trustedIssuers: [MINTS.USDC],
+    ownTokens: [],
     maxDataAgeSeconds: 300,
     minTimeLockSeconds: 60,
     ...overrides,

@@ -20,6 +20,7 @@ describe("parsePolicy", () => {
       maxPoolShareBps: 500n,
       blockFreezeAuthority: true,
       trustedIssuers: [MINTS.USDC],
+      ownTokens: [],
       maxDataAgeSeconds: 300,
       minTimeLockSeconds: 60,
     });
@@ -39,6 +40,7 @@ describe("parsePolicy", () => {
     ["blockFreezeAuthority", "yes", /blockFreezeAuthority/],
     ["trustedIssuers", ["not-a-mint"], /trustedIssuers\[0\]/],
     ["trustedIssuers", ["1".repeat(44)], /trustedIssuers\[0\]/], // base58 alphabet, but 44 bytes
+    ["ownTokens", ["not-a-mint"], /ownTokens\[0\]/],
     ["stablecoins", [""], /stablecoins\[0\]/],
     ["stablecoins", ["tUSDC", "tUSDC"], /stablecoins\[1\]/],
     ["stablecoins", [], /stablecoins/],
@@ -58,5 +60,12 @@ describe("parsePolicy", () => {
   it("rejects a non-object", () => {
     expect(() => parsePolicy(null)).toThrow(/policy/);
     expect(() => parsePolicy([])).toThrow(/policy/);
+  });
+});
+
+describe("parsePolicy ownTokens", () => {
+  it("parses a listed own-token price mint", () => {
+    const policy = parsePolicy({ ...example(), ownTokens: [MINTS.JUP] });
+    expect(policy.ownTokens).toEqual([MINTS.JUP]);
   });
 });
