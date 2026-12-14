@@ -153,6 +153,9 @@ sequenceDiagram
   stale, and Active or Approved (`configResumeProblems` in `src/squads/config-proposal.ts`, shared by
   both scripts). Refuses unless the RPC is devnet; exits at once if the time lock already matches.
 - **Effect.** Every later proposal, including the agent's transfer proposals, waits after approval.
+  Changing the time lock also makes every proposal open at that moment stale (Squads bumps
+  `staleTransactionIndex`): pending agent transfers are proposed again on the next run. The script
+  only raises the lock (the policy value is a minimum) and forgets its saved proposal once closed.
   Spending-limit moves are not time-locked by Squads, which is why that route is capped.
 - **Files:** `src/squads/time-lock.ts`, `src/squads/config-proposal.ts`, `scripts/set-time-lock.ts`.
 

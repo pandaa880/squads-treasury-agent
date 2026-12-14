@@ -2,7 +2,11 @@
 // a config proposal with one SetTimeLock action, members approve up to the on-chain threshold,
 // member-1 executes. Resumable like add-spending-limit: the index is saved before the send, and only
 // our own open, non-stale SetTimeLock proposal is ever approved. The agent key is never loaded.
-// After it executes, every later proposal waits that long between approval and execution.
+// After it executes, every later proposal waits that long between approval and execution, and every
+// proposal open at that moment becomes stale (re-propose it). It only ever raises the lock: the
+// policy value is a minimum. With a time lock already above 0, the execute right after the
+// approvals fails (TimeLockNotReleased): rerun once the lock has passed and it resumes the same
+// proposal.
 // Usage: node scripts/set-time-lock.ts
 import * as multisig from "@sqds/multisig";
 import { PublicKey } from "@solana/web3.js";
@@ -17,7 +21,11 @@ import {
   executeConfigInstruction,
   readConfigTransaction,
 } from "../src/squads/spending-limit.ts";
-import { buildSetTimeLockProposal, timeLockResumeProblems } from "../src/squads/time-lock.ts";
+import {
+  buildSetTimeLockProposal,
+  setTimeLockAction,
+  timeLockResumeProblems,
+} from "../src/squads/time-lock.ts";
 import { approve } from "../src/squads/vote.ts";
 
 const connection = connect();
@@ -27,16 +35,15 @@ const multisigPda = new PublicKey(requireMultisig(state));
 const seconds = loadPolicy("policy.json").minTimeLockSeconds;
 
 const current = await readMultisig();
-if (current.timeLock === seconds) {
-  console.log(`time lock already ${seconds} s`);
+if (current.timeLock >= seconds) {
+  console.log(
+    `time lock is ${current.timeLock} s, at least the policy's ${seconds} s: nothing to do`,
+  );
+  clearSaved();
   process.exit(0);
 }
-if (state.timeLock && state.timeLock.seconds !== seconds) {
-  throw new Error(
-    `a saved time-lock proposal is for ${state.timeLock.seconds} s, not ${seconds} s: ` +
-      "cancel it with the members, then clear timeLock in .devnet/state.json",
-  );
-}
+setTimeLockAction(seconds); // validate before any state write or key load
+await dropSavedFor(state.timeLock);
 
 const members = [loadKeypair("member-1"), loadKeypair("member-2"), loadKeypair("member-3")];
 const creator = members[0]!;
@@ -46,6 +53,33 @@ const sig = await sendInstructions(connection, creator, [
   executeConfigInstruction({ multisigPda, transactionIndex, member: creator.publicKey }),
 ]);
 console.log(`executed ${explorerUrl("tx", sig)}: time lock is now ${seconds} s`);
+clearSaved();
+
+/**
+ * A saved proposal for another value: refuse while it is still open (members cancel it first),
+ * forget it once it is closed, so an executed or rejected proposal never blocks later runs.
+ */
+async function dropSavedFor(saved: DevnetState["timeLock"]): Promise<void> {
+  if (!saved || saved.seconds === seconds || !saved.transactionIndex) return;
+  const index = BigInt(saved.transactionIndex);
+  const [proposalPda] = multisig.getProposalPda({ multisigPda, transactionIndex: index });
+  const open =
+    (await connection.getAccountInfo(proposalPda)) !== null &&
+    ["Active", "Approved"].includes(await proposalStatus(connection, proposalPda));
+  if (open) {
+    throw new Error(
+      `open time-lock proposal #${index} is for ${saved.seconds} s, not ${seconds} s: ` +
+        "members cancel or reject it first",
+    );
+  }
+  clearSaved();
+}
+
+function clearSaved(): void {
+  if (!state.timeLock) return;
+  delete state.timeLock;
+  writeState(state);
+}
 
 async function readMultisig() {
   const account = await multisig.accounts.Multisig.fromAccountAddress(connection, multisigPda);

@@ -97,6 +97,7 @@ describe("timeLockResumeProblems (only resume our own open SetTimeLock proposal)
     ["a missing config transaction", { transaction: null }],
     ["another multisig", { transaction: { ...ours, multisig: member } }],
     ["another index", { transaction: { ...ours, index: 6n } }],
+    ["no action", { transaction: { ...ours, actions: [] } }],
     ["an extra action", { transaction: { ...ours, actions: [...ours.actions, ...ours.actions] } }],
     [
       "another action kind",
