@@ -182,6 +182,7 @@ describe("chooseRoute: gaps in the existing coverage", () => {
         l.members.some((m) => m.equals(agent)) &&
         l.mint.toBase58() === t.mint &&
         l.vaultIndex === t.fromVault &&
+        t.fromVault !== t.toVault &&
         dest !== null &&
         l.destinations.some((d) => d.equals(dest)) &&
         t.amount > 0n &&

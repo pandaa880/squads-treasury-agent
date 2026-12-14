@@ -64,7 +64,9 @@ export function connect(): Connection {
 }
 
 export function explorerUrl(kind: "address" | "tx", value: string): string {
-  return `https://explorer.solana.com/${kind}/${encodeURIComponent(value)}?cluster=devnet`;
+  // Addresses and signatures are base58: anything else (".", "/", "?") could change the link.
+  if (!/^[1-9A-HJ-NP-Za-km-z]+$/.test(value)) throw new Error(`not a base58 ${kind}`);
+  return `https://explorer.solana.com/${kind}/${value}?cluster=devnet`;
 }
 
 export type LlmSettings = { baseUrl: string; apiKey: string; model: string };

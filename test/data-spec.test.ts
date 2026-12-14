@@ -436,9 +436,10 @@ type TokenAcct = {
   amount: unknown;
   lying?: boolean;
   unparsed?: boolean;
+  pubkey?: PublicKey;
 };
 type FakeRpc = {
-  lamports?: Record<string, number>;
+  lamports?: Record<string, number | null>;
   mints?: Record<string, number>; // base58 -> decimals; absent = no such account
   tokenAccounts?: Record<string, TokenAcct[]>; // owner base58 -> accounts the RPC returns
 };
@@ -468,7 +469,7 @@ function fakeConnection(rpc: FakeRpc) {
         const ctx = { context: { slot: 1 } };
         switch (method) {
           case "getBalance":
-            return rpc.lamports?.[key] ?? 0;
+            return rpc.lamports && key in rpc.lamports ? rpc.lamports[key] : 0;
           case "getAccountInfo": {
             const decimals = rpc.mints?.[key];
             if (decimals === undefined) return null;
@@ -487,7 +488,7 @@ function fakeConnection(rpc: FakeRpc) {
             return {
               ...ctx,
               value: accounts.map((a) => ({
-                pubkey: Keypair.generate().publicKey,
+                pubkey: a.pubkey ?? Keypair.generate().publicKey,
                 account: {
                   data: a.unparsed
                     ? Buffer.alloc(165)
@@ -531,6 +532,23 @@ const owned = (
 });
 
 describe("readVaultHoldings (RPC is untrusted)", () => {
+  it.each([[null], [1.5], [-1]])(
+    "a SOL balance %j fails the read (never read as $0)",
+    async (bad) => {
+      const connection = fakeConnection({ lamports: { [vaultOf(0).toBase58()]: bad } });
+      await expect(readVaultHoldings(connection, multisigPda, [0], [])).rejects.toThrow(
+        /SOL balance/,
+      );
+    },
+  );
+
+  it("a token listed twice is refused (it would be counted twice)", async () => {
+    const connection = fakeConnection({ mints: { [mintKey.toBase58()]: 6 } });
+    await expect(
+      readVaultHoldings(connection, multisigPda, [0], [token("T", mintKey), token("U", mintKey)]),
+    ).rejects.toThrow(/listed twice/);
+  });
+
   it("reads native SOL on its own: 9 decimals, mint 'native', wrapped-SOL price mint", async () => {
     const connection = fakeConnection({ lamports: { [vaultOf(0).toBase58()]: 1_234_567_891 } });
     const holdings = await readVaultHoldings(connection, multisigPda, [0], []);
@@ -579,6 +597,17 @@ describe("readVaultHoldings (RPC is untrusted)", () => {
       ).rejects.toThrow(/unexpected token account data/);
     },
   );
+
+  it("fails (never over-counts) when the RPC returns the same token account twice", async () => {
+    const same = { ...owned(mintKey, 0, "10"), pubkey: Keypair.generate().publicKey };
+    const connection = fakeConnection({
+      mints: { [mintKey.toBase58()]: 6 },
+      tokenAccounts: { [vaultOf(0).toBase58()]: [same, same] },
+    });
+    await expect(
+      readVaultHoldings(connection, multisigPda, [0], [token("T", mintKey)]),
+    ).rejects.toThrow(/duplicate token account/);
+  });
 
   it("fails (a problem, not a guess) when the mint account does not exist", async () => {
     const connection = fakeConnection({ mints: {} });

@@ -97,6 +97,12 @@ describe("renderReport: hostile strings in every field (gaps beyond the per-fiel
     expect(html).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/);
   });
 
+  it("does not keep control characters raw (C0 and C1)", () => {
+    const html = renderReport(withEverything("a\u0007b\u001Bc\u0085d\u009Be"));
+    // oxlint-disable-next-line no-control-regex -- the point is to find raw control characters
+    expect(html).not.toMatch(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/);
+  });
+
   it("does not keep zero-width characters raw", () => {
     const html = renderReport(withEverything("a\u200Bb\u200Cc\u200Dd\u2060e\uFEFFf"));
     expect(html).not.toMatch(/[\u200B-\u200D\u2060\uFEFF]/);

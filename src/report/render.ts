@@ -86,7 +86,7 @@ const TD = "px-2 py-2 align-top sm:px-3";
  */
 function esc(value: string): string {
   return value
-    .replace(/\p{Cf}/gu, "")
+    .replace(/\p{Cf}|(?![\n\t])\p{Cc}/gu, "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
@@ -102,7 +102,7 @@ function linkOrText(url: string): string {
   } catch {
     return esc(url);
   }
-  if (parsed.protocol !== "https:" || parsed.host === "") {
+  if (parsed.protocol !== "https:" || parsed.hostname === "") {
     return esc(url);
   }
   return `<a class="${LINK}" href="${esc(url)}" rel="noopener noreferrer">${esc(url)}</a>`;

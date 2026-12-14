@@ -28,6 +28,14 @@ export const SOL: TrackedToken = {
 };
 const SOL_DECIMALS = 9;
 
+/** The RPC is untrusted: `BigInt(null)` would read a missing balance as 0 lamports. */
+function solBalance(raw: unknown, vaultIndex: number): bigint {
+  if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw < 0) {
+    throw new Error(`bad SOL balance from RPC for vault ${vaultIndex}`);
+  }
+  return BigInt(raw);
+}
+
 export async function readVaultHoldings(
   connection: Connection,
   multisigPda: PublicKey,
@@ -36,12 +44,13 @@ export async function readVaultHoldings(
 ): Promise<Holding[]> {
   const decimals = new Map<string, number>();
   for (const token of tokens) {
+    if (decimals.has(token.mint)) throw new Error(`token ${token.mint} listed twice`);
     decimals.set(token.mint, (await getMint(connection, new PublicKey(token.mint))).decimals);
   }
   const holdings: Holding[] = [];
   for (const vaultIndex of vaultIndexes) {
     const [vault] = multisig.getVaultPda({ multisigPda, index: vaultIndex });
-    const lamports = BigInt(await connection.getBalance(vault));
+    const lamports = solBalance(await connection.getBalance(vault), vaultIndex);
     holdings.push({ vaultIndex, ...SOL, decimals: SOL_DECIMALS, amount: lamports });
     for (const token of tokens) {
       const amount = await tokenBalance(connection, new PublicKey(token.mint), vault);
@@ -59,7 +68,15 @@ async function tokenBalance(
   const { value } = await connection.getParsedTokenAccountsByOwner(owner, { mint });
   // RPC is untrusted: an account that is not ours (or unparsed) means the read is wrong. Fail the
   // run (alert, no proposal) rather than drop it and under-count the vault.
+  const seen = new Set<string>();
   for (const a of value) {
+    // The same account twice would be counted twice.
+    const key = a.pubkey.toBase58();
+    if (seen.has(key))
+      throw new Error(
+        `duplicate token account from RPC (vault ${owner.toBase58()}, mint ${mint.toBase58()})`,
+      );
+    seen.add(key);
     const info = (a.account.data as { parsed?: { info?: { mint?: unknown; owner?: unknown } } })
       .parsed?.info;
     if (info?.mint !== mint.toBase58() || info?.owner !== owner.toBase58())

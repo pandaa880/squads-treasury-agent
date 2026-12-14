@@ -447,6 +447,14 @@ describe("determinism", () => {
     expect(run(testSnapshot([...SCENARIO.slice(2), ...SCENARIO.slice(0, 2)]))).toEqual(base);
   });
 
+  it("several concentration breaches come out in the same order for any holdings order", () => {
+    const policy = testPolicy({ maxTokenShareBps: 100n });
+    const base = run(testSnapshot(SCENARIO), policy);
+    expect(kinds(base).filter((k) => k === "concentration").length).toBeGreaterThan(1);
+    const swapped = [SCENARIO[1]!, SCENARIO[0]!, ...SCENARIO.slice(2)]; // tBONK before tJUP
+    expect(run(testSnapshot(swapped), policy).breaches).toEqual(base.breaches);
+  });
+
   it("equally valued volatile holdings are tie-broken the same way in every order", () => {
     // tJUP 5,000 = $10,000 and tBONK 500,000,000 = $10,000.
     const holdings = [
@@ -476,7 +484,8 @@ describe("exactness (invariant 8)", () => {
     const v = 2n ** 70n * 2n;
     const b = breach(plan, "operating_volatility");
     expect([b.volatileMicroUsd, b.totalMicroUsd]).toEqual([v, v + 60_000n * USD]);
-    expect(b.shareBps).toBe((v * 10_000n) / (v + 60_000n * USD));
+    // Shown rounded up (never understates the risk), like concentration.
+    expect(b.shareBps).toBe(ceilDiv(v * 10_000n, v + 60_000n * USD));
     const e = ceilDiv(10_000n * v - 3_000n * (v + 60_000n * USD), 7_000n);
     expect(transfers(plan).find((t) => t.breach === "operating_volatility")!.amount).toBe(
       ceilDiv(e, 2n),
