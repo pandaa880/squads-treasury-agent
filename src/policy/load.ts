@@ -21,6 +21,7 @@ const KEYS: (keyof Policy)[] = [
   "maxPoolShareBps",
   "blockFreezeAuthority",
   "trustedIssuers",
+  "ownTokens",
   "maxDataAgeSeconds",
   "minTimeLockSeconds",
 ];
@@ -54,12 +55,17 @@ export function parsePolicy(input: unknown): Policy {
     minGtScore: decimal(raw.minGtScore, "policy.minGtScore"),
     maxPoolShareBps: positiveBps(raw.maxPoolShareBps, "policy.maxPoolShareBps"),
     blockFreezeAuthority: boolean(raw.blockFreezeAuthority, "policy.blockFreezeAuthority"),
-    trustedIssuers: strings(raw.trustedIssuers, "policy.trustedIssuers").map((mint, i) =>
-      isAddress(mint) ? mint : fail(`policy.trustedIssuers[${i}]`, "not a mint address"),
-    ),
+    trustedIssuers: mints(raw.trustedIssuers, "policy.trustedIssuers"),
+    ownTokens: mints(raw.ownTokens, "policy.ownTokens"),
     maxDataAgeSeconds: integer(raw.maxDataAgeSeconds, "policy.maxDataAgeSeconds", 1),
     minTimeLockSeconds: integer(raw.minTimeLockSeconds, "policy.minTimeLockSeconds", 0),
   };
+}
+
+function mints(value: unknown, path: string): string[] {
+  return strings(value, path).map((mint, i) =>
+    isAddress(mint) ? mint : fail(`${path}[${i}]`, "not a mint address"),
+  );
 }
 
 /** Exact check: base58 that decodes to 32 bytes. */

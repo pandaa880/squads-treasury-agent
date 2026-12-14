@@ -17,11 +17,10 @@ const reasons = (snapshot: ReturnType<typeof testSnapshot>, policy = testPolicy(
     b.kind === "risky_token" && b.symbol === "tJUP" ? [b.reason] : [],
   );
 
-describe("ownTokens exemptions", () => {
-  // tJUP is 75% of the treasury: over the 50% concentration cap.
-  const overCap = () =>
-    testSnapshot([holdWhole(0, "tUSDC", 30_000n), holdWhole(1, "tJUP", 45_000n)]);
+// tJUP is 75% of the treasury: over the 50% concentration cap.
+const overCap = () => testSnapshot([holdWhole(0, "tUSDC", 30_000n), holdWhole(1, "tJUP", 45_000n)]);
 
+describe("ownTokens exemptions", () => {
   it("concentration breaches without ownTokens, not with the priceMint listed", () => {
     expect(concentrationBreaches(overCap(), testPolicy())).toMatchObject([{ symbol: "tJUP" }]);
     expect(concentrationBreaches(overCap(), testPolicy(own))).toEqual([]);

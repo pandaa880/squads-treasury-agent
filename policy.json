@@ -9,6 +9,7 @@
   "maxPoolShareBps": 500,
   "blockFreezeAuthority": true,
   "trustedIssuers": ["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"],
+  "ownTokens": [],
   "maxDataAgeSeconds": 300,
   "minTimeLockSeconds": 60
 }
