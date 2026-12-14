@@ -51,6 +51,8 @@ export function createLlmClient(options: LlmClientOptions): Llm {
       }),
       // Also bounds reading the body.
       signal: AbortSignal.timeout(timeoutMs),
+      // Never re-send the prompt and the key to wherever a redirect points.
+      redirect: "error",
     });
   }
 
@@ -73,15 +75,21 @@ export function createLlmClient(options: LlmClientOptions): Llm {
       await res.body?.cancel().catch(() => undefined);
       return { retryable: false, error: "LLM reply is too large" };
     }
-    let body: unknown;
+    let text: string | null;
     try {
-      const text = await readCapped(res, MAX_REPLY_BYTES);
-      if (text === null) return { retryable: false, error: "LLM reply is too large" };
-      body = JSON.parse(text);
+      text = await readCapped(res, MAX_REPLY_BYTES);
     } catch (error) {
+      // A timeout or a connection reset mid-body: same rule as a failed request.
       return isTimeout(error)
         ? { retryable: true, error: "LLM reply timed out" }
-        : { retryable: false, error: "LLM reply is not JSON" };
+        : { retryable: isRetryableError(error), error: `LLM request failed (${errorName(error)})` };
+    }
+    if (text === null) return { retryable: false, error: "LLM reply is too large" };
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return { retryable: false, error: "LLM reply is not JSON" };
     }
     const content = contentOf(body);
     return content === null

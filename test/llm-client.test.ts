@@ -28,6 +28,15 @@ const slowBody = () =>
     }),
   } as unknown as Response);
 
+/** A 200 whose connection resets mid-body. */
+const resetBody = () =>
+  Promise.resolve({
+    ok: true,
+    status: 200,
+    headers: new Headers(),
+    body: new ReadableStream({ pull: () => Promise.reject(new TypeError("terminated")) }),
+  } as unknown as Response);
+
 function fakeFetch(...steps: (Response | (() => Promise<Response>))[]) {
   return vi.fn<typeof fetch>(async () => {
     const step = steps.shift();
@@ -54,6 +63,15 @@ describe("createLlmClient", () => {
     });
     expect(String(init?.body)).not.toContain(KEY);
     expect(init?.signal).toBeInstanceOf(AbortSignal);
+    expect(init?.redirect).toBe("error");
+  });
+
+  it("retries a connection reset while reading the body", async () => {
+    const fetchImpl = fakeFetch(resetBody, reply("ok"));
+    await expect(createLlmClient({ ...SETTINGS, fetchImpl }).complete(MESSAGES)).resolves.toBe(
+      "ok",
+    );
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
   it("waits a jittered backoff before the retry", async () => {
