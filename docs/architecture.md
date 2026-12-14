@@ -48,7 +48,8 @@ Telegram are _planned_ (D3–D4).
 - **Members control vaults together, through proposals.** All vaults share the same members and
   threshold. Vault 0 (operating) and vault 1 (reserve) are our convention, not a program concept.
 - **Our devnet setup:** threshold 2 of 3 humans, the agent with Initiate only, no config authority,
-  rent collector = the agent key, time lock 0 (60 s planned, see the D2 plan).
+  rent collector = the agent key, time lock 0 until members run `pnpm devnet:timelock` (sets the
+  policy's `minTimeLockSeconds`, 60 s; see "Time lock" below).
 
 ```mermaid
 flowchart TB
@@ -89,31 +90,33 @@ humans hold. The spending limit (ADR 0001, section below) is the one capped exce
 
 ## Modules
 
-| Path                          | Role                                                                                                                                                       |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/config.ts`               | Settings, keypair loading (never logged), Explorer links                                                                                                   |
-| `src/money/index.ts`          | Exact price × amount maths: decimal strings → `bigint` micro-USD, bps, USD → base units (round down)                                                       |
-| `src/solana/send.ts`          | Send one v0 transaction (optional lookup tables), confirm, throw on error                                                                                  |
-| `src/squads/permissions.ts`   | `memberAll` (humans), `memberInitiateOnly` (agent)                                                                                                         |
-| `src/squads/transfer.ts`      | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts                                                                               |
-| `src/squads/propose.ts`       | Vault transaction + proposal in one atomic transaction; vault/message check; status                                                                        |
-| `src/squads/vote.ts`          | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)                                                                               |
-| `src/coingecko/client.ts`     | Pro or Demo GET: key only in the header, per-run cache, 429 backoff, 30 s timeout retried once, exact number text                                          |
-| `src/coingecko/parse.ts`      | Runtime checks for the 3 onchain responses; bad fields → missing, never $0                                                                                 |
-| `src/coingecko/market.ts`     | Prices (1 batched call) + risk + liquidity per token, in parallel; failures and null fields → problems                                                     |
-| `src/treasury/balances.ts`    | Vault SOL + SPL balances from RPC; decimals from the mint account                                                                                          |
-| `src/treasury/snapshot.ts`    | Holdings valued at CoinGecko prices + market data + problems (pure builder)                                                                                |
-| `src/treasury/price-mints.ts` | Mainnet mint each devnet test token is priced by                                                                                                           |
-| `src/policy/load.ts`          | `policy.json` → typed `Policy`; every key required, unknown keys rejected, errors name the field                                                           |
-| `src/policy/freshness.ts`     | Snapshot problems → `missing_data`; sources older than `maxDataAgeSeconds` → `stale_data` (block transfers)                                                |
-| `src/policy/rebalance.ts`     | Runway then volatility: breaches + transfer remedies, rounded up, capped by balance, never SOL                                                             |
-| `src/policy/risk.ts`          | Alert-only rules: concentration, risky token (trusted issuers), thin liquidity, weak time lock                                                             |
-| `src/policy/evaluate.ts`      | Pure `evaluate(snapshot, policy, timeLock, now)` → `Plan` (breaches, remedies, `transfersBlocked`)                                                         |
-| `src/squads/read.ts`          | Reads the multisig's time lock                                                                                                                             |
-| `src/report/render.ts`        | Pure: one run report (JSON, display strings) → static HTML styled with Tailwind utility classes; escapes all text, https-only links, CoinGecko attribution |
-| `src/report/tailwind.css`     | Tailwind entry (directives only, no hand-written CSS); `pnpm report:css` builds `site/report.css` next to `index.html`                                     |
-| `src/devnet-state.ts`         | Public addresses from setup (`.devnet/state.json`, git-ignored)                                                                                            |
-| `scripts/*.ts`                | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, `check`, `report:render`, CoinGecko fixtures and spec subset                                |
+| Path                            | Role                                                                                                                                                       |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/config.ts`                 | Settings, keypair loading (never logged), Explorer links                                                                                                   |
+| `src/money/index.ts`            | Exact price × amount maths: decimal strings → `bigint` micro-USD, bps, USD → base units (round down)                                                       |
+| `src/solana/send.ts`            | Send one v0 transaction (optional lookup tables), confirm, throw on error                                                                                  |
+| `src/squads/permissions.ts`     | `memberAll` (humans), `memberInitiateOnly` (agent)                                                                                                         |
+| `src/squads/transfer.ts`        | Pure: build the vault's inner `transferChecked`; allowlist, `bigint` amounts                                                                               |
+| `src/squads/propose.ts`         | Vault transaction + proposal in one atomic transaction; vault/message check; status                                                                        |
+| `src/squads/vote.ts`            | Approve, reject, cancel, execute (human side, demo fallback); close (anyone)                                                                               |
+| `src/coingecko/client.ts`       | Pro or Demo GET: key only in the header, per-run cache, 429 backoff, 30 s timeout retried once, exact number text                                          |
+| `src/coingecko/parse.ts`        | Runtime checks for the 3 onchain responses; bad fields → missing, never $0                                                                                 |
+| `src/coingecko/market.ts`       | Prices (1 batched call) + risk + liquidity per token, in parallel; failures and null fields → problems                                                     |
+| `src/treasury/balances.ts`      | Vault SOL + SPL balances from RPC; decimals from the mint account                                                                                          |
+| `src/treasury/snapshot.ts`      | Holdings valued at CoinGecko prices + market data + problems (pure builder)                                                                                |
+| `src/treasury/price-mints.ts`   | Mainnet mint each devnet test token is priced by                                                                                                           |
+| `src/policy/load.ts`            | `policy.json` → typed `Policy`; every key required, unknown keys rejected, errors name the field                                                           |
+| `src/policy/freshness.ts`       | Snapshot problems → `missing_data`; sources older than `maxDataAgeSeconds` → `stale_data` (block transfers)                                                |
+| `src/policy/rebalance.ts`       | Runway then volatility: breaches + transfer remedies, rounded up, capped by balance, never SOL                                                             |
+| `src/policy/risk.ts`            | Alert-only rules: concentration, risky token (trusted issuers), thin liquidity, weak time lock                                                             |
+| `src/policy/evaluate.ts`        | Pure `evaluate(snapshot, policy, timeLock, now)` → `Plan` (breaches, remedies, `transfersBlocked`)                                                         |
+| `src/squads/read.ts`            | Reads the multisig's time lock                                                                                                                             |
+| `src/squads/config-proposal.ts` | Shared check before members approve a saved config proposal (not stale, ours, open)                                                                        |
+| `src/squads/time-lock.ts`       | Members' `SetTimeLock` config proposal (build + resume check)                                                                                              |
+| `src/report/render.ts`          | Pure: one run report (JSON, display strings) → static HTML styled with Tailwind utility classes; escapes all text, https-only links, CoinGecko attribution |
+| `src/report/tailwind.css`       | Tailwind entry (directives only, no hand-written CSS); `pnpm report:css` builds `site/report.css` next to `index.html`                                     |
+| `src/devnet-state.ts`           | Public addresses from setup (`.devnet/state.json`, git-ignored)                                                                                            |
+| `scripts/*.ts`                  | Devnet setup, propose, vote, `prove-agent-limits`, `snapshot`, `check`, `report:render`, CoinGecko fixtures and spec subset                                |
 
 ## Proposal flow
 
@@ -137,6 +140,24 @@ sequenceDiagram
     A->>S: vaultTransactionAccountsClose (permissionless) → rent back to the agent key
   end
 ```
+
+## Time lock (plan d4b)
+
+- **Why.** With a time lock, an approved proposal waits that many seconds before anyone can execute
+  it, so members can still cancel one they approved by mistake or under a leaked key. The policy's
+  `weak_time_lock` alert fires while the chain's time lock is below `minTimeLockSeconds`.
+- **Set by members only.** `pnpm devnet:timelock`: member-1 creates a config proposal with one
+  `SetTimeLock` action, members approve up to the threshold, member-1 executes. The agent key is
+  never loaded. Same resume rule as the spending limit: the index is saved before sending, and a
+  rerun approves it only if it is still our single `SetTimeLock` action for the policy's value, not
+  stale, and Active or Approved (`configResumeProblems` in `src/squads/config-proposal.ts`, shared by
+  both scripts). Refuses unless the RPC is devnet; exits at once if the time lock already matches.
+- **Effect.** Every later proposal, including the agent's transfer proposals, waits after approval.
+  Changing the time lock also makes every proposal open at that moment stale (Squads bumps
+  `staleTransactionIndex`): pending agent transfers are proposed again on the next run. The script
+  only raises the lock (the policy value is a minimum) and forgets its saved proposal once closed.
+  Spending-limit moves are not time-locked by Squads, which is why that route is capped.
+- **Files:** `src/squads/time-lock.ts`, `src/squads/config-proposal.ts`, `scripts/set-time-lock.ts`.
 
 ## Spending limit (ADR 0001, option B)
 

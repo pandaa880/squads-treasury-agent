@@ -204,6 +204,14 @@ describe("executeConfigInstruction", () => {
     expect(signers).toEqual([member.toBase58(), member.toBase58()]);
     expect(signers).not.toContain(agent.toBase58());
   });
+
+  it("adds no limit account for other config actions (e.g. SetTimeLock)", () => {
+    const base = { multisigPda, transactionIndex: 7n, member };
+    const withLimit = executeConfigInstruction({ ...base, spendingLimitPda: limitPda });
+    const without = executeConfigInstruction(base);
+    expect(without.keys).toHaveLength(withLimit.keys.length - 1);
+    expect(without.keys.some((k) => k.pubkey.equals(limitPda))).toBe(false);
+  });
 });
 
 describe("toSpendingLimitState", () => {
