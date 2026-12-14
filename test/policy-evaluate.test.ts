@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fetchMarket } from "../src/coingecko/market.ts";
-import { shareBps, valueMicroUsd } from "../src/money/index.ts";
+import { ceilDiv, valueMicroUsd } from "../src/money/index.ts";
 import { evaluate } from "../src/policy/evaluate.ts";
 import { valueOf } from "../src/policy/values.ts";
 import type { Breach, BreachKind, Plan, Policy, Transfer } from "../src/policy/types.ts";
@@ -504,7 +504,7 @@ function vault0ShareBps(holdings: Holding[], market = testMarket()): bigint {
   const value = (h: (typeof valued)[number]) => h.valueMicroUsd ?? 0n;
   const total = valued.reduce((sum, h) => sum + value(h), 0n);
   const volatile = valued.filter((h) => h.symbol !== "tUSDC").reduce((s, h) => s + value(h), 0n);
-  return shareBps(volatile, total);
+  return ceilDiv(volatile * 10_000n, total); // rounded up: a share just over the cap fails `<=`
 }
 
 /** mulberry32: a tiny deterministic PRNG, so failures reproduce. */

@@ -21,6 +21,19 @@ const keyScripts = readdirSync(dir, { recursive: true, encoding: "utf8" })
   .map((f) => ({ f, src: withoutComments(readFileSync(join(dir, f), "utf8")) }))
   .filter(({ src }) => KEY_READ.test(src));
 const staticScripts = keyScripts.filter(({ f }) => !(f in RUNTIME_GUARD));
+// The exact set of key-loading scripts: one that drops out of the check (comment stripping, an
+// unusual key read) fails here instead of going unchecked. Update it when a script is added.
+const KEY_SCRIPTS = [
+  "add-spending-limit.ts",
+  "propose-suspicious.ts",
+  "propose-transfer.ts",
+  "prove-agent-limits.ts",
+  "run-agent.ts",
+  "set-time-lock.ts",
+  "setup-devnet.ts",
+  "spend.ts",
+  "vote.ts",
+];
 
 /** True when a source loads a key without a top-level guard first. */
 const flagged = (src: string) => {
@@ -29,8 +42,8 @@ const flagged = (src: string) => {
 };
 
 describe("scripts that load a key", () => {
-  it("exist (the check is not vacuous)", () => {
-    expect(keyScripts.length).toBeGreaterThan(0);
+  it("are exactly the known set (none drops out of the check)", () => {
+    expect(keyScripts.map(({ f }) => f).toSorted()).toEqual(KEY_SCRIPTS);
   });
 
   it.each(staticScripts)("$f checks for devnet before loading a key", ({ src }) => {

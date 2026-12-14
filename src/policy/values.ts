@@ -32,7 +32,7 @@ export function isSol(h: { mint: string }): boolean {
 }
 
 /**
- * One entry per token held anywhere in the treasury (amount > 0), in first-seen order. Grouped by
+ * One entry per token held anywhere in the treasury (amount > 0), sorted by mint. Grouped by
  * mint: symbols are not unique on Solana, so two mints sharing one must not merge.
  */
 export function heldTokens(holdings: ValuedHolding[]): ValuedHolding[][] {

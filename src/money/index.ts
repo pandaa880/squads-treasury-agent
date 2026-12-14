@@ -100,7 +100,10 @@ export function ceilDiv(numerator: bigint, denominator: bigint): bigint {
   return (numerator + denominator - 1n) / denominator;
 }
 
-/** Share of `part` in `total` in basis points (10000 = 100%), rounded down. */
+/**
+ * Share of `part` in `total` in basis points (10000 = 100%), rounded down. Policy breaches report
+ * shares rounded up (`ceilDiv`) instead, so a breach never reads as "at" the cap.
+ */
 export function shareBps(part: bigint, total: bigint): bigint {
   if (part < 0n || total < 0n || part > total) throw new Error("share needs 0 <= part <= total");
   return total === 0n ? 0n : (part * BPS) / total;

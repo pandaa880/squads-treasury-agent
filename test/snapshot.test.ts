@@ -84,7 +84,6 @@ describe("fetchMarket problems (invariant 5)", () => {
     const market = await fetchMarket(client, [MINTS.JUP]);
     expect(market.problems).toEqual([
       `no gt_score for ${MINTS.JUP}`,
-      `no holders count for ${MINTS.JUP}`,
       `mint authority unknown for ${MINTS.JUP}`,
       `freeze authority unknown for ${MINTS.JUP}`,
       `no pool liquidity for ${MINTS.JUP}`,

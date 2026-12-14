@@ -35,6 +35,7 @@ const multisigPda = new PublicKey(requireMultisig(state));
 const seconds = loadPolicy("policy.json").minTimeLockSeconds;
 if (seconds === 0) {
   console.log("policy.json sets no minimum time lock (0): nothing to do");
+  clearSaved();
   process.exit(0);
 }
 setTimeLockAction(seconds); // validate before any state write or key load
