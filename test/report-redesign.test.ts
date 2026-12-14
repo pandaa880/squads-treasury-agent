@@ -74,6 +74,48 @@ describe("renderReport redesign", () => {
     expect(html).toContain("&lt;script&gt;");
   });
 
+  it("escapes attribute contexts and renders an unknown cite as text", () => {
+    const html = renderReport(
+      withIssues({
+        issues: [
+          issue({
+            headline: 'x" onmouseover="a',
+            value: "<b>",
+            sentences: [{ text: "Odd [F9].", cites: ["F9"] }],
+          }),
+        ],
+      }),
+    );
+    expect(html).not.toContain('" onmouseover="a');
+    expect(html).toContain("&quot; onmouseover=&quot;a");
+    expect(html).not.toMatch(/data-fact="F9"/);
+    expect(html).toContain("[F9]");
+  });
+
+  it("rejects fact ids and bps that are not plain formats", () => {
+    const bad = withIssues({ facts: [fact({ id: "source" })] });
+    expect(() => parseRunReport(JSON.parse(JSON.stringify(bad)))).toThrow();
+    const badBps = withIssues({ issues: [issue({ meterBps: "1e9" })] });
+    expect(() => parseRunReport(JSON.parse(JSON.stringify(badBps)))).toThrow();
+  });
+
+  it("the source script copies text only (no innerHTML)", () => {
+    const html = renderReport(withIssues());
+    const script = /<script type="module">([\s\S]*?)<\/script>/.exec(html)?.[1] ?? "";
+    expect(script).toContain("textContent");
+    expect(script).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|eval\(/);
+  });
+
+  it("says needs attention when only a pending proposal is flagged", () => {
+    const html = renderReport(
+      baseReport({
+        issues: [],
+        reviewFindings: [{ proposalIndex: "#3", severity: "critical", message: "m" }],
+      }),
+    );
+    expect(html).toContain("needs attention");
+  });
+
   it("credits CoinGecko", () => {
     expect(renderReport(withIssues())).toContain("Powered by CoinGecko API");
   });

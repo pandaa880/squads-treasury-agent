@@ -260,6 +260,7 @@ ${serious.length > 0 ? section("review", "Before you approve anything", findings
 ${issuesHtml(issues, facts)}
 ${issues.length > 0 || facts.length > 0 ? attributionHtml() : ""}
 ${summary ? `<p class="mt-6 max-w-prose text-pretty ${MUTED}">${summary}</p>` : ""}
+${report.explanation ? `<p class="mt-2 text-xs ${MUTED}">Sentences written by ${report.explanation.explainedBy === "llm" ? "the model, every figure checked against its source" : "the code template (model not used this run)"}.</p>` : ""}
 ${section("proposals", "What the agent did", proposalsHtml(report.proposals))}
 ${sourceBarHtml(facts)}
 ${factsHtml(facts)}

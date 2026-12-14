@@ -12,11 +12,21 @@ const CITE = /\[(F\d+)\]/g;
 
 /** Splits after ". ", "! " or "? " (a decimal point has no space after it, so "62.6%" stays whole). */
 export function splitSentences(text: string): Sentence[] {
-  return text
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter((s) => s !== "")
-    .map((s) => ({ text: s, cites: [...new Set([...s.matchAll(CITE)].map((m) => m[1]!))] }));
+  const parts: string[] = [];
+  for (const raw of text.split(/(?<=[.!?])(?<!\b(?:e\.g|i\.e|vs)\.)\s+/)) {
+    const part = raw.trim();
+    if (part === "") continue;
+    // A marker written after the full stop ("… short. [F1] Next") belongs to the sentence before.
+    const lead = /^((?:\[F\d+\]\s*)+)(.*)$/s.exec(part);
+    if (lead && parts.length > 0) {
+      parts[parts.length - 1] += ` ${lead[1]!.trim()}`;
+      if (lead[2]!.trim() !== "") parts.push(lead[2]!.trim());
+    } else parts.push(part);
+  }
+  return parts.map((s) => ({
+    text: s,
+    cites: [...new Set([...s.matchAll(CITE)].map((m) => m[1]!))],
+  }));
 }
 
 export function assignSentences(

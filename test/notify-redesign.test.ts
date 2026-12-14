@@ -64,6 +64,33 @@ describe("formatRunMessage verdict format", () => {
   });
 });
 
+describe("formatRunMessage safety", () => {
+  it("keeps the attribution footer even under a tiny limit", () => {
+    const msg = formatRunMessage(baseReport({ issues: [issue({ headline: "h".repeat(900) })] }), {
+      maxChars: 120,
+    });
+    expect(msg.length).toBeLessThanOrEqual(120);
+    expect(msg).toContain("Powered by CoinGecko API");
+  });
+
+  it("keeps a proposal link in the text when it gets no button", () => {
+    const proposals = Array.from({ length: 6 }, (_, i) =>
+      proposal(String(i + 1), `https://s/${i}`),
+    );
+    const msg = formatRunMessage(baseReport({ issues: [issue()], proposals }), {});
+    expect(msg).not.toContain("https://s/0");
+    expect(msg).toContain("https://s/5");
+  });
+
+  it("says needs attention when only a pending proposal is flagged", () => {
+    const r = baseReport({
+      issues: [],
+      reviewFindings: [{ proposalIndex: "#3", severity: "critical", message: "m" }],
+    });
+    expect(formatRunMessage(r, {}).split("\n")[0]).toMatch(/needs attention$/);
+  });
+});
+
 describe("messageButtons", () => {
   it("makes Review #N rows for https proposals (max 4) and an Open full report row", () => {
     const proposals = Array.from({ length: 6 }, (_, i) =>
@@ -97,6 +124,17 @@ describe("sendTelegram buttons", () => {
     const buttons = [[{ text: "Open full report", url: "https://e.com" }]];
     await sendTelegram("hi", config, fetchFn, buttons);
     expect(bodies[0].reply_markup).toEqual({ inline_keyboard: buttons });
+  });
+
+  it("resends without buttons when Telegram rejects them", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const fetchFn = (async (_u: unknown, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return { ok: bodies.length > 1, status: bodies.length > 1 ? 200 : 400 };
+    }) as unknown as typeof fetch;
+    await sendTelegram("hi", config, fetchFn, [[{ text: "x", url: "https://e.com" }]]);
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).not.toHaveProperty("reply_markup");
   });
 
   it("omits reply_markup without buttons", async () => {

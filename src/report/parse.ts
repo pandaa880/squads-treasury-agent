@@ -155,8 +155,21 @@ function asSentence(v: unknown, path: string): Sentence {
   const o = asObject(v, path);
   return {
     text: asString(o.text, `${path}.text`),
-    cites: asArray(o.cites, `${path}.cites`).map((c, j) => asString(c, `${path}.cites[${j}]`)),
+    cites: asArray(o.cites, `${path}.cites`).map((c, j) => asFactId(c, `${path}.cites[${j}]`)),
   };
+}
+
+/** Values that end up in HTML attributes and ids get a strict format, not just "a string". */
+function asBps(v: unknown, path: string): string | null {
+  const s = asNullableString(v, path);
+  if (s !== null && !/^\d{1,12}$/.test(s)) fail(path, "whole basis points", v);
+  return s;
+}
+
+function asFactId(v: unknown, path: string): string {
+  const s = asString(v, path);
+  if (!/^F\d{1,4}$/.test(s)) fail(path, "a fact id like F3", v);
+  return s;
 }
 
 function asIssue(v: unknown, i: number): ReportIssue {
@@ -171,8 +184,8 @@ function asIssue(v: unknown, i: number): ReportIssue {
     headline: asString(o.headline, `${p}.headline`),
     value: asString(o.value, `${p}.value`),
     target: asString(o.target, `${p}.target`),
-    meterBps: asNullableString(o.meterBps, `${p}.meterBps`),
-    limitBps: asNullableString(o.limitBps, `${p}.limitBps`),
+    meterBps: asBps(o.meterBps, `${p}.meterBps`),
+    limitBps: asBps(o.limitBps, `${p}.limitBps`),
     tone: asEnum(o.tone, TONE_ORDER, `${p}.tone`),
     action: asString(o.action, `${p}.action`),
     sentences: asArray(o.sentences, `${p}.sentences`).map((s, j) =>
@@ -185,7 +198,7 @@ function asFact(v: unknown, i: number): ReportFact {
   const p = `.facts[${i}]`;
   const o = asObject(v, p);
   return {
-    id: asString(o.id, `${p}.id`),
+    id: asFactId(o.id, `${p}.id`),
     label: asString(o.label, `${p}.label`),
     value: asString(o.value, `${p}.value`),
     endpoint: asString(o.endpoint, `${p}.endpoint`),

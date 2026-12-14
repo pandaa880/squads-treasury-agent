@@ -148,7 +148,7 @@ describe("formatRunMessage", () => {
     );
     expect(text).toContain("proposed this run #5");
     expect(text).toContain("• x failed");
-    expect(text).toMatch(/^Why: /m);
+    expect(text).toMatch(/^Why \(code template\): /m);
     expect(text).not.toContain("[F");
     expect(text.split("\n").at(-1)).toMatch(
       new RegExp(`^${ATTRIBUTION} · Solana devnet · \\d\\d:\\d\\d UTC$`),
@@ -266,6 +266,6 @@ describe("formatRunMessage length", () => {
     expect(text).toContain("• p1");
     expect(text).toContain("Full report: https://r/");
     expect(text.split("\n").at(-1)).toContain(ATTRIBUTION);
-    expect(text).toMatch(/^Why: x{100,}/m);
+    expect(text).toMatch(/^Why \(model\): x{100,}/m);
   });
 });

@@ -50,7 +50,12 @@ export function verdictHtml(report: RunReport, issues: ReportIssue[]): string {
     n("fix") > 0 ? `${n("fix")} for members to fix` : "",
     n("watch") > 0 ? `${n("watch")} to watch` : "",
   ].filter(Boolean);
-  const title = issues.length > 0 ? "needs attention" : "is within policy";
+  const serious = report.reviewFindings.filter(
+    (f) => f.severity === "critical" || f.severity === "high",
+  ).length;
+  if (serious > 0)
+    parts.unshift(`${serious} pending proposal${serious === 1 ? "" : "s"} to check first`);
+  const title = issues.length + serious > 0 ? "needs attention" : "is within policy";
   return `<h1 class="mt-3 text-2xl/8 font-semibold tracking-tight text-balance wrap-anywhere text-zinc-950 sm:text-3xl/9 dark:text-white">${esc(report.multisigLabel)} ${title}</h1>
   ${parts.length > 0 ? `<p class="mt-2 text-base ${MUTED}">${esc(parts.join(" · "))}</p>` : ""}`;
 }

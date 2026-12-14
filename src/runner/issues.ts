@@ -27,7 +27,7 @@ export function buildIssues(args: {
   input: AgentInput | null;
   explanation: string | null;
 }): { issues: ReportIssue[]; facts: ReportFact[]; summary: Sentence[] } {
-  const facts = reportFacts(args.plan, args.input);
+  const owners = factOwners(args.plan, args.input);
   const drafts = args.plan.breaches.map((b, i) => {
     const key = breachKey(b);
     const action = actionFor(b, args.actions);
@@ -36,10 +36,12 @@ export function buildIssues(args: {
   const ranked = drafts.toSorted(
     (x, y) => TONE_ORDER.indexOf(x.tone) - TONE_ORDER.indexOf(y.tone) || x.i - y.i,
   );
+  const order = ranked.map((d) => d.key);
+  const facts = reportFacts(args.input, owners, order);
   const { byIssue, summary } = assignSentences(
     args.explanation ? splitSentences(args.explanation) : [],
     facts,
-    ranked.map((d) => d.key),
+    order,
   );
   const issues = ranked.map((d, n): ReportIssue => {
     const figures = issueFigures(d.b, args.policy);
@@ -55,23 +57,33 @@ export function buildIssues(args: {
   return { issues, facts, summary };
 }
 
-/** Facts the model saw; each belongs to the first breach that lists it (null: options/findings only). */
-function reportFacts(plan: Plan, input: AgentInput | null): ReportFact[] {
-  if (!input) return [];
-  const owner = new Map<string, string>();
-  for (const agentBreach of input.breaches) {
+/** Every breach key that lists each fact (a shared fact, like the treasury total, has several). */
+export function factOwners(plan: Plan, input: AgentInput | null): Map<string, string[]> {
+  const owners = new Map<string, string[]>();
+  for (const agentBreach of input?.breaches ?? []) {
     const match = /^B(\d+)$/.exec(agentBreach.id);
     const breach = match ? plan.breaches[Number(match[1]) - 1] : undefined;
     if (!breach) continue;
-    for (const id of agentBreach.factIds) if (!owner.has(id)) owner.set(id, breachKey(breach));
+    for (const id of agentBreach.factIds)
+      owners.set(id, [...(owners.get(id) ?? []), breachKey(breach)]);
   }
+  return owners;
+}
+
+/** Facts the model saw; each belongs to its best-ranked breach (null: options/findings only). */
+function reportFacts(
+  input: AgentInput | null,
+  owners: Map<string, string[]>,
+  order: string[],
+): ReportFact[] {
+  if (!input) return [];
   return input.facts.map((f) => ({
     id: f.id,
     label: f.label,
     value: f.value,
     endpoint: f.source.endpoint,
     fetchedAt: f.source.fetchedAt,
-    breachKey: owner.get(f.id) ?? null,
+    breachKey: order.find((key) => owners.get(f.id)?.includes(key)) ?? null,
   }));
 }
 

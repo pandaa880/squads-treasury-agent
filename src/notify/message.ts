@@ -7,9 +7,9 @@ import type { Changes } from "./changes.ts";
 import { splitSentences, stripCites } from "../report/issues.ts";
 import type { RunReport } from "../report/types.ts";
 import { safeText } from "../runner/sanitize.ts";
-import { MAX_MESSAGE_CHARS } from "./telegram.ts";
+import { MAX_MESSAGE_CHARS, messageButtons } from "./telegram.ts";
 
-export const ATTRIBUTION = "Data: CoinGecko onchain API";
+export const ATTRIBUTION = "Powered by CoinGecko API";
 const MAX_ISSUES = 5;
 const MAX_ROWS = 6;
 const MAX_FINDINGS = 3;
@@ -32,7 +32,15 @@ export function formatRunMessage(
 ): string {
   const issues: Line[] = report.issues ?? legacyIssues(report);
   const problems = extras.problems ?? [];
-  const head = [verdict(report, issues.length), counts(issues)].filter(Boolean).join("\n");
+  const head = [verdict(report, issues.length + seriousFindings(report).length), counts(issues)]
+    .filter(Boolean)
+    .join("\n");
+  // Rows that get a "Review #N" button skip the URL; every other row keeps its link in the text.
+  const buttoned = new Set(
+    messageButtons(report)
+      .flat()
+      .map((b) => b.url),
+  );
   const footer = [
     extras.reportUrl ? `Full report: ${safeText(extras.reportUrl, MAX_LINE)}` : "",
     `${ATTRIBUTION} · Solana ${report.cluster} · ${clock(report.generatedAt)}`,
@@ -43,16 +51,16 @@ export function formatRunMessage(
   const body = [
     changeLines(extras.changes, issues),
     findingLines(report),
-    block("", issues.slice(0, MAX_ISSUES).map(issueLine), issues.length - MAX_ISSUES),
-    block(
-      "What the agent did",
-      report.proposals.slice(0, MAX_ROWS).map(rowLine),
-      report.proposals.length - MAX_ROWS,
-    ),
     block(
       "Problems",
       problems.slice(0, MAX_PROBLEMS).map((p) => line(p)),
       problems.length - MAX_PROBLEMS,
+    ),
+    block("", issues.slice(0, MAX_ISSUES).map(issueLine), issues.length - MAX_ISSUES),
+    block(
+      "What the agent did",
+      report.proposals.slice(0, MAX_ROWS).map((p) => rowLine(p, buttoned)),
+      report.proposals.length - MAX_ROWS,
     ),
     why(report),
   ];
@@ -60,7 +68,18 @@ export function formatRunMessage(
   const parts = [head, ...body, footer];
   while (size(parts) > max && parts.length > 2) parts.splice(parts.length - 2, 1);
   const text = parts.filter((p) => p !== "").join("\n\n");
-  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
+  if (text.length <= max) return text;
+  // Only a tiny custom limit gets here: shorten the head, never the attribution footer.
+  const room = max - footer.length - 3;
+  return room > 0 ? `${codePoints(head, room)}…\n\n${footer}` : codePoints(footer, max);
+}
+
+function codePoints(text: string, max: number): string {
+  return Array.from(text).slice(0, max).join("");
+}
+
+function seriousFindings(report: RunReport): RunReport["reviewFindings"] {
+  return report.reviewFindings.filter((f) => f.severity === "critical" || f.severity === "high");
 }
 
 function verdict(report: RunReport, count: number): string {
@@ -95,9 +114,7 @@ function changeLines(changes: Changes | undefined, issues: Line[]): string {
 
 /** A pending proposal the review flags critical or high comes before the issues. */
 function findingLines(report: RunReport): string {
-  const serious = report.reviewFindings.filter(
-    (f) => f.severity === "critical" || f.severity === "high",
-  );
+  const serious = seriousFindings(report);
   const lines = serious
     .slice(0, MAX_FINDINGS)
     .map((f) =>
@@ -113,9 +130,10 @@ function issueLine(i: Line): string {
   return line(`${i.headline}: ${i.value} (${i.target}).${action}`);
 }
 
-function rowLine(p: RunReport["proposals"][number]): string {
+function rowLine(p: RunReport["proposals"][number], buttoned: Set<string>): string {
   const ref = p.index === "—" ? "" : ` ${p.index}`;
-  return line(`${p.status}${ref}: ${p.summary}`);
+  const url = p.url && !buttoned.has(p.url) ? ` ${safeText(p.url, MAX_LINE)}` : "";
+  return `${line(`${p.status}${ref}: ${p.summary}`)}${url}`;
 }
 
 /** The model's summary sentences (or its first sentences), without [F#] markers. */
@@ -128,7 +146,8 @@ function why(report: RunReport): string {
     .slice(0, MAX_WHY)
     .map((s) => stripCites(s.text))
     .join(" ");
-  return text ? `Why: ${line(text, MAX_LINE * 2)}` : "";
+  const by = report.explanation?.explainedBy === "template" ? " (code template)" : " (model)";
+  return text ? `Why${by}: ${line(text, MAX_LINE * 2)}` : "";
 }
 
 /** Reports written before issues existed: one line per breach text. */

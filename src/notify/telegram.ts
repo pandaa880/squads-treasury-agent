@@ -91,6 +91,10 @@ export async function sendTelegram(
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    // Telegram refused the buttons (400): the alert matters more, so send it once without them.
+    if (res.status === 400 && buttons && buttons.length > 0) {
+      return await sendTelegram(text, config, fetchFn);
+    }
     if (!res.ok) throw new Error(`Telegram sendMessage failed: HTTP ${res.status}`);
   } catch (error) {
     const message = error instanceof Error ? error.message : "unknown error";
