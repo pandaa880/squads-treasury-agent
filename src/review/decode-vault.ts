@@ -50,7 +50,15 @@ export type VaultAction =
       /** Accounts after the instruction's own (Token-2022 transfer-hook accounts). */
       extraAccounts: Key[];
     }
-  | { kind: "sol_transfer"; via: string; from: Key; to: Key; lamports: bigint }
+  | {
+      kind: "sol_transfer";
+      via: string;
+      from: Key;
+      to: Key;
+      lamports: bigint;
+      /** createAccount(WithSeed) only: the program that will own `to` (null = unreadable). */
+      newOwner?: PublicKey | null;
+    }
   | { kind: "account_assign"; account: Key; newOwner: PublicKey | null }
   | {
       kind: "token_set_authority";
@@ -223,11 +231,20 @@ function decodeSystem(programId: PublicKey, data: Buffer, { at, all }: Accounts)
     data.length >= lamportsAt + 8
       ? { kind: "sol_transfer", via, from, to, lamports: data.readBigUInt64LE(lamportsAt) }
       : other;
+  // createAccount assigns the new account to `owner` (after lamports u64 and space u64).
+  const created = (via: string, from: Key, to: Key, lamportsAt: number): VaultAction => {
+    const action = sol(via, from, to, lamportsAt);
+    if (action.kind !== "sol_transfer") return action;
+    const ownerAt = lamportsAt + 16;
+    const newOwner =
+      data.length >= ownerAt + 32 ? new PublicKey(data.subarray(ownerAt, ownerAt + 32)) : null;
+    return { ...action, newOwner };
+  };
   switch (tag) {
     case SYSTEM.transfer:
       return sol("transfer", at(0), at(1), 4);
     case SYSTEM.createAccount:
-      return sol("createAccount", at(0), at(1), 4);
+      return created("createAccount", at(0), at(1), 4);
     case SYSTEM.withdrawNonce:
       return sol("withdrawNonceAccount", at(0), at(1), 4);
     case SYSTEM.transferWithSeed:
@@ -235,7 +252,7 @@ function decodeSystem(programId: PublicKey, data: Buffer, { at, all }: Accounts)
     case SYSTEM.createAccountWithSeed: {
       // tag u32, base pubkey, seed (u64 length + bytes), lamports u64, ...
       const seedLength = data.length >= 44 ? Number(data.readBigUInt64LE(36)) : Infinity;
-      return sol("createAccountWithSeed", at(0), at(1), 44 + seedLength);
+      return created("createAccountWithSeed", at(0), at(1), 44 + seedLength);
     }
     case SYSTEM.assign:
       return {

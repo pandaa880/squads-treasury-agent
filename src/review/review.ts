@@ -254,7 +254,10 @@ function transactionFindings(
       index,
       perMessage.flatMap((m) => m.outflows),
       shared,
-      rpcSource("vault_transaction", proposal.fetchedAt),
+      rpcSource(
+        proposal.transaction.kind === "batch" ? "batch_transaction" : "vault_transaction",
+        proposal.fetchedAt,
+      ),
     ),
   ];
 }
@@ -322,6 +325,11 @@ function totalOutflowFinding(
           source: pricing.totalSource,
         },
         { label: "share of treasury (bps)", value: share, source: pricing.totalSource },
+        {
+          label: "limit (bps)",
+          value: String(shared.policy.maxSingleTransferBps),
+          source: { endpoint: "policy.json", fetchedAt: txSource.fetchedAt },
+        },
         ...(unpriced > 0
           ? [
               {

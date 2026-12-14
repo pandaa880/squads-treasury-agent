@@ -71,8 +71,8 @@ function actionFindings(action: VaultAction, ctx: VaultContext): VaultReview {
   switch (action.kind) {
     case "token_transfer":
       return transferFindings(tokenTransfer(action, ctx), ctx, hookFindings(action, ctx));
-    case "sol_transfer":
-      return transferFindings(
+    case "sol_transfer": {
+      const sent = transferFindings(
         {
           destination: action.to,
           owned: action.to ? { owner: action.to, delegate: null, closeAuthority: null } : null,
@@ -85,6 +85,23 @@ function actionFindings(action: VaultAction, ctx: VaultContext): VaultReview {
         ctx,
         [],
       );
+      // createAccount on a vault address hands the vault to `newOwner`: same as assign.
+      const takesOver =
+        action.newOwner !== undefined &&
+        isVault(ctx, action.to) &&
+        !action.newOwner?.equals(SystemProgram.programId);
+      if (!takesOver) return sent;
+      const takeover = make(
+        "critical",
+        "account_reassigned",
+        `${action.via} assigns a vault to program ${short(action.newOwner ?? null)}`,
+        [
+          tx("account", keyText(action.to)),
+          tx("new owner program", action.newOwner?.toBase58() ?? "unknown"),
+        ],
+      );
+      return { ...sent, findings: [takeover, ...sent.findings] };
+    }
     case "token_set_authority":
       return only(
         controlFinding(
@@ -509,6 +526,11 @@ function sizeFinding(
           source: pricing.totalSource,
         },
         { label: "share of treasury (bps)", value: share, source: pricing.totalSource },
+        {
+          label: "limit (bps)",
+          value: String(ctx.policy.maxSingleTransferBps),
+          source: { endpoint: "policy.json", fetchedAt: ctx.txSource.fetchedAt },
+        },
       ],
     ),
   };
