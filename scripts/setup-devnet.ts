@@ -2,6 +2,7 @@
 import * as multisig from "@sqds/multisig";
 import { Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
 import { createMint, getOrCreateAssociatedTokenAccount, mintTo } from "@solana/spl-token";
+import { assertDevnet } from "../src/solana/cluster.ts";
 import { connect, explorerUrl, loadKeypair } from "../src/config.ts";
 import { readState, writeState, type DevnetState, type TestMint } from "../src/devnet-state.ts";
 import { sendInstructions } from "../src/solana/send.ts";
@@ -32,6 +33,7 @@ const TEST_MINTS: {
 ];
 
 const connection = connect();
+await assertDevnet(connection); // before loading any key
 const creator = loadKeypair("creator");
 const members = [loadKeypair("member-1"), loadKeypair("member-2"), loadKeypair("member-3")];
 const proposer = loadKeypair("proposer");

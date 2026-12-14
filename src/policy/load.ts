@@ -43,7 +43,7 @@ export function parsePolicy(input: unknown): Policy {
     vaults: { operating, reserve },
     stablecoins: stablecoins(raw.stablecoins),
     monthlyBurnUsd: decimal(raw.monthlyBurnUsd, "policy.monthlyBurnUsd"),
-    operatingRunwayMonths: integer(raw.operatingRunwayMonths, "policy.operatingRunwayMonths", 0),
+    operatingRunwayMonths: integer(raw.operatingRunwayMonths, "policy.operatingRunwayMonths", 1),
     operatingVolatileMaxBps: bps(raw.operatingVolatileMaxBps, "policy.operatingVolatileMaxBps"),
     maxTokenShareBps: bps(raw.maxTokenShareBps, "policy.maxTokenShareBps"),
     minGtScore: decimal(raw.minGtScore, "policy.minGtScore"),

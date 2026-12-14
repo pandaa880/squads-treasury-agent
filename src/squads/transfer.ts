@@ -45,6 +45,9 @@ export function buildVaultTransfer(input: VaultTransferInput): TransactionMessag
 }
 
 function assertTransferAllowed(input: VaultTransferInput): void {
+  if (input.mint.equals(PublicKey.default)) {
+    throw new Error("native SOL is not an SPL mint: refusing to build a token transfer");
+  }
   if (input.amount <= 0n) throw new Error("amount must be positive");
   if (input.amount > U64_MAX) throw new Error("amount exceeds u64");
   if (!Number.isInteger(input.decimals) || input.decimals < 0 || input.decimals > 255) {

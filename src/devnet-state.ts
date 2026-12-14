@@ -28,6 +28,8 @@ export type DevnetState = {
   /** Genesis hash of the cluster the state belongs to (devnet). */
   genesisHash?: string;
   spendingLimit?: SpendingLimitRef;
+  /** The members' SetTimeLock config proposal (index saved before it is sent, so reruns resume it). */
+  timeLock?: { seconds: number; transactionIndex?: string };
   mints: TestMint[];
   /** Test symbols already minted into the reserve vault (one-time, so reruns don't mint again). */
   reserveFunded?: string[];

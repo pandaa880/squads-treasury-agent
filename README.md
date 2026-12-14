@@ -57,6 +57,7 @@ pnpm devnet:vote execute 1 member-1
 pnpm devnet:vote close 1 member-1       # anyone can close; rent goes back to the agent key
 pnpm devnet:prove                       # checks every agent-key limit from ADR 0001 on devnet
 pnpm snapshot                           # vault balances valued with live CoinGecko data
+pnpm devnet:timelock                    # members set the time lock to policy.json minTimeLockSeconds (60 s)
 pnpm devnet:spending-limit              # members add the agent's cap: 2,000 tUSDC/day, vault 1 → 0
 pnpm devnet:spend 100                   # agent tops up vault 0 alone; over the cap → "needs a proposal"
 pnpm devnet:check                       # policy.json breaches + remedy plan (creates nothing)
