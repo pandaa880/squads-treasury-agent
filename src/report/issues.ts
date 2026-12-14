@@ -13,14 +13,17 @@ const CITE = /\[(F\d+)\]/g;
 /** Splits after ". ", "! " or "? " (a decimal point has no space after it, so "62.6%" stays whole). */
 export function splitSentences(text: string): Sentence[] {
   const parts: string[] = [];
-  for (const raw of text.split(/(?<=[.!?])(?<!\b(?:e\.g|i\.e|vs)\.)\s+/)) {
+  for (const raw of text.split(/(?<=[.!?])(?<!\b(?:[Ee]\.[Gg]|[Ii]\.[Ee]|[Vv][Ss])\.)\s+/)) {
     const part = raw.trim();
     if (part === "") continue;
     // A marker written after the full stop ("… short. [F1] Next") belongs to the sentence before.
     const lead = /^((?:\[F\d+\]\s*)+)(.*)$/s.exec(part);
     if (lead && parts.length > 0) {
-      parts[parts.length - 1] += ` ${lead[1]!.trim()}`;
-      if (lead[2]!.trim() !== "") parts.push(lead[2]!.trim());
+      const rest = lead[2]!.trim();
+      // "[F1]." : the stray full stop also belongs to the sentence before.
+      const tail = /^[.!?]*$/.test(rest) ? rest : "";
+      parts[parts.length - 1] += ` ${lead[1]!.trim()}${tail}`;
+      if (rest !== "" && tail === "") parts.push(rest);
     } else parts.push(part);
   }
   return parts.map((s) => ({
@@ -50,6 +53,13 @@ export function rankTone(kind: string, hasProposal: boolean): Tone {
   if (kind === "stale_data" || kind === "missing_data") return "blocked";
   if (hasProposal) return "vote";
   return kind === "thin_liquidity" ? "watch" : "fix";
+}
+
+/** Pending proposals the review flags critical or high: shown before anything else. */
+export function seriousFindings<T extends { severity: string }>(report: {
+  reviewFindings: T[];
+}): T[] {
+  return report.reviewFindings.filter((f) => f.severity === "critical" || f.severity === "high");
 }
 
 /** Removes `[F3]` markers, for plain-text channels. */

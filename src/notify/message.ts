@@ -4,7 +4,7 @@
  * the agent did, problems, why (model summary, citation markers removed), data attribution.
  */
 import type { Changes } from "./changes.ts";
-import { splitSentences, stripCites } from "../report/issues.ts";
+import { seriousFindings, splitSentences, stripCites } from "../report/issues.ts";
 import type { RunReport } from "../report/types.ts";
 import { safeText } from "../runner/sanitize.ts";
 import { MAX_MESSAGE_CHARS, messageButtons } from "./telegram.ts";
@@ -74,12 +74,14 @@ export function formatRunMessage(
   return room > 0 ? `${codePoints(head, room)}…\n\n${footer}` : codePoints(footer, max);
 }
 
+/** Whole code points, while the UTF-16 length (what Telegram counts) stays within `max`. */
 function codePoints(text: string, max: number): string {
-  return Array.from(text).slice(0, max).join("");
-}
-
-function seriousFindings(report: RunReport): RunReport["reviewFindings"] {
-  return report.reviewFindings.filter((f) => f.severity === "critical" || f.severity === "high");
+  let out = "";
+  for (const ch of text) {
+    if (out.length + ch.length > max) break;
+    out += ch;
+  }
+  return out;
 }
 
 function verdict(report: RunReport, count: number): string {

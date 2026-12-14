@@ -3,7 +3,7 @@
  * figure in focus, and the facts list. Every string from the report is escaped; class names are
  * literals (Tailwind scans this file); the inline script only copies text between DOM nodes.
  */
-import type { Sentence, Tone } from "./issues.ts";
+import { type Sentence, seriousFindings, type Tone } from "./issues.ts";
 import { esc } from "./escape.ts";
 import type { ReportFact, ReportIssue, RunReport } from "./types.ts";
 
@@ -50,9 +50,7 @@ export function verdictHtml(report: RunReport, issues: ReportIssue[]): string {
     n("fix") > 0 ? `${n("fix")} for members to fix` : "",
     n("watch") > 0 ? `${n("watch")} to watch` : "",
   ].filter(Boolean);
-  const serious = report.reviewFindings.filter(
-    (f) => f.severity === "critical" || f.severity === "high",
-  ).length;
+  const serious = seriousFindings(report).length;
   if (serious > 0)
     parts.unshift(`${serious} pending proposal${serious === 1 ? "" : "s"} to check first`);
   const title = issues.length + serious > 0 ? "needs attention" : "is within policy";

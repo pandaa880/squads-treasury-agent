@@ -73,6 +73,14 @@ describe("formatRunMessage safety", () => {
     expect(msg).toContain("Powered by CoinGecko API");
   });
 
+  it("counts UTF-16 units under a tiny limit, even with emoji", () => {
+    const msg = formatRunMessage(
+      baseReport({ multisigLabel: "🏦".repeat(200), issues: [issue()] }),
+      { maxChars: 120 },
+    );
+    expect(msg.length).toBeLessThanOrEqual(120);
+  });
+
   it("keeps a proposal link in the text when it gets no button", () => {
     const proposals = Array.from({ length: 6 }, (_, i) =>
       proposal(String(i + 1), `https://s/${i}`),

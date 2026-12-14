@@ -92,7 +92,15 @@ describe("splitSentences edge cases", () => {
     ]);
   });
 
-  it("does not split after e.g.", () => {
+  it("does not split after e.g. or E.g.", () => {
     expect(splitSentences("Stables, e.g. USDC, are 40% [F1].")).toHaveLength(1);
+    expect(splitSentences("E.g. USDC is 40% [F1].")).toHaveLength(1);
+  });
+
+  it("keeps a full stop written after the marker with its sentence", () => {
+    expect(splitSentences("Runway is short. [F1]. Next [F2].").map((s) => s.text)).toEqual([
+      "Runway is short. [F1].",
+      "Next [F2].",
+    ]);
   });
 });
