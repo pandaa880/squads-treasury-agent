@@ -62,10 +62,9 @@ clearSaved();
 async function dropSavedFor(saved: DevnetState["timeLock"]): Promise<void> {
   if (!saved || saved.seconds === seconds || !saved.transactionIndex) return;
   const index = BigInt(saved.transactionIndex);
-  const [proposalPda] = multisig.getProposalPda({ multisigPda, transactionIndex: index });
-  const open =
-    (await connection.getAccountInfo(proposalPda)) !== null &&
-    ["Active", "Approved"].includes(await proposalStatus(connection, proposalPda));
+  // Open = still our SetTimeLock, not stale, Active or Approved (Squads keeps a stale proposal's
+  // status Active, and another proposal may sit at the index after a failed send).
+  const open = (await resumeCheck(index, saved.seconds)).length === 0;
   if (open) {
     throw new Error(
       `open time-lock proposal #${index} is for ${saved.seconds} s, not ${seconds} s: ` +
@@ -77,6 +76,8 @@ async function dropSavedFor(saved: DevnetState["timeLock"]): Promise<void> {
 
 function clearSaved(): void {
   if (!state.timeLock) return;
+  const { seconds: s, transactionIndex: i } = state.timeLock;
+  if (i) console.log(`forgetting saved time-lock proposal #${i} (${s} s)`);
   delete state.timeLock;
   writeState(state);
 }
@@ -113,7 +114,7 @@ async function ensureProposal(): Promise<bigint> {
   return index;
 }
 
-async function resumeCheck(index: bigint): Promise<string[]> {
+async function resumeCheck(index: bigint, forSeconds = seconds): Promise<string[]> {
   const [transactionPda] = multisig.getTransactionPda({ multisigPda, index });
   const [proposalPda] = multisig.getProposalPda({ multisigPda, transactionIndex: index });
   const hasProposal = (await connection.getAccountInfo(proposalPda)) !== null;
@@ -123,7 +124,7 @@ async function resumeCheck(index: bigint): Promise<string[]> {
     transaction: await readConfigTransaction(connection, transactionPda),
     status: hasProposal ? await proposalStatus(connection, proposalPda) : null,
     multisigPda,
-    seconds,
+    seconds: forSeconds,
   });
 }
 
