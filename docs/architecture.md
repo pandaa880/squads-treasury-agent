@@ -319,8 +319,8 @@ sequenceDiagram
   Telegram text and report string.
 - **Untrusted text.** Token symbols (16 chars) and review labels (60 chars) lose control and format
   characters and line breaks before reaching the model. When the model picks alerts only over a
-  plan with transfers, the report and Telegram say "model chose alerts only; N planned transfers not
-  proposed".
+  plan with transfers, the report and Telegram add "model recommends holding off; planned transfers
+  go only to the members' vote" (a rule, not a count: the action rows show what actually happened).
 - **Telegram text** keeps Actions, problems, the report link and the attribution: the explanation,
   then findings, then breaches are cut first.
 - **CI secrets.** `PROPOSER_KEYPAIR_JSON` is parsed in memory (never written to disk or logged);

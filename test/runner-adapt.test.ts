@@ -48,6 +48,8 @@ describe("planToAgentInput", () => {
     expect(input.options.map((o) => o.id)).toEqual([PLAN_OPTION_ID, ALERT_OPTION_ID]);
     expect(input.options[0]!.kind).toBe("transfer");
     expect(input.options[0]!.summary).toMatch(/move tUSDC 50,000 \[F\d+\] to the operating vault/);
+    // The model is told what "alerts only" really does: it adds a vote, it drops nothing.
+    expect(input.options[1]!.summary).toMatch(/still go to the members as proposals/);
     expectTemplatePasses(input);
     expect(templateAnswer(input).explanation).toContain(input.options[0]!.summary);
   });
@@ -58,6 +60,7 @@ describe("planToAgentInput", () => {
     const input = planToAgentInput({ plan, policy });
     expect(input.options.map((o) => o.id)).toEqual([ALERT_OPTION_ID]);
     expect(input.options.some((o) => o.kind === "transfer")).toBe(false);
+    expect(input.options[0]!.summary).toBe("Alert members only.");
     expectTemplatePasses(input);
   });
 

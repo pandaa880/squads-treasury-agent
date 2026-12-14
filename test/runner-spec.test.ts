@@ -544,12 +544,15 @@ describe("9. dry run", () => {
     expect(written).toHaveLength(1);
   });
 
-  it("dry run with a model that chose alerts only still sends nothing", async () => {
+  it("dry run with a model that chose alerts only sends nothing, routing to a vote", async () => {
     const { d, sender, sent } = deps({
       llm: llmReturning({ choice: ALERT_OPTION_ID, explanation: "Alert only." }),
     });
-    await runAgent(d, { dryRun: true });
+    const out = await runAgent(d, { dryRun: true });
     expect(sender.propose).not.toHaveBeenCalled();
     expect(sent).toHaveLength(0);
+    expect(out.actions.every((a) => a.kind === "dry_run" && a.reason === "model_review")).toBe(
+      true,
+    );
   });
 });

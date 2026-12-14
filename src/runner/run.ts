@@ -81,7 +81,7 @@ export async function runAgent(deps: RunDeps, options: { dryRun: boolean }): Pro
       standsFor: deps.standsFor,
       result,
       actions,
-      sentForReviewByModel: sentForReviewByModel(plan, result),
+      modelReview: modelWantsReview(result) && planTransfers(plan).length > 0,
       reviews: reviews ?? [],
       links: deps.links,
     }),
@@ -125,11 +125,6 @@ async function explainPlan(
   }
   const llm = deps.llm;
   return (await step(problems, "explain", () => explain(input, llm))) ?? template();
-}
-
-/** Planned transfers sent to the members' vote because the model did not choose the plan. */
-function sentForReviewByModel(plan: Plan, result: AgentResult): number {
-  return modelWantsReview(result) ? planTransfers(plan).length : 0;
 }
 
 async function actOnPlan(

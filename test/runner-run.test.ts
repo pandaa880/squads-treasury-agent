@@ -191,10 +191,27 @@ describe("runAgent failure handling", () => {
     const { d, written } = deps({ llm });
     await runAgent(d, { dryRun: false });
     expect(written[0]!.proposals[0]!.summary).toBe(
-      "model recommends holding off; 1 planned transfer sent as a proposal for members to decide",
+      "model recommends holding off; planned transfers go only to the members' vote, never the spending limit",
     );
     expect(formatRunMessage(written[0]!)).toContain("model recommends holding off");
     expect(written[0]!.proposals.some((p) => p.status === "proposed this run")).toBe(true);
+  });
+
+  it("never claims a proposal was sent when preparing the transfers failed", async () => {
+    const llm: Llm = {
+      complete: async () => JSON.stringify({ choice: ALERT_OPTION_ID, explanation: "Alert only." }),
+    };
+    const { d, sender, written } = deps({
+      llm,
+      readOpenProposals: async () => {
+        throw new Error("RPC down");
+      },
+    });
+    await runAgent(d, { dryRun: false });
+    expect(sender.propose).not.toHaveBeenCalled();
+    const text = formatRunMessage(written[0]!);
+    expect(text).not.toMatch(/\bsent\b/);
+    expect(written[0]!.proposals.some((p) => p.status === "proposed this run")).toBe(false);
   });
 
   it("reports whether site/ was written", async () => {

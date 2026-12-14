@@ -75,8 +75,8 @@
       {
         "id": "alert-1",
         "kind": "alert",
-        "summary": "Alert members only: the operating vault's volatile share is 38.4% [F3].",
-        "factIds": ["F3"]
+        "summary": "Recommend that members hold off: the planned transfers still go to the members as proposals, never through the spending limit.",
+        "factIds": []
       },
       {
         "id": "hold",

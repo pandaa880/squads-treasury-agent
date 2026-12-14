@@ -30,8 +30,11 @@ export type ReportInput = {
   standsFor: Map<string, string>;
   result: Pick<AgentResult, "explanation" | "explainedBy"> | null;
   actions: ActResult[];
-  /** Planned transfers sent to the members' vote because the model recommended holding off. */
-  sentForReviewByModel?: number;
+  /**
+   * The model recommended holding off while transfers were planned: they go only to the members'
+   * vote. States the rule, not a count: the action rows show what actually happened.
+   */
+  modelReview?: boolean;
   reviews: ProposalReview[];
   links: Links;
 };
@@ -60,7 +63,7 @@ export function buildRunReport(input: ReportInput): RunReport {
       ? { text: input.result.explanation, explainedBy: input.result.explainedBy }
       : null,
     proposals: [
-      ...modelNote(input.sentForReviewByModel ?? 0),
+      ...modelNote(input.modelReview ?? false),
       ...input.actions.flatMap((a) => [
         actionRow(a, policy, input.links),
         ...a.counted
@@ -79,17 +82,15 @@ export function buildRunReport(input: ReportInput): RunReport {
   };
 }
 
-function modelNote(count: number): RunReport["proposals"] {
-  if (count === 0) return [];
+function modelNote(review: boolean): RunReport["proposals"] {
+  if (!review) return [];
   return [
     {
       index: "—",
       status: "model review",
       url: "",
       summary:
-        count === 1
-          ? "model recommends holding off; 1 planned transfer sent as a proposal for members to decide"
-          : `model recommends holding off; ${count} planned transfers sent as proposals for members to decide`,
+        "model recommends holding off; planned transfers go only to the members' vote, never the spending limit",
     },
   ];
 }
