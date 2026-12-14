@@ -1,3 +1,5 @@
+import { esc } from "./escape.ts";
+import { FACT_SCRIPT, factsHtml, issuesHtml, sourceBarHtml, verdictHtml } from "./render-issues.ts";
 import type { ReportSource, RunReport } from "./types.ts";
 
 /** CoinGecko attribution guide: "Powered by Coingecko API" linking here, close to the data. */
@@ -80,20 +82,6 @@ const NUM = "text-right tabular-nums whitespace-nowrap";
 const TH = "px-2 py-2 text-left font-medium sm:px-3";
 const TD = "px-2 py-2 align-top sm:px-3";
 
-/**
- * Escape every string from the report: `& < > " '`, and drop format characters (bidi overrides,
- * zero-width) that could visually reorder text. Call on any untrusted value.
- */
-function esc(value: string): string {
-  return value
-    .replace(/\p{Cf}|(?![\n\t])\p{Cc}/gu, "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
 /** Render a URL: a link only when it is a https URL with a host, otherwise plain text. */
 function linkOrText(url: string): string {
   let parsed: URL;
@@ -125,7 +113,7 @@ export function timeHtml(iso: string): string {
 
 /** Attribution line placed right below CoinGecko-sourced data (attribution guide). */
 function attributionHtml(): string {
-  return `<p class="mt-2 text-xs/5 ${MUTED}">Powered by <a class="${LINK}" href="${COINGECKO_API_URL}" rel="noopener noreferrer">CoinGecko API</a></p>`;
+  return `<p class="mt-2 text-xs/5 ${MUTED}"><a class="${LINK}" href="${COINGECKO_API_URL}" rel="noopener noreferrer">Powered by CoinGecko API</a></p>`;
 }
 
 function badge(label: string, kind: string): string {
@@ -240,6 +228,45 @@ function section(id: string, title: string, body: string): string {
 </section>`;
 }
 
+function legacyTitle(report: RunReport): string {
+  return `<h1 class="mt-3 text-2xl/8 font-semibold tracking-tight text-balance wrap-anywhere text-zinc-950 sm:text-3xl/9 dark:text-white">${esc(report.multisigLabel)}</h1>
+  ${summaryHtml(report)}`;
+}
+
+/** Reports written before D7 (no issues): the original section list. */
+function legacyBody(report: RunReport): string {
+  return `
+${section("review", "Proposal review", findingsHtml(report.reviewFindings))}
+
+${section("breaches", "Policy breaches", breachesHtml(report.breaches))}
+
+${section("plan", "Plan", planHtml(report.remedies, report.transfersBlocked))}
+
+${section("explanation", "Agent explanation", explanationHtml(report.explanation))}
+
+${section("proposals", "Proposals", proposalsHtml(report.proposals))}
+`;
+}
+
+/** D7: a pending-proposal warning first, then ranked issues, the model's summary, actions. */
+function redesignedBody(report: RunReport, issues: NonNullable<RunReport["issues"]>): string {
+  const facts = report.facts ?? [];
+  const serious = report.reviewFindings.filter((f) => f.severity !== "info");
+  const summary = (report.summary ?? [])
+    .map((s) => esc(s.text.replaceAll(/\s?\[F\d+\]/g, "")))
+    .join(" ");
+  return `
+${serious.length > 0 ? section("review", "Before you approve anything", findingsHtml(serious)) : ""}
+${issuesHtml(issues, facts)}
+${issues.length > 0 || facts.length > 0 ? attributionHtml() : ""}
+${summary ? `<p class="mt-6 max-w-prose text-pretty ${MUTED}">${summary}</p>` : ""}
+${report.explanation ? `<p class="mt-2 text-xs ${MUTED}">Sentences written by ${report.explanation.explainedBy === "llm" ? "the model, every figure checked against its source" : "the code template (model not used this run)"}.</p>` : ""}
+${section("proposals", "What the agent did", proposalsHtml(report.proposals))}
+${sourceBarHtml(facts)}
+${factsHtml(facts)}
+`;
+}
+
 export function renderReport(report: RunReport): string {
   const devnetNote =
     report.cluster === "devnet"
@@ -257,19 +284,9 @@ export function renderReport(report: RunReport): string {
 <main class="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
 <header class="border-b border-zinc-200 pb-6 dark:border-zinc-800">
   <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm ${MUTED}">${badge(report.cluster, report.cluster)} <span>Generated ${timeHtml(report.generatedAt)}</span></p>
-  <h1 class="mt-3 text-2xl/8 font-semibold tracking-tight text-balance wrap-anywhere text-zinc-950 sm:text-3xl/9 dark:text-white">${esc(report.multisigLabel)}</h1>
-  ${summaryHtml(report)}
+  ${report.issues ? verdictHtml(report, report.issues) : legacyTitle(report)}
 </header>
-
-${section("review", "Proposal review", findingsHtml(report.reviewFindings))}
-
-${section("breaches", "Policy breaches", breachesHtml(report.breaches))}
-
-${section("plan", "Plan", planHtml(report.remedies, report.transfersBlocked))}
-
-${section("explanation", "Agent explanation", explanationHtml(report.explanation))}
-
-${section("proposals", "Proposals", proposalsHtml(report.proposals))}
+${report.issues ? redesignedBody(report, report.issues) : legacyBody(report)}
 
 ${section("holdings", "Holdings", `${holdingsHtml(report.holdings)}${report.holdings.length > 0 ? attributionHtml() : ""}\n  ${devnetNote}`)}
 
@@ -277,6 +294,7 @@ ${section("holdings", "Holdings", `${holdingsHtml(report.holdings)}${report.hold
   <p class="${MUTED}">The agent can only propose. Members approve in Squads.</p>
 </footer>
 </main>
+${report.facts && report.facts.length > 0 ? FACT_SCRIPT : ""}
 </body>
 </html>
 `;

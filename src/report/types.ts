@@ -1,4 +1,31 @@
+import type { Sentence, Tone } from "./issues.ts";
+
 export type ReportSource = { endpoint: string; fetchedAt: string };
+
+/** One breach as members read it: code-written figures plus the model's sentences about it. */
+export type ReportIssue = {
+  key: string;
+  rank: number;
+  headline: string;
+  value: string;
+  target: string;
+  /** Position of the value and the limit on one 0–10000 scale, for the meter; null: no meter. */
+  meterBps: string | null;
+  limitBps: string | null;
+  tone: Tone;
+  action: string;
+  sentences: Sentence[];
+};
+
+/** A figure the model could cite: what it is, its value, and where it came from. */
+export type ReportFact = {
+  id: string;
+  label: string;
+  value: string;
+  endpoint: string;
+  fetchedAt: string;
+  breachKey: string | null;
+};
 
 export type RunReport = {
   /** ISO time the report was generated. */
@@ -19,6 +46,11 @@ export type RunReport = {
   transfersBlocked: boolean;
   explanation: { text: string; explainedBy: "llm" | "template" } | null;
   proposals: { index: string; status: string; url: string; summary: string }[];
+  /** Added in D7; absent in older reports. */
+  issues?: ReportIssue[];
+  facts?: ReportFact[];
+  /** Explanation sentences that cite no single issue. */
+  summary?: Sentence[];
   reviewFindings: {
     proposalIndex: string;
     severity: "critical" | "high" | "medium" | "info";

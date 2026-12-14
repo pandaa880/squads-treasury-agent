@@ -116,7 +116,7 @@ describe("runAgent", () => {
 });
 
 describe("formatRunMessage", () => {
-  it("lists findings, breaches with sources, explanation, actions and attribution", async () => {
+  it("lists the stop warning, ranked issues, actions, problems, why and attribution", async () => {
     const { d, written } = deps({
       review: async () => [
         {
@@ -140,14 +140,19 @@ describe("formatRunMessage", () => {
     });
     await runAgent(d, { dryRun: false });
     const text = formatRunMessage(written[0]!, { problems: ["x failed"] });
-    expect(text).toContain("[CRITICAL] proposal #3: threshold lowered");
-    expect(text).toMatch(/operating_runway: operating vault holds \$10,000\.00/);
-    expect(text).toContain("(source: ");
-    expect(text).toContain("Explanation (template):");
+    expect(text.split("\n")[0]).toMatch(/needs attention$/);
+    expect(text).toContain("Do not approve #3: threshold lowered");
+    expect(text.indexOf("Do not approve")).toBeLessThan(text.indexOf("Runway:"));
+    expect(text).toMatch(
+      /Runway: 0\.5 months \(policy wants 3 · \$10,000\.00 of \$60,000\.00\)\. Approve #5\./,
+    );
     expect(text).toContain("proposed this run #5");
-    expect(text).toContain("https://x/5");
-    expect(text).toContain("- x failed");
-    expect(text.endsWith(ATTRIBUTION)).toBe(true);
+    expect(text).toContain("• x failed");
+    expect(text).toMatch(/^Why \(code template\): /m);
+    expect(text).not.toContain("[F");
+    expect(text.split("\n").at(-1)).toMatch(
+      new RegExp(`^${ATTRIBUTION} · Solana devnet · \\d\\d:\\d\\d UTC$`),
+    );
   });
 });
 
@@ -167,8 +172,8 @@ describe("formatRunMessage limits", () => {
       { problems: Array(8).fill(long), reportUrl: "https://report.example/" },
     );
     expect(text.length).toBeLessThanOrEqual(4000);
-    expect(text).toContain("Report: https://report.example/");
-    expect(text.endsWith(ATTRIBUTION)).toBe(true);
+    expect(text).toContain("Full report: https://report.example/");
+    expect(text.split("\n").at(-1)).toContain(ATTRIBUTION);
   });
 });
 
@@ -247,19 +252,20 @@ describe("runAgent failure handling", () => {
 });
 
 describe("formatRunMessage length", () => {
-  it("cuts the explanation first so actions, problems, report link and attribution survive", async () => {
+  it("drops the why first so actions, problems, report link and attribution survive", async () => {
     const { d, written } = deps();
     await runAgent(d, { dryRun: false });
     const long = {
       ...written[0]!,
       explanation: { text: "x".repeat(5000), explainedBy: "llm" as const },
+      summary: [],
     };
     const text = formatRunMessage(long, { problems: ["p1"], reportUrl: "https://r/" });
     expect(text.length).toBeLessThanOrEqual(4000);
-    expect(text).toContain("Actions:");
-    expect(text).toContain("- p1");
-    expect(text).toContain("Report: https://r/");
-    expect(text.endsWith(ATTRIBUTION)).toBe(true);
-    expect(text).toContain("(cut)");
+    expect(text).toContain("What the agent did:");
+    expect(text).toContain("• p1");
+    expect(text).toContain("Full report: https://r/");
+    expect(text.split("\n").at(-1)).toContain(ATTRIBUTION);
+    expect(text).toMatch(/^Why \(model\): x{100,}/m);
   });
 });
