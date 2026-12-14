@@ -59,7 +59,15 @@ async function tokenBalance(
   const { value } = await connection.getParsedTokenAccountsByOwner(owner, { mint });
   // RPC is untrusted: an account that is not ours (or unparsed) means the read is wrong. Fail the
   // run (alert, no proposal) rather than drop it and under-count the vault.
+  const seen = new Set<string>();
   for (const a of value) {
+    // The same account twice would be counted twice.
+    const key = a.pubkey.toBase58();
+    if (seen.has(key))
+      throw new Error(
+        `duplicate token account from RPC (vault ${owner.toBase58()}, mint ${mint.toBase58()})`,
+      );
+    seen.add(key);
     const info = (a.account.data as { parsed?: { info?: { mint?: unknown; owner?: unknown } } })
       .parsed?.info;
     if (info?.mint !== mint.toBase58() || info?.owner !== owner.toBase58())

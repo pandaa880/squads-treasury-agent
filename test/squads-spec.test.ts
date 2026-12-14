@@ -189,9 +189,9 @@ describe("config spec", () => {
     expect(message).not.toMatch(leak);
   });
 
-  it("Explorer links encode their value and stay on devnet", () => {
-    expect(explorerUrl("tx", "a/b?c")).toBe(
-      "https://explorer.solana.com/tx/a%2Fb%3Fc?cluster=devnet",
-    );
+  it("Explorer links take base58 only and stay on devnet", () => {
+    expect(explorerUrl("tx", "5Abc")).toBe("https://explorer.solana.com/tx/5Abc?cluster=devnet");
+    for (const bad of ["a/b?c", "..", ".", "", "0OIl"])
+      expect(() => explorerUrl("tx", bad)).toThrow();
   });
 });

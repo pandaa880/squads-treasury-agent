@@ -397,6 +397,7 @@ limits), 1.0.0 at hackathon submission.
 
 ## Known limits / next
 
+- The devnet guard asks the configured RPC for its genesis hash: an RPC that lies could still pass it. It protects against a misconfigured URL (mainnet by mistake), not a hostile RPC; signing keys here are devnet-only.
 - The destination token account must exist (setup creates it). D2: check or create it before proposing.
 - Open-proposal detection (invariant 6) must treat `transactionIndex <= staleTransactionIndex` as stale.
 - Two proposals racing for the same index: the second fails (`InvalidTransactionIndex`). D2: bounded

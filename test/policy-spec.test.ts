@@ -476,7 +476,8 @@ describe("exactness (invariant 8)", () => {
     const v = 2n ** 70n * 2n;
     const b = breach(plan, "operating_volatility");
     expect([b.volatileMicroUsd, b.totalMicroUsd]).toEqual([v, v + 60_000n * USD]);
-    expect(b.shareBps).toBe((v * 10_000n) / (v + 60_000n * USD));
+    // Shown rounded up (never understates the risk), like concentration.
+    expect(b.shareBps).toBe(ceilDiv(v * 10_000n, v + 60_000n * USD));
     const e = ceilDiv(10_000n * v - 3_000n * (v + 60_000n * USD), 7_000n);
     expect(transfers(plan).find((t) => t.breach === "operating_volatility")!.amount).toBe(
       ceilDiv(e, 2n),

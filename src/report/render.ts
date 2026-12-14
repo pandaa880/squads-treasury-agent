@@ -81,7 +81,7 @@ const TD = "px-2 py-2 align-top sm:px-3";
  */
 function esc(value: string): string {
   return value
-    .replace(/\p{Cf}/gu, "")
+    .replace(/\p{Cf}|(?![\n\t])\p{Cc}/gu, "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")

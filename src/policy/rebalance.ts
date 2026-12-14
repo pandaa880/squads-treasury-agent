@@ -11,7 +11,6 @@ import {
   ceilDiv,
   microUsdToBaseUnitsCeil,
   parseUsdToMicro,
-  shareBps,
   valueMicroUsd,
 } from "../money/index.ts";
 import type { Snapshot, ValuedHolding } from "../treasury/snapshot.ts";
@@ -84,7 +83,7 @@ function planVolatility(snapshot: Snapshot, policy: Policy, toppedUp: bigint): R
     kind: "operating_volatility",
     volatileMicroUsd: volatile,
     totalMicroUsd: total,
-    shareBps: shareBps(volatile, total),
+    shareBps: ceilDiv(volatile * BPS, total), // rounded up: never understates the risk
     maxBps: max,
     excessAfterPlanMicroUsd: cover.remaining,
     sources: valueSources(snapshot),

@@ -4,23 +4,52 @@ import { describe, expect, it } from "vitest";
 
 // Every script that loads a key must prove the RPC is devnet before the first key is loaded.
 const dir = join(import.meta.dirname, "..", "scripts");
-// Comments are stripped so a commented-out guard does not count; any direct key read counts.
-const KEY_READ = /loadKeypair\(|fromSecretKey\(|keypairPath\(/;
+// Any direct key read counts, with spaces or optional calls, and an alias (`= loadKeypair`).
+const KEY_READ =
+  /\b(?:loadKeypair|loadProposerKeypair|keypairPath|fromSecretKey|fromSeed)\s*(?:\?\.)?\s*\(|=\s*loadKeypair\b/;
+// The guard counts only as a top-level statement (column 0), not inside a function or string.
+const GUARD = /^(?:const \w+ = )?await assertDevnet\(/m;
+// Block comments, then line comments that are not part of a URL ("https://…").
 const withoutComments = (src: string) =>
-  src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
-const keyScripts = readdirSync(dir)
-  .filter((f) => f.endsWith(".ts"))
+  src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/.*$/gm, "$1");
+// Scripts that load a key inside a function: each names where devnet is checked before any send.
+const RUNTIME_GUARD: Record<string, string> = {
+  "run-agent.ts": "assertCanSend: async () => { await assertDevnet(connection);",
+};
+const keyScripts = readdirSync(dir, { recursive: true, encoding: "utf8" })
+  .filter((f) => /\.(?:ts|mts|js|mjs)$/.test(f))
   .map((f) => ({ f, src: withoutComments(readFileSync(join(dir, f), "utf8")) }))
   .filter(({ src }) => KEY_READ.test(src));
+const staticScripts = keyScripts.filter(({ f }) => !(f in RUNTIME_GUARD));
 
 describe("scripts that load a key", () => {
   it("exist (the check is not vacuous)", () => {
     expect(keyScripts.length).toBeGreaterThan(0);
   });
 
-  it.each(keyScripts)("$f checks for devnet before loading a key", ({ src }) => {
-    const guard = src.indexOf("await assertDevnet(");
+  it.each(staticScripts)("$f checks for devnet before loading a key", ({ src }) => {
+    const guard = src.search(GUARD);
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(src.search(KEY_READ));
+  });
+
+  it.each(keyScripts.filter(({ f }) => f in RUNTIME_GUARD))(
+    "$f checks for devnet before sending",
+    ({ f, src }) => {
+      expect(src.replaceAll(/\s+/g, " ")).toContain(RUNTIME_GUARD[f]!.replaceAll(/\s+/g, " "));
+    },
+  );
+
+  it("is not fooled by a URL on the key line, a nested guard or a spaced call", () => {
+    const flagged = (src: string) => {
+      const s = withoutComments(src);
+      return KEY_READ.test(s) && !(s.search(GUARD) > -1 && s.search(GUARD) < s.search(KEY_READ));
+    };
+    expect(flagged('const rpc = "https://x"; const kp = loadKeypair("a");')).toBe(true);
+    expect(flagged("async function f() {\n  await assertDevnet(c);\n}\nloadKeypair ('a');")).toBe(
+      true,
+    );
+    expect(flagged("const lk = loadKeypair;\nlk('a');")).toBe(true);
+    expect(flagged("await assertDevnet(c);\nloadKeypair('a');")).toBe(false);
   });
 });

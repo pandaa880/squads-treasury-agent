@@ -436,6 +436,7 @@ type TokenAcct = {
   amount: unknown;
   lying?: boolean;
   unparsed?: boolean;
+  pubkey?: PublicKey;
 };
 type FakeRpc = {
   lamports?: Record<string, number>;
@@ -487,7 +488,7 @@ function fakeConnection(rpc: FakeRpc) {
             return {
               ...ctx,
               value: accounts.map((a) => ({
-                pubkey: Keypair.generate().publicKey,
+                pubkey: a.pubkey ?? Keypair.generate().publicKey,
                 account: {
                   data: a.unparsed
                     ? Buffer.alloc(165)
@@ -579,6 +580,17 @@ describe("readVaultHoldings (RPC is untrusted)", () => {
       ).rejects.toThrow(/unexpected token account data/);
     },
   );
+
+  it("fails (never over-counts) when the RPC returns the same token account twice", async () => {
+    const same = { ...owned(mintKey, 0, "10"), pubkey: Keypair.generate().publicKey };
+    const connection = fakeConnection({
+      mints: { [mintKey.toBase58()]: 6 },
+      tokenAccounts: { [vaultOf(0).toBase58()]: [same, same] },
+    });
+    await expect(
+      readVaultHoldings(connection, multisigPda, [0], [token("T", mintKey)]),
+    ).rejects.toThrow(/duplicate token account/);
+  });
 
   it("fails (a problem, not a guess) when the mint account does not exist", async () => {
     const connection = fakeConnection({ mints: {} });

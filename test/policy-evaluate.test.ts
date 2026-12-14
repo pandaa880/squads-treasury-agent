@@ -199,7 +199,7 @@ describe("evaluate: operating volatility", () => {
     // Breach reports the vault as it is now; the remedy sizes against the vault after the top-up.
     expect(breach(plan, "operating_volatility")).toMatchObject({
       totalMicroUsd: 110_000n * USD,
-      shareBps: 5454n,
+      shareBps: 5455n, // 5454.5 rounded up
     });
     expect(transfers(plan).map((t) => [t.breach, t.symbol, t.amount])).toEqual([
       ["operating_runway", "tUSDC", 10_000_000_000n],
