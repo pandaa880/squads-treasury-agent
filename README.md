@@ -10,16 +10,17 @@ never decoded it. The agent:
 
 - **watches the treasury** against a policy the members wrote, using live CoinGecko onchain data,
   and alerts with exact numbers and their source;
-- **reviews open proposals** _(planned)_ and flags risky ones (unknown destinations, large shares
+- **reviews open proposals** and flags risky ones (unknown destinations, large shares
   of the treasury, settings changes) before the second approval;
 - **drafts the fix** as a Squads proposal (for example, top up the operating vault from the reserve)
   that members approve; small routine moves can run within an on-chain cap the members set.
 
 > **Status: D2 (devnet).** Agent proposals work end to end; treasury snapshots with live CoinGecko
 > data work (`pnpm snapshot`), and the policy engine turns them into breaches and a remedy plan
-> (`pnpm devnet:check`). The spending-limit route is built (not yet run on devnet), and so is the LLM
-> explainer with its citation check and evals (`pnpm eval`). Proposal review and Telegram alerts are
-> being built. Entry for the Long Tail hackathon (CoinGecko × Superteam),
+> (`pnpm devnet:check`). The spending-limit route is built (not yet run on devnet), and so are the LLM
+> explainer with its citation check and evals (`pnpm eval`) and proposal review
+> (`pnpm devnet:review`). Telegram alerts are being built. Entry for the Long Tail hackathon
+> (CoinGecko × Superteam),
 > AI Agents track.
 
 ## Why you can trust it with a treasury
@@ -82,6 +83,21 @@ static page plus `site/report.css` (Tailwind CSS 4, built by its CLI; no hand-wr
 with `test/fixtures/report/sample-report.json`.
 
 Market data: [CoinGecko](https://www.coingecko.com) onchain API (GeckoTerminal data).
+
+## Proposal review
+
+```sh
+pnpm devnet:review              # findings for every pending proposal (read-only, never votes)
+pnpm devnet:demo-suspicious     # demo only: a member proposes an outside transfer + config change
+```
+
+The review decodes each pending proposal (transfers, approvals, authority changes, config changes)
+and flags what members should not approve blindly: destinations outside the multisig's own vaults,
+transfers above a share of the treasury, a lowered threshold or time lock, new members who can vote
+or execute, spending limits, and unknown programs. Each finding lists the facts it rests on and
+where they came from. With `COINGECKO_API_KEY` set, transfer sizes are valued with CoinGecko prices.
+After a `demo-suspicious` run, reject both proposals with `pnpm devnet:vote reject <index> member-1`
+and `member-2`.
 
 ## Evals
 
