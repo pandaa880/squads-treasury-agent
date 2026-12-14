@@ -15,13 +15,11 @@ never decoded it. The agent:
 - **drafts the fix** as a Squads proposal (for example, top up the operating vault from the reserve)
   that members approve; small routine moves can run within an on-chain cap the members set.
 
-> **Status: D2 (devnet).** Agent proposals work end to end; treasury snapshots with live CoinGecko
-> data work (`pnpm snapshot`), and the policy engine turns them into breaches and a remedy plan
-> (`pnpm devnet:check`). The spending-limit route is built (not yet run on devnet), and so are the LLM
-> explainer with its citation check and evals (`pnpm eval`) and proposal review
-> (`pnpm devnet:review`). Telegram alerts are being built. Entry for the Long Tail hackathon
-> (CoinGecko × Superteam),
-> AI Agents track.
+> **Status: D4 (devnet).** One command runs the whole agent: snapshot with live CoinGecko data,
+> policy check, review of pending proposals, a cited explanation, idempotent proposals or a capped
+> spending-limit move, a Telegram alert and a static report page (`pnpm run:agent`). A GitHub
+> Actions cron runs it every 6 hours. Entry for the Long Tail hackathon (CoinGecko × Superteam), AI
+> Agents track.
 
 ## Why you can trust it with a treasury
 
@@ -58,10 +56,10 @@ pnpm devnet:vote execute 1 member-1
 pnpm devnet:vote close 1 member-1       # anyone can close; rent goes back to the agent key
 pnpm devnet:prove                       # checks every agent-key limit from ADR 0001 on devnet
 pnpm snapshot                           # vault balances valued with live CoinGecko data
+pnpm devnet:check                       # policy.json breaches + remedy plan (creates nothing)
 pnpm devnet:timelock                    # members set the time lock to policy.json minTimeLockSeconds (60 s)
 pnpm devnet:spending-limit              # members add the agent's cap: 2,000 tUSDC/day, vault 1 → 0
 pnpm devnet:spend 100                   # agent tops up vault 0 alone; over the cap → "needs a proposal"
-pnpm devnet:check                       # policy.json breaches + remedy plan (creates nothing)
 ```
 
 The policy lives in `policy.json`; edit it to change the rules (rule table in
@@ -84,6 +82,63 @@ with `test/fixtures/report/sample-report.json`.
 
 Market data: [CoinGecko](https://www.coingecko.com) onchain API (GeckoTerminal data).
 
+## Run it
+
+One agent run: read the treasury, evaluate `policy.json`, review pending proposals, explain (LLM,
+or the code template when `LLM_*` is unset), act within limits, write `site/report.json` and
+`site/index.html` (styled by `site/report.css`, built with the Tailwind CLI first), and notify.
+
+```sh
+pnpm run:agent --dry-run   # builds and prints every action and the message; sends nothing
+pnpm run:agent             # proposes on devnet (or moves within the spending limit, if one exists)
+pnpm telegram:test         # sends one test message
+```
+
+- Without `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` the message is printed instead.
+- A transfer already covered by an open proposal is reported as "already proposed #n", never
+  proposed twice. An open proposal covers it when it is a plain vault-to-vault transfer of at least
+  95% of the planned amount (`COVER_TOLERANCE_BPS = 500` in `src/runner/idempotency.ts`), so small
+  price moves don't add a proposal every run; anything smaller or bundled is reported as a decoy or
+  partial proposal and the agent proposes anyway. Stale or missing data means alerts only.
+- The exit code is non-zero only when something broke (a read, a send, the notification); a breach
+  is not a failure.
+
+**Cron (GitHub Actions).** `.github/workflows/agent.yml` runs every 6 hours and on demand (Actions →
+agent → Run workflow, with a dry-run switch), then publishes `site/` to GitHub Pages. Set the
+secrets once (each command prompts for the value; nothing goes in the repo):
+
+```sh
+gh secret set COINGECKO_API_KEY --env production
+gh variable set COINGECKO_API_PLAN --body demo   # or pro
+gh secret set LLM_BASE_URL --env production
+gh secret set LLM_API_KEY --env production
+gh secret set LLM_MODEL --env production
+gh secret set TELEGRAM_BOT_TOKEN --env production
+gh secret set TELEGRAM_CHAT_ID --env production
+gh secret set PROPOSER_KEYPAIR_JSON --env production < ~/.config/treasury-agent/proposer.json
+gh secret set DEVNET_STATE_JSON --env production < .devnet/state.json
+gh secret set SOLANA_RPC_URL --env production
+```
+
+Then enable Pages with "GitHub Actions" as the source (Settings → Pages). `DEVNET_STATE_JSON` holds
+only public addresses; it replaces the git-ignored `.devnet/state.json` on the runner. Manual runs
+only start on `main`, and only a successful real run (not a dry run) updates the page. Required:
+put the secrets in the `production` environment (`gh secret set NAME --env production`) and
+restrict that environment to `main` under Settings → Environments, so a branch that edits the
+workflow cannot reach them.
+
+## Evals
+
+The LLM only picks one remedy id from a list the code computed, and every number it writes must cite
+a source fact (`[F1]`) whose value matches; otherwise the run falls back to a code template.
+`evals/scenarios/` holds 9 treasury situations (including a prompt injection in a token name);
+`evals/recorded/` holds model replies, good and bad, replayed without a key.
+
+```sh
+pnpm eval         # recorded replies, deterministic; runs in CI and gates merges
+pnpm eval:live    # live LLM (LLM_BASE_URL, LLM_API_KEY, LLM_MODEL in .env); writes evals/report.md
+```
+
 ## Proposal review
 
 ```sh
@@ -98,18 +153,6 @@ or execute, spending limits, and unknown programs. Each finding lists the facts 
 where they came from. With `COINGECKO_API_KEY` set, transfer sizes are valued with CoinGecko prices.
 After a `demo-suspicious` run, reject both proposals with `pnpm devnet:vote reject <index> member-1`
 and `member-2`.
-
-## Evals
-
-The LLM only picks one remedy id from a list the code computed, and every number it writes must cite
-a source fact (`[F1]`) whose value matches; otherwise the run falls back to a code template.
-`evals/scenarios/` holds 9 treasury situations (including a prompt injection in a token name);
-`evals/recorded/` holds model replies, good and bad, replayed without a key.
-
-```sh
-pnpm eval         # recorded replies, deterministic; runs in CI and gates merges
-pnpm eval:live    # live LLM (LLM_BASE_URL, LLM_API_KEY, LLM_MODEL in .env); writes evals/report.md
-```
 
 ## Development
 

@@ -33,5 +33,5 @@ CLAUDE.local.md
 .devnet/
 .vitest/
 
-# Generated report page (pnpm report:render)
+# Agent run output and the generated report page (pnpm run:agent, pnpm report:render)
 site/

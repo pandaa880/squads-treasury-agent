@@ -75,8 +75,8 @@
       {
         "id": "alert-1",
         "kind": "alert",
-        "summary": "Alert members only: the operating vault holds $12,000.00 [F1] of $30,000.00 [F4] needed.",
-        "factIds": ["F1", "F4"]
+        "summary": "Recommend that members hold off: the planned transfers still go to the members as proposals, never through the spending limit.",
+        "factIds": []
       },
       {
         "id": "hold",
