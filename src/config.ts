@@ -64,7 +64,7 @@ export function connect(): Connection {
 }
 
 export function explorerUrl(kind: "address" | "tx", value: string): string {
-  return `https://explorer.solana.com/${kind}/${value}?cluster=devnet`;
+  return `https://explorer.solana.com/${kind}/${encodeURIComponent(value)}?cluster=devnet`;
 }
 
 export type LlmSettings = { baseUrl: string; apiKey: string; model: string };

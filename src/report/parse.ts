@@ -22,6 +22,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 function asObject(v: unknown, path: string): Record<string, unknown> {
   if (!isRecord(v)) fail(path, "an object", v);
+  if (Object.hasOwn(v, "__proto__")) throw new Error(`report${path}: unexpected key __proto__`);
   return v;
 }
 

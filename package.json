@@ -14,6 +14,7 @@
     "devnet:vote": "node --env-file-if-exists=.env scripts/vote.ts",
     "devnet:prove": "node --env-file-if-exists=.env scripts/prove-agent-limits.ts",
     "devnet:spending-limit": "node --env-file-if-exists=.env scripts/add-spending-limit.ts",
+    "devnet:timelock": "node --env-file-if-exists=.env scripts/set-time-lock.ts",
     "devnet:spend": "node --env-file-if-exists=.env scripts/spend.ts",
     "devnet:review": "node --env-file-if-exists=.env scripts/review.ts",
     "devnet:demo-suspicious": "node --env-file-if-exists=.env scripts/propose-suspicious.ts",

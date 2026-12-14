@@ -73,7 +73,12 @@ function planVolatility(snapshot: Snapshot, policy: Policy, toppedUp: bigint): R
   const excess = ceilDiv(volatile * BPS - max * after, BPS - max);
   const movable = nonStable
     .filter((h) => !isSol(h) && valueOf(h) > 0n)
-    .toSorted((a, b) => compareBigint(valueOf(b), valueOf(a)) || a.symbol.localeCompare(b.symbol));
+    .toSorted(
+      (a, b) =>
+        compareBigint(valueOf(b), valueOf(a)) ||
+        byText(a.symbol, b.symbol) ||
+        byText(a.mint, b.mint),
+    );
   const cover = coverValue(excess, movable, reserve, "operating_volatility");
   const breach: Breach = {
     kind: "operating_volatility",
@@ -125,4 +130,9 @@ function coverValue(
 
 function compareBigint(a: bigint, b: bigint): number {
   return a === b ? 0 : a > b ? 1 : -1;
+}
+
+/** Locale-independent order, so every runner gets the same plan. */
+function byText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }
