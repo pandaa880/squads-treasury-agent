@@ -118,6 +118,15 @@ describe("explain", () => {
     await expect(explain(dupe, llm)).rejects.toThrow("unique");
     const badId = { ...INPUT, facts: [{ ...INPUT.facts[0]!, id: "fact-1" }] };
     await expect(explain(badId, llm)).rejects.toThrow("unique F1");
+    // Invariant 5: with stale or missing data the default (fallback) option must not move money.
+    for (const kind of ["stale_data", "missing_data"]) {
+      const staleFirst = {
+        ...INPUT,
+        breaches: [{ id: "B1", kind, factIds: [] }],
+        options: [{ id: "transfer-1", kind: "transfer" as const, summary: "Move.", factIds: [] }],
+      };
+      await expect(explain(staleFirst, llm)).rejects.toThrow("stale or missing data");
+    }
     const dupeOption = { ...INPUT, options: [INPUT.options[0]!, INPUT.options[0]!] };
     await expect(explain(dupeOption, llm)).rejects.toThrow("option ids must be unique");
     const optionRef = { ...INPUT, options: [{ ...INPUT.options[0]!, factIds: ["F7"] }] };
