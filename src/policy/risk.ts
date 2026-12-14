@@ -17,7 +17,7 @@ export function concentrationBreaches(snapshot: Snapshot, policy: Policy): Breac
   const { total, complete } = totalMicroUsd(snapshot.holdings);
   if (!complete || total === 0n) return [];
   return heldTokens(snapshot.holdings).flatMap((rows): Breach[] => {
-    const symbol = rows[0]?.symbol ?? "";
+    const { symbol, mint } = rows[0] ?? { symbol: "", mint: "" };
     if (policy.stablecoins.includes(symbol)) return [];
     const value = sumValues(rows);
     // Exact: compared before rounding, so 50.009% is over a 5000 bps cap.
@@ -26,7 +26,14 @@ export function concentrationBreaches(snapshot: Snapshot, policy: Policy): Breac
     const share = ceilDiv(value * BPS, total);
     const sources = valueSources(snapshot);
     return [
-      { kind: "concentration", symbol, shareBps: share, maxBps: policy.maxTokenShareBps, sources },
+      {
+        kind: "concentration",
+        symbol,
+        mint,
+        shareBps: share,
+        maxBps: policy.maxTokenShareBps,
+        sources,
+      },
     ];
   });
 }
@@ -34,10 +41,11 @@ export function concentrationBreaches(snapshot: Snapshot, policy: Policy): Breac
 /** Works on whatever risk data arrived; anything missing is already a `missing_data` breach. */
 export function tokenRiskBreaches(snapshot: Snapshot, policy: Policy): Breach[] {
   return heldTokens(snapshot.holdings).flatMap((rows): Breach[] => {
-    const { symbol, priceMint } = rows[0] ?? { symbol: "", priceMint: "" };
+    const { symbol, mint, priceMint } = rows[0] ?? { symbol: "", mint: "", priceMint: "" };
     const breaches: Breach[] = riskReasons(snapshot, policy, priceMint).map((reason) => ({
       kind: "risky_token",
       symbol,
+      mint,
       reason,
       sources: [snapshot.market.risk.get(priceMint)?.source].filter((s) => s !== undefined),
     }));
@@ -78,7 +86,7 @@ export function timeLockBreaches(timeLock: TimeLock, policy: Policy): Breach[] {
  * best pool. Unpriced holding or no pool data: no verdict (already a `missing_data` breach).
  */
 function poolShareBreach(snapshot: Snapshot, policy: Policy, rows: ValuedHolding[]): Breach | null {
-  const { symbol, priceMint } = rows[0] ?? { symbol: "", priceMint: "" };
+  const { symbol, mint, priceMint } = rows[0] ?? { symbol: "", mint: "", priceMint: "" };
   const liquidity = snapshot.market.liquidity.get(priceMint);
   if (!liquidity?.topPoolReserveUsd || rows.some((h) => h.valueMicroUsd === null)) return null;
   const holdingMicroUsd = sumValues(rows);
@@ -91,6 +99,7 @@ function poolShareBreach(snapshot: Snapshot, policy: Policy, rows: ValuedHolding
   return {
     kind: "thin_liquidity",
     symbol,
+    mint,
     holdingMicroUsd,
     liquidityMicroUsd,
     shareBps,

@@ -4,11 +4,12 @@
  * The report page is still rewritten on every run.
  */
 import type { RunReport } from "../report/types.ts";
+import { STATUS } from "../runner/report.ts";
 
 export type Changes = { notify: boolean; added: string[]; resolved: string[] };
 
 /** Rows that mean the agent did something this run (proposal, spend or a failed attempt). */
-const ACTION_STATUSES = new Set(["proposed this run", "moved via spending limit", "failed"]);
+const ACTION_STATUSES = new Set<string>(Object.values(STATUS));
 const SERIOUS = new Set(["critical", "high"]);
 
 export function changes(

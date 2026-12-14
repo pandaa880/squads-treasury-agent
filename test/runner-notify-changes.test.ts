@@ -70,4 +70,28 @@ describe("runAgent notifies only on change", () => {
     await runAgent(d, { dryRun: false });
     expect(sent).toHaveLength(1);
   });
+
+  it("sends when the treasury cannot be read, even if a previous report exists", async () => {
+    const previous = await firstReport();
+    const { d, sent } = setup({
+      readPreviousReport: async () => previous,
+      readSnapshot: async () => {
+        throw new Error("rpc down");
+      },
+    });
+    await runAgent(d, { dryRun: false });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("sends when the run has a problem, even if nothing else changed", async () => {
+    const previous = await firstReport();
+    const { d, sent } = setup({
+      readPreviousReport: async () => previous,
+      review: async () => {
+        throw new Error("review failed");
+      },
+    });
+    await runAgent(d, { dryRun: false });
+    expect(sent).toHaveLength(1);
+  });
 });

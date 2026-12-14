@@ -121,7 +121,7 @@ function actionRow(a: ActResult, policy: Pick<Policy, "vaults">, links: Links) {
     case "proposed":
       return {
         index: `#${a.index}`,
-        status: "proposed this run",
+        status: STATUS.proposed,
         url: links.proposal(a.index),
         summary,
       };
@@ -135,7 +135,7 @@ function actionRow(a: ActResult, policy: Pick<Policy, "vaults">, links: Links) {
     case "spent":
       return {
         index: "—",
-        status: "moved via spending limit",
+        status: STATUS.spent,
         url: links.tx(a.signature),
         summary,
       };
@@ -147,11 +147,18 @@ function actionRow(a: ActResult, policy: Pick<Policy, "vaults">, links: Links) {
         summary: a.reason ? `${summary} (proposal because: ${a.reason})` : summary,
       };
     case "failed":
-      return { index: "—", status: "failed", url: "", summary: `${summary}: ${a.error}` };
+      return { index: "—", status: STATUS.failed, url: "", summary: `${summary}: ${a.error}` };
   }
 }
 
 /** Writes `<dir>/report.json` and `<dir>/index.html`. */
+/** Report row statuses that mean the agent did something this run (read by notify/changes). */
+export const STATUS = {
+  proposed: "proposed this run",
+  spent: "moved via spending limit",
+  failed: "failed",
+} as const;
+
 export async function writeRunReport(report: RunReport, dir = "site"): Promise<void> {
   await mkdir(dir, { recursive: true });
   const safe = redactDeep(report); // the page is public: no secret may reach it
@@ -159,8 +166,29 @@ export async function writeRunReport(report: RunReport, dir = "site"): Promise<v
   await writeFile(join(dir, "index.html"), renderReport(safe));
 }
 
-/** Same issue across runs: kind, plus the token, plus the reason for a risky token. */
+/**
+ * Same issue across runs: kind, plus the token's mint (symbols are untrusted and not unique), plus
+ * a coarse level so a breach that gets much worse (2x, 5x the limit) counts as new.
+ */
 export function breachKey(b: Breach): string {
-  if (b.kind === "risky_token") return `${b.kind}:${b.symbol}:${b.reason}`;
-  return "symbol" in b ? `${b.kind}:${b.symbol}` : b.kind;
+  switch (b.kind) {
+    case "risky_token":
+      return `${b.kind}:${b.mint}:${b.reason}`;
+    case "concentration":
+      return `${b.kind}:${b.mint}:${level(b.shareBps, b.maxBps)}`;
+    case "thin_liquidity":
+      return `${b.kind}:${b.mint}:${b.shareBps === null ? "empty" : level(b.shareBps, b.maxBps)}`;
+    case "operating_volatility":
+      return `${b.kind}:${level(b.shareBps, b.maxBps)}`;
+    case "operating_runway":
+      return `${b.kind}:${level(b.needMicroUsd, b.haveMicroUsd)}`;
+    default:
+      return b.kind;
+  }
+}
+
+/** 1 = over the limit, 2 = twice it, 5 = five times it (exact bigint). */
+function level(value: bigint, limit: bigint): 1 | 2 | 5 {
+  if (value >= 5n * limit) return 5;
+  return value >= 2n * limit ? 2 : 1;
 }

@@ -84,14 +84,14 @@ describe("thin_liquidity by position size", () => {
   });
 });
 
-describe("policy.json maxPoolShareBps", () => {
-  const example = (): Record<string, unknown> => {
-    const { minPoolLiquidityUsd: _, ...rest } = JSON.parse(
-      readFileSync("policy.json", "utf8"),
-    ) as Record<string, unknown>;
-    return rest;
-  };
+function example(): Record<string, unknown> {
+  const { minPoolLiquidityUsd: _, ...rest } = JSON.parse(
+    readFileSync("policy.json", "utf8"),
+  ) as Record<string, unknown>;
+  return rest;
+}
 
+describe("policy.json maxPoolShareBps", () => {
   it("parses to a bigint", () => {
     expect(parsePolicy({ ...example(), maxPoolShareBps: 100 })).toMatchObject({
       maxPoolShareBps: 100n,

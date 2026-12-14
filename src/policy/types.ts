@@ -46,11 +46,13 @@ export type Breach = { sources: Source[] } & (
       /** Excess still in the operating vault after the planned transfers. */
       excessAfterPlanMicroUsd: bigint;
     }
-  | { kind: "concentration"; symbol: string; shareBps: bigint; maxBps: bigint }
-  | { kind: "risky_token"; symbol: string; reason: RiskReason }
+  /** `mint` (devnet mint) identifies the token: symbols are untrusted and not unique. */
+  | { kind: "concentration"; symbol: string; mint: string; shareBps: bigint; maxBps: bigint }
+  | { kind: "risky_token"; symbol: string; mint: string; reason: RiskReason }
   | {
       kind: "thin_liquidity";
       symbol: string;
+      mint: string;
       holdingMicroUsd: bigint;
       liquidityMicroUsd: bigint;
       /** Rounded up; null when the pool has no liquidity at all. */

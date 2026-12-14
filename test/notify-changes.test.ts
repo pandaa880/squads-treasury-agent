@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { changes } from "../src/notify/changes.ts";
 import type { RunReport } from "../src/report/types.ts";
+import type { Breach as PolicyBreach } from "../src/policy/types.ts";
+import { breachKey, STATUS } from "../src/runner/report.ts";
 
 type Breach = { kind: string; key?: string; text: string; sources: never[] };
 const breach = (key: string): Breach => ({ kind: key.split(":")[0]!, key, text: key, sources: [] });
@@ -80,13 +82,10 @@ describe("changes", () => {
     expect(changes(previous, current).notify).toBe(false);
   });
 
-  it.each(["proposed this run", "moved via spending limit", "failed"])(
-    "notifies on an action with status %j",
-    (status) => {
-      const previous = report();
-      expect(changes(previous, report({ proposals: [row(status)] })).notify).toBe(true);
-    },
-  );
+  it.each(Object.values(STATUS))("notifies on an action with status %j", (status) => {
+    const previous = report();
+    expect(changes(previous, report({ proposals: [row(status)] })).notify).toBe(true);
+  });
 
   it("notifies on a new critical or high review finding", () => {
     const previous = report({ reviewFindings: [finding("#1", "high")] });
@@ -112,5 +111,26 @@ describe("changes", () => {
 
   it("notifies when the run has problems", () => {
     expect(changes(report(), report(), { problems: ["notify failed: x"] }).notify).toBe(true);
+  });
+});
+
+const conc = (mint: string, shareBps: bigint): PolicyBreach => ({
+  kind: "concentration",
+  symbol: "SAME",
+  mint,
+  shareBps,
+  maxBps: 5000n,
+  sources: [],
+});
+
+describe("breachKey", () => {
+  it("tells two mints with the same symbol apart", () => {
+    expect(breachKey(conc("m1", 6000n))).not.toBe(breachKey(conc("m2", 6000n)));
+  });
+
+  it("changes when a breach gets twice or five times the limit", () => {
+    const keys = [6000n, 10_000n, 25_000n].map((s) => breachKey(conc("m1", s)));
+    expect(new Set(keys).size).toBe(3);
+    expect(breachKey(conc("m1", 6000n))).toBe(breachKey(conc("m1", 9999n)));
   });
 });
