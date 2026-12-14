@@ -28,8 +28,10 @@ export function changes(
     (f) => SERIOUS.has(f.severity) && !seen.has(findingKey(f)),
   );
   const problems = (options.problems ?? []).length > 0;
+  // The last message never arrived: send this one even if nothing changed since.
+  const missed = previous.notifyFailed === true;
   return {
-    notify: added.length > 0 || resolved.length > 0 || acted || newFinding || problems,
+    notify: added.length > 0 || resolved.length > 0 || acted || newFinding || problems || missed,
     added,
     resolved,
   };
