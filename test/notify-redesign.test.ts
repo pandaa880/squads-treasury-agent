@@ -66,7 +66,9 @@ describe("formatRunMessage verdict format", () => {
 
 describe("messageButtons", () => {
   it("makes Review #N rows for https proposals (max 4) and an Open full report row", () => {
-    const proposals = Array.from({ length: 6 }, (_, i) => proposal(String(i + 1), `https://s/${i}`));
+    const proposals = Array.from({ length: 6 }, (_, i) =>
+      proposal(String(i + 1), `https://s/${i}`),
+    );
     const flat = messageButtons(baseReport({ proposals }), "https://e.com/r").flat();
     expect(flat.filter((b) => b.text.startsWith("Review #"))).toHaveLength(4);
     expect(flat.map((b) => b.text)).toContain("Review #1");
@@ -79,17 +81,17 @@ describe("messageButtons", () => {
   });
 });
 
+const capture = () => {
+  const bodies: Record<string, unknown>[] = [];
+  const fetchFn = (async (_u: unknown, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    return { ok: true, status: 200 };
+  }) as unknown as typeof fetch;
+  return { bodies, fetchFn };
+};
+
 describe("sendTelegram buttons", () => {
   const config = { token: "T", chatId: "C" };
-  const capture = () => {
-    const bodies: Record<string, unknown>[] = [];
-    const fetchFn = (async (_u: unknown, init: RequestInit) => {
-      bodies.push(JSON.parse(String(init.body)));
-      return { ok: true, status: 200 };
-    }) as unknown as typeof fetch;
-    return { bodies, fetchFn };
-  };
-
   it("sends reply_markup.inline_keyboard when buttons are given", async () => {
     const { bodies, fetchFn } = capture();
     const buttons = [[{ text: "Open full report", url: "https://e.com" }]];

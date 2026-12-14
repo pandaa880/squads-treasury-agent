@@ -1,0 +1,160 @@
+/**
+ * The D7 page body: verdict, ranked issue cards with the model's cited sentences, the source of the
+ * figure in focus, and the facts list. Every string from the report is escaped; class names are
+ * literals (Tailwind scans this file); the inline script only copies text between DOM nodes.
+ */
+import type { Sentence, Tone } from "./issues.ts";
+import { esc } from "./escape.ts";
+import type { ReportFact, ReportIssue, RunReport } from "./types.ts";
+
+const MUTED = "text-zinc-600 dark:text-zinc-400";
+const TEXT = "wrap-anywhere text-pretty";
+
+const TONE_LABEL: Record<Tone, string> = {
+  blocked: "Paused",
+  vote: "Needs your vote",
+  fix: "Members fix",
+  watch: "Watch",
+};
+
+const TONE_TAG: Record<Tone, string> = {
+  blocked:
+    "border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
+  vote: "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200",
+  fix: "border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200",
+  watch:
+    "border-zinc-300 bg-zinc-100 text-zinc-800 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200",
+};
+
+const TONE_BAR: Record<Tone, string> = {
+  blocked: "[&::-webkit-progress-value]:bg-red-600 [&::-moz-progress-bar]:bg-red-600",
+  vote: "[&::-webkit-progress-value]:bg-amber-500 [&::-moz-progress-bar]:bg-amber-500",
+  fix: "[&::-webkit-progress-value]:bg-sky-600 [&::-moz-progress-bar]:bg-sky-600",
+  watch: "[&::-webkit-progress-value]:bg-zinc-500 [&::-moz-progress-bar]:bg-zinc-500",
+};
+
+/** Stagger by rank (literal classes so Tailwind finds them); later cards share the last delay. */
+const DELAY = [
+  "motion-safe:[animation-delay:80ms]",
+  "motion-safe:[animation-delay:140ms]",
+  "motion-safe:[animation-delay:200ms]",
+  "motion-safe:[animation-delay:260ms]",
+  "motion-safe:[animation-delay:320ms]",
+];
+
+export function verdictHtml(report: RunReport, issues: ReportIssue[]): string {
+  const n = (t: Tone) => issues.filter((i) => i.tone === t).length;
+  const parts = [
+    n("blocked") > 0 ? "transfers paused: data stale or missing" : "",
+    n("vote") > 0 ? `${n("vote")} ${n("vote") === 1 ? "needs" : "need"} your vote` : "",
+    n("fix") > 0 ? `${n("fix")} for members to fix` : "",
+    n("watch") > 0 ? `${n("watch")} to watch` : "",
+  ].filter(Boolean);
+  const title = issues.length > 0 ? "needs attention" : "is within policy";
+  return `<h1 class="mt-3 text-2xl/8 font-semibold tracking-tight text-balance wrap-anywhere text-zinc-950 sm:text-3xl/9 dark:text-white">${esc(report.multisigLabel)} ${title}</h1>
+  ${parts.length > 0 ? `<p class="mt-2 text-base ${MUTED}">${esc(parts.join(" · "))}</p>` : ""}`;
+}
+
+export function issuesHtml(issues: ReportIssue[], facts: ReportFact[]): string {
+  if (issues.length === 0) return "";
+  const known = new Set(facts.map((f) => f.id));
+  const cards = issues
+    .toSorted((a, b) => a.rank - b.rank)
+    .map((issue, i) => cardHtml(issue, i, known))
+    .join("\n");
+  return `<ol class="mt-8 space-y-4" aria-label="Issues, most urgent first">\n${cards}\n</ol>`;
+}
+
+function cardHtml(issue: ReportIssue, i: number, known: Set<string>): string {
+  const delay = DELAY[Math.min(i, DELAY.length - 1)];
+  const said =
+    issue.sentences.length > 0
+      ? `<ul class="mt-3 space-y-1.5 text-[0.95rem]/6">${issue.sentences.map((s) => `<li class="${TEXT}">${sentenceHtml(s, known)}</li>`).join("")}</ul>`
+      : "";
+  return `<li class="rounded-xl border border-zinc-200 bg-white p-4 shadow-xs sm:p-5 dark:border-zinc-800 dark:bg-zinc-900 motion-safe:animate-rise ${delay}">
+  <div class="flex flex-wrap items-center gap-2">
+    <span class="inline-flex size-6 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white tabular-nums dark:bg-zinc-100 dark:text-zinc-900">${issue.rank}</span>
+    <h2 class="text-base/6 font-semibold text-zinc-950 dark:text-white ${TEXT}">${esc(issue.headline)}</h2>
+    <span class="ml-auto inline-flex rounded-full border px-2 text-xs/5 font-medium ${TONE_TAG[issue.tone]}">${TONE_LABEL[issue.tone]}</span>
+  </div>
+  <p class="mt-3 flex flex-wrap items-baseline gap-x-2"><span class="text-2xl/8 font-semibold tracking-tight tabular-nums text-zinc-950 dark:text-white">${esc(issue.value)}</span><span class="text-sm ${MUTED} ${TEXT}">${esc(issue.target)}</span></p>
+  ${meterHtml(issue)}
+  ${said}
+  <p class="mt-3 text-sm font-medium text-zinc-900 dark:text-zinc-100">→ ${esc(issue.action)}</p>
+</li>`;
+}
+
+/** A native progress bar (no inline style): value against the larger of value and limit. */
+function meterHtml(issue: ReportIssue): string {
+  if (issue.meterBps === null || issue.limitBps === null) return "";
+  const value = Number(issue.meterBps);
+  const limit = Number(issue.limitBps);
+  if (!Number.isFinite(value) || !Number.isFinite(limit) || limit <= 0) return "";
+  const max = Math.max(value, limit) * 1.1;
+  return `<progress class="mt-3 block h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800 [&::-webkit-progress-bar]:bg-transparent ${TONE_BAR[issue.tone]}" value="${value}" max="${max}" aria-label="${esc(issue.headline)}: ${esc(issue.value)} (${esc(issue.target)})"></progress>`;
+}
+
+/** "[F3]" becomes a button showing the cited figure's source; unknown ids stay as text. */
+function sentenceHtml(s: Sentence, known: Set<string>): string {
+  return s.text
+    .split(/(\[F\d+\])/)
+    .map((part) => {
+      const id = /^\[(F\d+)\]$/.exec(part)?.[1];
+      if (!id) return esc(part);
+      if (!known.has(id)) return esc(part);
+      return `<button type="button" data-fact="${id}" class="mx-0.5 rounded-sm px-1 align-baseline font-mono text-[0.7rem] font-medium text-sky-800 ring-1 ring-sky-200 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:text-sky-300 dark:ring-sky-800 dark:hover:bg-sky-950" aria-describedby="fact-source">${id}</button>`;
+    })
+    .join("");
+}
+
+export function sourceBarHtml(facts: ReportFact[]): string {
+  if (facts.length === 0) return "";
+  return `<aside id="fact-source" aria-live="polite" class="sticky bottom-3 z-10 mt-6 rounded-lg border border-zinc-200 bg-white/95 p-3 text-sm shadow-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95">
+  <p class="${MUTED}" data-source-hint>Tap a figure tag (like F1) to see where its number came from.</p>
+  <p class="hidden motion-safe:animate-fade" data-source-body><span class="font-semibold" data-source-label></span>: <span class="tabular-nums" data-source-value></span><br><span class="font-mono text-xs ${MUTED} wrap-anywhere" data-source-where></span></p>
+</aside>`;
+}
+
+export function factsHtml(facts: ReportFact[]): string {
+  if (facts.length === 0) return "";
+  const rows = facts
+    .map(
+      (
+        f,
+      ) => `<li id="fact-${esc(f.id)}" data-fact-row="${esc(f.id)}" class="grid grid-cols-[3rem_minmax(0,1fr)] gap-x-3 py-2">
+    <span class="font-mono text-xs/6 font-medium ${MUTED}">${esc(f.id)}</span>
+    <span><span class="font-medium" data-k="label">${esc(f.label)}</span>: <span class="tabular-nums" data-k="value">${esc(f.value)}</span><br><span class="font-mono text-xs ${MUTED} wrap-anywhere" data-k="where">${esc(f.endpoint)} @ ${esc(f.fetchedAt)}</span></span>
+  </li>`,
+    )
+    .join("\n");
+  return `<details class="mt-10 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+  <summary class="cursor-pointer text-sm font-semibold">Every figure and its source (${facts.length})</summary>
+  <ol class="mt-3 divide-y divide-zinc-200 text-sm dark:divide-zinc-800">
+${rows}
+  </ol>
+</details>`;
+}
+
+/** Copies a fact row's text into the source bar on tap or focus. No HTML is built from data. */
+export const FACT_SCRIPT = `<script type="module">
+(() => {
+  const bar = document.getElementById("fact-source");
+  if (!bar) return;
+  const body = bar.querySelector("[data-source-body]");
+  const hint = bar.querySelector("[data-source-hint]");
+  const show = (id) => {
+    const row = document.querySelector('[data-fact-row="' + CSS.escape(id) + '"]');
+    if (!row) return;
+    for (const k of ["label", "value", "where"]) {
+      bar.querySelector("[data-source-" + k + "]").textContent = row.querySelector('[data-k="' + k + '"]').textContent;
+    }
+    hint.classList.add("hidden");
+    body.classList.remove("hidden");
+    body.getAnimations().forEach((a) => { a.cancel(); a.play(); });
+  };
+  for (const b of document.querySelectorAll("button[data-fact]")) {
+    b.addEventListener("click", () => show(b.dataset.fact));
+    b.addEventListener("focus", () => show(b.dataset.fact));
+  }
+})();
+</script>`;

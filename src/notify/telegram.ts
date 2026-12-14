@@ -44,10 +44,39 @@ export function truncate(text: string): string {
     : `${text.slice(0, MAX_MESSAGE_CHARS - 20)}\n… (truncated)`;
 }
 
+export type Button = { text: string; url: string };
+
+const MAX_REVIEW_BUTTONS = 4;
+
+/** Tap buttons under the message: "Review #N" per proposal, then the full report. https only. */
+export function messageButtons(
+  report: { proposals: { index: string; url: string }[] },
+  reportUrl?: string,
+): Button[][] {
+  const review = report.proposals
+    .map((p) => ({ n: p.index.replace(/^#/, ""), url: p.url }))
+    .filter((p) => /^\d+$/.test(p.n) && isHttps(p.url))
+    .slice(0, MAX_REVIEW_BUTTONS)
+    .map((p) => ({ text: `Review #${p.n}`, url: p.url }));
+  const rows: Button[][] = [];
+  for (let i = 0; i < review.length; i += 2) rows.push(review.slice(i, i + 2));
+  if (reportUrl && isHttps(reportUrl)) rows.push([{ text: "Open full report", url: reportUrl }]);
+  return rows;
+}
+
+function isHttps(url: string): boolean {
+  try {
+    return new URL(url).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export async function sendTelegram(
   text: string,
   config: TelegramConfig,
   fetchFn: Fetch = fetch,
+  buttons?: Button[][],
 ): Promise<void> {
   const url = `https://api.telegram.org/bot${config.token}/sendMessage`;
   try {
@@ -58,6 +87,7 @@ export async function sendTelegram(
         chat_id: config.chatId,
         text: truncate(text),
         link_preview_options: { is_disabled: true },
+        ...(buttons && buttons.length > 0 ? { reply_markup: { inline_keyboard: buttons } } : {}),
       }),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
@@ -75,7 +105,12 @@ export type NotifyOutcome = "sent" | "stdout";
 /** Sends the message, or prints it (and says notifications are off) when Telegram isn't set up. */
 export async function notify(
   text: string,
-  options: { env?: NodeJS.ProcessEnv; fetchFn?: Fetch; log?: (line: string) => void } = {},
+  options: {
+    env?: NodeJS.ProcessEnv;
+    fetchFn?: Fetch;
+    log?: (line: string) => void;
+    buttons?: Button[][];
+  } = {},
 ): Promise<NotifyOutcome> {
   const log = options.log ?? console.log;
   const env = options.env ?? process.env;
@@ -90,6 +125,6 @@ export async function notify(
     log(safe);
     return "stdout";
   }
-  await sendTelegram(safe, setup.config, options.fetchFn);
+  await sendTelegram(safe, setup.config, options.fetchFn, options.buttons);
   return "sent";
 }

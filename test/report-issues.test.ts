@@ -22,13 +22,14 @@ describe("splitSentences", () => {
   });
 });
 
+const s = (text: string, cites: string[]) => ({ text, cites });
+
 describe("assignSentences", () => {
   const facts = [
     { id: "F1", breachKey: "stale_data" },
     { id: "F2", breachKey: "concentration:SOL" },
     { id: "F3", breachKey: null },
   ];
-  const s = (text: string, cites: string[]) => ({ text, cites });
 
   it("puts a sentence under the first issue in rank order that matches a cited fact", () => {
     const sent = s("Both [F1] [F2].", ["F1", "F2"]);

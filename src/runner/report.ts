@@ -4,9 +4,12 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { AgentResult } from "../agent/types.ts";
+import type { AgentInput, AgentResult } from "../agent/types.ts";
+import { breachKey, buildIssues, type IssuePolicy } from "./issues.ts";
+
+export { breachKey } from "./issues.ts";
 import { formatMicroUsd, formatUnits } from "../money/index.ts";
-import type { Breach, Plan, Policy } from "../policy/types.ts";
+import type { Plan, Policy } from "../policy/types.ts";
 import { redactDeep } from "../redact.ts";
 import { renderReport } from "../report/render.ts";
 import { type RunReport, STATUS } from "../report/types.ts";
@@ -25,7 +28,9 @@ export type ReportInput = {
   multisigLabel: string;
   snapshot: Snapshot;
   plan: Plan;
-  policy: Pick<Policy, "vaults">;
+  policy: IssuePolicy;
+  /** The facts the model saw (for per-issue sentences and the page's figure sources). */
+  agentInput?: AgentInput | null;
   /** symbol → the mainnet token it stands for (devnet state). */
   standsFor: Map<string, string>;
   result: Pick<AgentResult, "explanation" | "explainedBy"> | null;
@@ -41,7 +46,17 @@ export type ReportInput = {
 
 export function buildRunReport(input: ReportInput): RunReport {
   const { snapshot, plan, policy } = input;
+  const { issues, facts, summary } = buildIssues({
+    plan,
+    policy,
+    actions: input.actions,
+    input: input.agentInput ?? null,
+    explanation: input.result?.explanation ?? null,
+  });
   return {
+    issues,
+    facts,
+    summary,
     generatedAt: input.generatedAt,
     cluster: "devnet",
     multisigLabel: input.multisigLabel,
@@ -157,31 +172,4 @@ export async function writeRunReport(report: RunReport, dir = "site"): Promise<v
   const safe = redactDeep(report); // the page is public: no secret may reach it
   await writeFile(join(dir, "report.json"), `${JSON.stringify(safe, null, 2)}\n`);
   await writeFile(join(dir, "index.html"), renderReport(safe));
-}
-
-/**
- * Same issue across runs: kind, plus the token's mint (symbols are untrusted and not unique), plus
- * a coarse level so a breach that gets much worse (2x, 5x the limit) counts as new.
- */
-export function breachKey(b: Breach): string {
-  switch (b.kind) {
-    case "risky_token":
-      return `${b.kind}:${b.mint}:${b.reason}`;
-    case "concentration":
-      return `${b.kind}:${b.mint}:${level(b.shareBps, b.maxBps)}`;
-    case "thin_liquidity":
-      return `${b.kind}:${b.mint}:${b.shareBps === null ? "empty" : level(b.shareBps, b.maxBps)}`;
-    case "operating_volatility":
-      return `${b.kind}:${level(b.shareBps, b.maxBps)}`;
-    case "operating_runway":
-      return `${b.kind}:${level(b.needMicroUsd, b.haveMicroUsd)}`;
-    default:
-      return b.kind;
-  }
-}
-
-/** 1 = over the limit, 2 = twice it, 5 = five times it (exact bigint). */
-function level(value: bigint, limit: bigint): 1 | 2 | 5 {
-  if (value >= 5n * limit) return 5;
-  return value >= 2n * limit ? 2 : 1;
 }

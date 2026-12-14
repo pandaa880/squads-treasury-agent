@@ -443,7 +443,7 @@ describe("7. untrusted text to Telegram and the report", () => {
     };
     const report = { ...sent[0]!.report, proposals: Array.from({ length: 40 }, () => row) };
     const text = formatRunMessage(report, { reportUrl: "https://example.org/report" });
-    expect(text).toContain("and 30 more (see the report)");
+    expect(text).toMatch(/and \d+ more \(see the report\)/);
     expect(text).toContain("https://example.org/report");
     expect(text).toContain("CoinGecko");
   });

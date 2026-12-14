@@ -188,7 +188,7 @@ describe("renderReport", () => {
 
   it("puts the CoinGecko attribution right below breaches and holdings, only when shown", () => {
     const attribution =
-      /Powered by <a [^>]*href="https:\/\/www\.coingecko\.com\/en\/api\/"[^>]*>CoinGecko API<\/a>/g;
+      /<a [^>]*href="https:\/\/www\.coingecko\.com\/en\/api\/"[^>]*>Powered by CoinGecko API<\/a>/g;
     const empty = renderReport(emptyReport);
     expect(empty.match(attribution)).toBeNull();
     expect(empty).toContain("The agent can only propose. Members approve in Squads.");

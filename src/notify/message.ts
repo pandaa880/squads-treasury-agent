@@ -1,122 +1,162 @@
 /**
  * The run's Telegram message (plain text), built from the same `RunReport` as the page, so the two
- * never disagree. Order: review findings, breaches with their numbers and sources, the explanation
- * (marked llm or template), actions with links, problems, CoinGecko attribution.
+ * never disagree. Scannable top-down: verdict, what changed, proposals to stop, ranked issues, what
+ * the agent did, problems, why (model summary, citation markers removed), data attribution.
  */
+import type { Changes } from "./changes.ts";
+import { splitSentences, stripCites } from "../report/issues.ts";
 import type { RunReport } from "../report/types.ts";
 import { safeText } from "../runner/sanitize.ts";
 import { MAX_MESSAGE_CHARS } from "./telegram.ts";
 
-export const ATTRIBUTION = "Market data: CoinGecko (onchain API, GeckoTerminal data).";
-const MAX_FINDINGS = 5;
-const MAX_ACTIONS = 10;
+export const ATTRIBUTION = "Data: CoinGecko onchain API";
+const MAX_ISSUES = 5;
+const MAX_ROWS = 6;
+const MAX_FINDINGS = 3;
 const MAX_PROBLEMS = 5;
-const MAX_PROBLEM_CHARS = 300;
-const MAX_SUMMARY_CHARS = 200;
-const MAX_URL_CHARS = 300;
+const MAX_LINE = 280;
+const MAX_WHY = 2;
+
+type Line = {
+  key?: string;
+  headline: string;
+  value: string;
+  target: string;
+  tone: string;
+  action: string;
+};
 
 export function formatRunMessage(
   report: RunReport,
-  extras: { problems?: string[]; reportUrl?: string; maxChars?: number } = {},
+  extras: { problems?: string[]; reportUrl?: string; maxChars?: number; changes?: Changes } = {},
 ): string {
-  const header = `Squads Treasury Agent: ${report.multisigLabel}, ${report.generatedAt}`;
-  // Shrunk in this order when the message is too long; the rest always survives.
-  const shrinkable = {
-    explanation: explanationSection(report),
-    findings: findingsSection(report),
-    breaches: breachesSection(report),
-  };
-  const max = extras.maxChars ?? MAX_MESSAGE_CHARS;
-  const fixedWith = (rows: number) => [
-    actionsSection(report, rows),
-    list("Run problems", boundedProblems(extras.problems ?? [])),
-    extras.reportUrl ? `Report: ${extras.reportUrl}` : "",
-    ATTRIBUTION,
+  const issues: Line[] = report.issues ?? legacyIssues(report);
+  const problems = extras.problems ?? [];
+  const head = [verdict(report, issues.length), counts(issues)].filter(Boolean).join("\n");
+  const footer = [
+    extras.reportUrl ? `Full report: ${safeText(extras.reportUrl, MAX_LINE)}` : "",
+    `${ATTRIBUTION} · Solana ${report.cluster} · ${clock(report.generatedAt)}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  // Dropped from the end of this list first when the message is too long; head and footer stay.
+  const body = [
+    changeLines(extras.changes, issues),
+    findingLines(report),
+    block("", issues.slice(0, MAX_ISSUES).map(issueLine), issues.length - MAX_ISSUES),
+    block(
+      "What the agent did",
+      report.proposals.slice(0, MAX_ROWS).map(rowLine),
+      report.proposals.length - MAX_ROWS,
+    ),
+    block(
+      "Problems",
+      problems.slice(0, MAX_PROBLEMS).map((p) => line(p)),
+      problems.length - MAX_PROBLEMS,
+    ),
+    why(report),
   ];
-  // The report link and the CoinGecko attribution always survive: drop action rows if needed.
-  let rows = MAX_ACTIONS;
-  let fixed = fixedWith(rows);
-  while (rows > 0 && joined([header, ...fixed]).length > max) fixed = fixedWith(--rows);
-  const fitted = fit(shrinkable, [header, ...fixed], max);
-  const sections = [header, fitted.findings, fitted.breaches, fitted.explanation, ...fixed];
-  return sections.filter((s) => s !== "").join("\n\n");
+  const max = extras.maxChars ?? MAX_MESSAGE_CHARS;
+  const parts = [head, ...body, footer];
+  while (size(parts) > max && parts.length > 2) parts.splice(parts.length - 2, 1);
+  const text = parts.filter((p) => p !== "").join("\n\n");
+  return text.length <= max ? text : `${text.slice(0, max - 1)}…`;
 }
 
-type Shrinkable = { explanation: string; findings: string; breaches: string };
-
-/** Cuts explanation, then findings, then breaches until everything fits in `max` characters. */
-function fit(parts: Shrinkable, fixed: string[], max: number): Shrinkable {
-  const out = { ...parts };
-  const size = () =>
-    [...fixed, out.explanation, out.findings, out.breaches].filter((s) => s !== "").join("\n\n")
-      .length;
-  for (const key of ["explanation", "findings", "breaches"] as const) {
-    const over = size() - max;
-    if (over <= 0) break;
-    out[key] = cut(out[key], out[key].length - over);
-  }
-  return out;
+function verdict(report: RunReport, count: number): string {
+  const label = line(report.multisigLabel);
+  return count > 0 ? `${label} needs attention` : `${label} is within policy`;
 }
 
-function cut(text: string, keep: number): string {
-  const note = " … (cut)";
-  if (text.length <= keep) return text;
-  return keep > note.length + 20 ? `${text.slice(0, keep - note.length)}${note}` : "";
+function counts(issues: Line[]): string {
+  const n = (tone: string) => issues.filter((i) => i.tone === tone).length;
+  return [
+    n("blocked") > 0 ? "paused: data stale or missing" : "",
+    n("vote") > 0 ? `${n("vote")} ${n("vote") === 1 ? "needs" : "need"} your vote` : "",
+    n("fix") > 0 ? `${n("fix")} to fix` : "",
+    n("watch") > 0 ? `${n("watch")} to watch` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
-/** Problems are fixed (never cut by `fit`), so each is capped and only the first few are listed. */
-function boundedProblems(problems: string[]): string[] {
-  const shown = problems.slice(0, MAX_PROBLEMS).map((p) => safeText(p, MAX_PROBLEM_CHARS));
-  const more = problems.length - shown.length;
-  return more > 0 ? [...shown, `and ${more} more (see the report)`] : shown;
+function changeLines(changes: Changes | undefined, issues: Line[]): string {
+  if (!changes) return "";
+  const name = (key: string) =>
+    issues.find((i) => i.key === key)?.headline ?? (key.split(":")[0] ?? key).replaceAll("_", " ");
+  return [
+    changes.added.length > 0 ? `New: ${changes.added.map(name).join(", ")}` : "",
+    changes.resolved.length > 0 ? `Resolved: ${changes.resolved.map(name).join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .map((l) => line(l))
+    .join("\n");
 }
 
-function findingsSection(report: RunReport): string {
-  const top = report.reviewFindings
-    .filter((f) => f.severity !== "info")
+/** A pending proposal the review flags critical or high comes before the issues. */
+function findingLines(report: RunReport): string {
+  const serious = report.reviewFindings.filter(
+    (f) => f.severity === "critical" || f.severity === "high",
+  );
+  const lines = serious
     .slice(0, MAX_FINDINGS)
-    .map((f) => `[${f.severity.toUpperCase()}] proposal ${f.proposalIndex}: ${f.message}`);
-  return list("Pending proposal review", top);
+    .map((f) =>
+      line(
+        `${f.severity === "critical" ? "Do not approve" : "Check"} ${f.proposalIndex}: ${f.message}`,
+      ),
+    );
+  return block("", lines, serious.length - MAX_FINDINGS);
 }
 
-function breachesSection(report: RunReport): string {
-  if (report.breaches.length === 0) return "No policy breach.";
-  const lines = report.breaches.map((b) => {
-    const at = b.sources.map((s) => `${shortEndpoint(s.endpoint)} @ ${s.fetchedAt}`).join("; ");
-    return at ? `${b.kind}: ${b.text} (source: ${at})` : `${b.kind}: ${b.text}`;
-  });
-  const blocked = report.transfersBlocked
-    ? ["Transfers blocked: data missing or stale, alerts only."]
-    : [];
-  return list("Breaches", [...lines, ...blocked]);
+function issueLine(i: Line): string {
+  const action = i.action ? ` ${i.action}.` : "";
+  return line(`${i.headline}: ${i.value} (${i.target}).${action}`);
 }
 
-function explanationSection(report: RunReport): string {
-  if (!report.explanation) return "";
-  return `Explanation (${report.explanation.explainedBy}):\n${report.explanation.text}`;
+function rowLine(p: RunReport["proposals"][number]): string {
+  const ref = p.index === "—" ? "" : ` ${p.index}`;
+  return line(`${p.status}${ref}: ${p.summary}`);
 }
 
-function actionsSection(report: RunReport, maxRows: number): string {
-  if (report.proposals.length === 0) return "Actions: none this run.";
-  // Bounded like the problems: many open proposals must not push out the link and attribution.
-  const rows = report.proposals.slice(0, maxRows).map((p) => {
-    const ref = p.index === "—" ? "" : ` ${p.index}`;
-    const url = p.url ? ` ${safeText(p.url, MAX_URL_CHARS)}` : "";
-    return `${p.status}${ref}: ${safeText(p.summary, MAX_SUMMARY_CHARS)}${url}`;
-  });
-  const more = report.proposals.length - rows.length;
-  return list("Actions", more > 0 ? [...rows, `and ${more} more (see the report)`] : rows);
+/** The model's summary sentences (or its first sentences), without [F#] markers. */
+function why(report: RunReport): string {
+  const sentences =
+    report.summary && report.summary.length > 0
+      ? report.summary
+      : splitSentences(report.explanation?.text ?? "");
+  const text = sentences
+    .slice(0, MAX_WHY)
+    .map((s) => stripCites(s.text))
+    .join(" ");
+  return text ? `Why: ${line(text, MAX_LINE * 2)}` : "";
 }
 
-/** Endpoints carry mint lists; the page keeps them in full, the chat message shortens them. */
-function shortEndpoint(endpoint: string): string {
-  return endpoint.replaceAll(/[1-9A-HJ-NP-Za-km-z]{32,}(,[1-9A-HJ-NP-Za-km-z]{32,})*/g, "…");
+/** Reports written before issues existed: one line per breach text. */
+function legacyIssues(report: RunReport): Line[] {
+  return report.breaches.map((b) => ({
+    headline: b.kind.replaceAll("_", " "),
+    value: b.text,
+    target: "see report",
+    tone: report.transfersBlocked ? "blocked" : "fix",
+    action: "",
+  }));
 }
 
-function joined(sections: string[]): string {
-  return sections.filter((s) => s !== "").join("\n\n");
+function block(title: string, lines: string[], more: number): string {
+  if (lines.length === 0) return "";
+  const all = more > 0 ? [...lines, `and ${more} more (see the report)`] : lines;
+  return [title ? `${title}:` : "", ...all.map((l) => `• ${l}`)].filter(Boolean).join("\n");
 }
 
-function list(title: string, lines: string[]): string {
-  return lines.length === 0 ? "" : `${title}:\n${lines.map((l) => `- ${l}`).join("\n")}`;
+function line(text: string, max = MAX_LINE): string {
+  return safeText(stripCites(text), max);
+}
+
+function clock(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : `${d.toISOString().slice(11, 16)} UTC`;
+}
+
+function size(parts: string[]): number {
+  return parts.filter((p) => p !== "").join("\n\n").length;
 }

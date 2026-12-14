@@ -1,4 +1,5 @@
-import type { RunReport } from "./types.ts";
+import { type Sentence, TONE_ORDER } from "./issues.ts";
+import type { ReportFact, ReportIssue, RunReport } from "./types.ts";
 
 const CLUSTERS = ["devnet", "mainnet-beta"] as const;
 const REMEDY_KINDS = ["transfer", "alert"] as const;
@@ -142,5 +143,53 @@ export function parseRunReport(input: unknown): RunReport {
     explanation,
     proposals,
     reviewFindings,
+    ...(r.issues === undefined ? {} : { issues: asArray(r.issues, ".issues").map(asIssue) }),
+    ...(r.facts === undefined ? {} : { facts: asArray(r.facts, ".facts").map(asFact) }),
+    ...(r.summary === undefined
+      ? {}
+      : { summary: asArray(r.summary, ".summary").map((v, i) => asSentence(v, `.summary[${i}]`)) }),
+  };
+}
+
+function asSentence(v: unknown, path: string): Sentence {
+  const o = asObject(v, path);
+  return {
+    text: asString(o.text, `${path}.text`),
+    cites: asArray(o.cites, `${path}.cites`).map((c, j) => asString(c, `${path}.cites[${j}]`)),
+  };
+}
+
+function asIssue(v: unknown, i: number): ReportIssue {
+  const p = `.issues[${i}]`;
+  const o = asObject(v, p);
+  const rank = o.rank;
+  if (typeof rank !== "number" || !Number.isInteger(rank) || rank < 0)
+    fail(`${p}.rank`, "a whole number", rank);
+  return {
+    key: asString(o.key, `${p}.key`),
+    rank,
+    headline: asString(o.headline, `${p}.headline`),
+    value: asString(o.value, `${p}.value`),
+    target: asString(o.target, `${p}.target`),
+    meterBps: asNullableString(o.meterBps, `${p}.meterBps`),
+    limitBps: asNullableString(o.limitBps, `${p}.limitBps`),
+    tone: asEnum(o.tone, TONE_ORDER, `${p}.tone`),
+    action: asString(o.action, `${p}.action`),
+    sentences: asArray(o.sentences, `${p}.sentences`).map((s, j) =>
+      asSentence(s, `${p}.sentences[${j}]`),
+    ),
+  };
+}
+
+function asFact(v: unknown, i: number): ReportFact {
+  const p = `.facts[${i}]`;
+  const o = asObject(v, p);
+  return {
+    id: asString(o.id, `${p}.id`),
+    label: asString(o.label, `${p}.label`),
+    value: asString(o.value, `${p}.value`),
+    endpoint: asString(o.endpoint, `${p}.endpoint`),
+    fetchedAt: asString(o.fetchedAt, `${p}.fetchedAt`),
+    breachKey: asNullableString(o.breachKey, `${p}.breachKey`),
   };
 }
