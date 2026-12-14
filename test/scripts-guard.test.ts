@@ -22,6 +22,12 @@ const keyScripts = readdirSync(dir, { recursive: true, encoding: "utf8" })
   .filter(({ src }) => KEY_READ.test(src));
 const staticScripts = keyScripts.filter(({ f }) => !(f in RUNTIME_GUARD));
 
+/** True when a source loads a key without a top-level guard first. */
+const flagged = (src: string) => {
+  const s = withoutComments(src);
+  return KEY_READ.test(s) && !(s.search(GUARD) > -1 && s.search(GUARD) < s.search(KEY_READ));
+};
+
 describe("scripts that load a key", () => {
   it("exist (the check is not vacuous)", () => {
     expect(keyScripts.length).toBeGreaterThan(0);
@@ -41,10 +47,6 @@ describe("scripts that load a key", () => {
   );
 
   it("is not fooled by a URL on the key line, a nested guard or a spaced call", () => {
-    const flagged = (src: string) => {
-      const s = withoutComments(src);
-      return KEY_READ.test(s) && !(s.search(GUARD) > -1 && s.search(GUARD) < s.search(KEY_READ));
-    };
     expect(flagged('const rpc = "https://x"; const kp = loadKeypair("a");')).toBe(true);
     expect(flagged("async function f() {\n  await assertDevnet(c);\n}\nloadKeypair ('a');")).toBe(
       true,
