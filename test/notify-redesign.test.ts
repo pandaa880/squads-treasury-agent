@@ -90,6 +90,17 @@ describe("formatRunMessage safety", () => {
     expect(msg).toContain("https://s/5");
   });
 
+  it("names resolved issues like the cards, not by rule id", () => {
+    const msg = formatRunMessage(baseReport({ issues: [issue()] }), {
+      changes: {
+        notify: true,
+        added: [],
+        resolved: ["operating_runway:1", "operating_volatility:1", "thin_liquidity:M:1"],
+      },
+    });
+    expect(msg).toContain("Resolved: Runway, Price exposure, Pool share");
+  });
+
   it("says needs attention when only a pending proposal is flagged", () => {
     const r = baseReport({
       issues: [],
