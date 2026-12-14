@@ -35,7 +35,6 @@ const pricesOf = (token_prices: unknown, requested: string[] = [A]) =>
 // ---------------------------------------------------------------------------------------------
 // parseJsonExact
 // ---------------------------------------------------------------------------------------------
-describe("parseJsonExact (numbers never become floats)", () => {});
 
 // ---------------------------------------------------------------------------------------------
 // parseTokenPrices: untrusted CoinGecko responses
@@ -236,8 +235,6 @@ describe("client: fetchedAt, parse and failures", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });
-
-describe("client: 429 backoff is bounded", () => {});
 
 describe("client: per-run cache (invariant 9)", () => {
   it("a query value that merely looks like another request does not collide", async () => {
