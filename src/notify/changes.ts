@@ -3,8 +3,7 @@
  * resolved issue, anything sent, a new serious finding, a problem), not the same alert every run.
  * The report page is still rewritten on every run.
  */
-import type { RunReport } from "../report/types.ts";
-import { STATUS } from "../runner/report.ts";
+import { type RunReport, STATUS } from "../report/types.ts";
 
 export type Changes = { notify: boolean; added: string[]; resolved: string[] };
 

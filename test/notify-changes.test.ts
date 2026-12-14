@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { changes } from "../src/notify/changes.ts";
 import type { RunReport } from "../src/report/types.ts";
 import type { Breach as PolicyBreach } from "../src/policy/types.ts";
-import { breachKey, STATUS } from "../src/runner/report.ts";
+import { STATUS } from "../src/report/types.ts";
+import { breachKey } from "../src/runner/report.ts";
 
 type Breach = { kind: string; key?: string; text: string; sources: never[] };
 const breach = (key: string): Breach => ({ kind: key.split(":")[0]!, key, text: key, sources: [] });

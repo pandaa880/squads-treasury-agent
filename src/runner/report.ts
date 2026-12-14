@@ -9,7 +9,7 @@ import { formatMicroUsd, formatUnits } from "../money/index.ts";
 import type { Breach, Plan, Policy } from "../policy/types.ts";
 import { redactDeep } from "../redact.ts";
 import { renderReport } from "../report/render.ts";
-import type { RunReport } from "../report/types.ts";
+import { type RunReport, STATUS } from "../report/types.ts";
 import type { ProposalReview } from "../review/types.ts";
 import type { Snapshot } from "../treasury/snapshot.ts";
 import type { ActResult } from "./act.ts";
@@ -152,13 +152,6 @@ function actionRow(a: ActResult, policy: Pick<Policy, "vaults">, links: Links) {
 }
 
 /** Writes `<dir>/report.json` and `<dir>/index.html`. */
-/** Report row statuses that mean the agent did something this run (read by notify/changes). */
-export const STATUS = {
-  proposed: "proposed this run",
-  spent: "moved via spending limit",
-  failed: "failed",
-} as const;
-
 export async function writeRunReport(report: RunReport, dir = "site"): Promise<void> {
   await mkdir(dir, { recursive: true });
   const safe = redactDeep(report); // the page is public: no secret may reach it
