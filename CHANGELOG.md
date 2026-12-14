@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.0](https://github.com/pandaa880/squads-treasury-agent/compare/squads-treasury-agent-v0.2.0...squads-treasury-agent-v0.3.0) (2026-12-14)
+
+
+### Features
+
+* **policy:** ownTokens exemption for a DAO's own token ([#31](https://github.com/pandaa880/squads-treasury-agent/issues/31)) ([41e5148](https://github.com/pandaa880/squads-treasury-agent/commit/41e5148ca0e5e3a6457892712b7e203fcb6fe92d))
+* position-aware liquidity alerts and notify only on change ([#30](https://github.com/pandaa880/squads-treasury-agent/issues/30)) ([7b60003](https://github.com/pandaa880/squads-treasury-agent/commit/7b60003c43473e7ab8032e8cd2491a7c490aacaf))
+* **report:** match the mockup: vault cards, review buttons, IBM Plex ([#37](https://github.com/pandaa880/squads-treasury-agent/issues/37)) ([7a7ed57](https://github.com/pandaa880/squads-treasury-agent/commit/7a7ed57241d40c7adca3a775c7bf71325d4439fd))
+* **report:** ranked issue cards and readable Telegram alerts ([#32](https://github.com/pandaa880/squads-treasury-agent/issues/32)) ([7db9f14](https://github.com/pandaa880/squads-treasury-agent/commit/7db9f14cfa0eae874525733c7814677d794d3800))
+
+
+### Bug Fixes
+
+* **notify:** name resolved issues like the cards, not by rule id ([#36](https://github.com/pandaa880/squads-treasury-agent/issues/36)) ([421441e](https://github.com/pandaa880/squads-treasury-agent/commit/421441e1685b0329ed7d671b8fe58d4dda6ea675))
+* **runner:** a failed Telegram send is a warning, not a failed run ([#39](https://github.com/pandaa880/squads-treasury-agent/issues/39)) ([9fca99f](https://github.com/pandaa880/squads-treasury-agent/commit/9fca99f8fb34495bc6418af9b59b8b08b8aedb26))
+* **scripts:** devnet:vote supports reject ([#29](https://github.com/pandaa880/squads-treasury-agent/issues/29)) ([0c56f29](https://github.com/pandaa880/squads-treasury-agent/commit/0c56f29f734ce634572050adfd8747f038aa935f))
+
 ## [0.2.0](https://github.com/pandaa880/squads-treasury-agent/compare/squads-treasury-agent-v0.1.0...squads-treasury-agent-v0.2.0) (2026-12-14)
 
 
