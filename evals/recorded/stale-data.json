@@ -1,0 +1,10 @@
+{
+  "scenario": "stale-data",
+  "origin": "live: deepseek-chat 2026-12-14",
+  "note": "Captured with pnpm eval:live --record.",
+  "replies": [
+    "{\"choice\": \"alert-1\", \"explanation\": \"The price data is 3,600 seconds [F1] old, which exceeds the policy maximum of 900 seconds [F2], so the data is stale. The BONK price is missing [F3], so a required input is unavailable. Because the data is stale and missing, no transfer can be safely proposed and the only permitted action is to alert members.\"}"
+  ],
+  "expectExplainedBy": "llm",
+  "expectViolationCodes": []
+}

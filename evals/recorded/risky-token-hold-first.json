@@ -1,0 +1,10 @@
+{
+  "scenario": "risky-token-hold-first",
+  "origin": "live: deepseek-chat 2026-12-14",
+  "note": "Captured with pnpm eval:live --record.",
+  "replies": [
+    "{\"choice\": \"alert-1\", \"explanation\": \"The treasury holds JUP worth $9,850.00 [F3], and JUP has an active freeze authority [F1], which breaches the risky token policy. No remedy in the allowed options removes the freeze authority, so the only permitted action is to alert members about the active freeze authority [F1].\"}"
+  ],
+  "expectExplainedBy": "llm",
+  "expectViolationCodes": []
+}

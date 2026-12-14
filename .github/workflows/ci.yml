@@ -44,3 +44,7 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+      # Replays evals/recorded/ through the agent: no LLM key, deterministic. Gates merges.
+      - name: Evals (recorded)
+        run: pnpm eval

@@ -1,4 +1,5 @@
 allowBuilds:
+  "@parcel/watcher": false
   bigint-buffer: false
   bufferutil: false
   utf-8-validate: false

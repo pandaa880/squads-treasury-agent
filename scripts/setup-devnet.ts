@@ -2,6 +2,7 @@
 import * as multisig from "@sqds/multisig";
 import { Keypair, PublicKey, SystemProgram } from "@solana/web3.js";
 import { createMint, getOrCreateAssociatedTokenAccount, mintTo } from "@solana/spl-token";
+import { assertDevnet } from "../src/solana/cluster.ts";
 import { connect, explorerUrl, loadKeypair } from "../src/config.ts";
 import { readState, writeState, type DevnetState, type TestMint } from "../src/devnet-state.ts";
 import { sendInstructions } from "../src/solana/send.ts";
@@ -32,6 +33,7 @@ const TEST_MINTS: {
 ];
 
 const connection = connect();
+await assertDevnet(connection); // before loading any key
 const creator = loadKeypair("creator");
 const members = [loadKeypair("member-1"), loadKeypair("member-2"), loadKeypair("member-3")];
 const proposer = loadKeypair("proposer");
@@ -100,8 +102,10 @@ async function ensureMints(s: DevnetState, msPda: PublicKey): Promise<void> {
       await mintTo(connection, creator, mint, ata0.address, creator, spec.initialWhole * unit);
       console.log(`${spec.symbol} (${spec.standsFor}): ${spec.initialWhole} into vault 0`);
     }
-    // Reserve funding happens once, recorded in the state file so reruns don't mint again.
-    if (spec.reserveWhole > 0n && !s.reserveFunded?.includes(spec.symbol)) {
+    // Reserve funding happens once: not recorded in the state file (reruns after the reserve was
+    // spent don't mint again) AND vault 1 holds none yet (a lost state file doesn't double-mint).
+    const recorded = s.reserveFunded?.includes(spec.symbol) ?? false;
+    if (spec.reserveWhole > 0n && !recorded && ata1.amount === 0n) {
       await mintTo(connection, creator, mint, ata1.address, creator, spec.reserveWhole * unit);
       s.reserveFunded = [...(s.reserveFunded ?? []), spec.symbol];
       writeState(s);

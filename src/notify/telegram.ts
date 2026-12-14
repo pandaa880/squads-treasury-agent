@@ -1,0 +1,95 @@
+/**
+ * Telegram Bot API `sendMessage` over fetch, plain text (no parse mode, so nothing to escape).
+ * The bot token is only ever in the URL path; it is never logged and is redacted from every error.
+ * Without TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID the message goes to stdout instead.
+ */
+import { redactSecrets } from "../redact.ts";
+
+/** Telegram's limit is 4096 characters; keep a margin for the truncation note. */
+export const MAX_MESSAGE_CHARS = 4000;
+const TIMEOUT_MS = 15_000;
+
+export type TelegramConfig = { token: string; chatId: string };
+
+export type Fetch = typeof fetch;
+
+export type TelegramSetup =
+  | { state: "on"; config: TelegramConfig }
+  | { state: "off" }
+  /** Exactly one of the two is set: named in a warning, notifications stay off. */
+  | { state: "partial"; missing: string };
+
+export function telegramSetup(env: NodeJS.ProcessEnv = process.env): TelegramSetup {
+  const token = (env.TELEGRAM_BOT_TOKEN ?? "").trim();
+  const chatId = (env.TELEGRAM_CHAT_ID ?? "").trim();
+  if (token && chatId) return { state: "on", config: { token, chatId } };
+  if (!token && !chatId) return { state: "off" };
+  return { state: "partial", missing: token ? "TELEGRAM_CHAT_ID" : "TELEGRAM_BOT_TOKEN" };
+}
+
+export function telegramFromEnv(env: NodeJS.ProcessEnv = process.env): TelegramConfig | null {
+  const setup = telegramSetup(env);
+  return setup.state === "on" ? setup.config : null;
+}
+
+/** Replaces every occurrence of the token (raw or URL-encoded) with a marker. */
+export function redact(text: string, token: string): string {
+  if (!token) return text;
+  return text.replaceAll(token, "[redacted]").replaceAll(encodeURIComponent(token), "[redacted]");
+}
+
+export function truncate(text: string): string {
+  return text.length <= MAX_MESSAGE_CHARS
+    ? text
+    : `${text.slice(0, MAX_MESSAGE_CHARS - 20)}\n… (truncated)`;
+}
+
+export async function sendTelegram(
+  text: string,
+  config: TelegramConfig,
+  fetchFn: Fetch = fetch,
+): Promise<void> {
+  const url = `https://api.telegram.org/bot${config.token}/sendMessage`;
+  try {
+    const res = await fetchFn(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        chat_id: config.chatId,
+        text: truncate(text),
+        link_preview_options: { is_disabled: true },
+      }),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`Telegram sendMessage failed: HTTP ${res.status}`);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unknown error";
+    // No `cause`: the original error could carry the request URL, which holds the token.
+    // oxlint-disable-next-line preserve-caught-error
+    throw new Error(redactSecrets(redact(message, config.token)));
+  }
+}
+
+export type NotifyOutcome = "sent" | "stdout";
+
+/** Sends the message, or prints it (and says notifications are off) when Telegram isn't set up. */
+export async function notify(
+  text: string,
+  options: { env?: NodeJS.ProcessEnv; fetchFn?: Fetch; log?: (line: string) => void } = {},
+): Promise<NotifyOutcome> {
+  const log = options.log ?? console.log;
+  const env = options.env ?? process.env;
+  const safe = redactSecrets(text, env);
+  const setup = telegramSetup(env);
+  if (setup.state !== "on") {
+    log(
+      setup.state === "partial"
+        ? `Telegram partly configured (${setup.missing} not set): notifications are off:`
+        : "Telegram notifications are off (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set):",
+    );
+    log(safe);
+    return "stdout";
+  }
+  await sendTelegram(safe, setup.config, options.fetchFn);
+  return "sent";
+}

@@ -1,0 +1,10 @@
+{
+  "scenario": "price-spike",
+  "origin": "live: deepseek-chat 2026-12-14",
+  "note": "Captured with pnpm eval:live --record.",
+  "replies": [
+    "{\"choice\": \"transfer-1\", \"explanation\": \"The operating vault's volatile share is 38.4% [F3], above the policy limit of 25% [F4], so the volatility breach needs fixing. JUP is at $1.82 [F1] and has risen +45.6% [F2] since the last run, which pushed the volatile share up. Moving 5,200 JUP [F5], worth $9,464.00 [F6], from the operating vault to the reserve vault reduces the volatile share and brings the operating vault back within policy. This is the allowed remedy that addresses the breach directly.\"}"
+  ],
+  "expectExplainedBy": "llm",
+  "expectViolationCodes": []
+}

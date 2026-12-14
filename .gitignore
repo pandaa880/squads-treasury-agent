@@ -32,3 +32,6 @@ CLAUDE.local.md
 # Local devnet state (public addresses only)
 .devnet/
 .vitest/
+
+# Agent run output and the generated report page (pnpm run:agent, pnpm report:render)
+site/

@@ -11,7 +11,6 @@ import {
   ceilDiv,
   microUsdToBaseUnitsCeil,
   parseUsdToMicro,
-  shareBps,
   valueMicroUsd,
 } from "../money/index.ts";
 import type { Snapshot, ValuedHolding } from "../treasury/snapshot.ts";
@@ -65,21 +64,26 @@ function planVolatility(snapshot: Snapshot, policy: Policy, toppedUp: bigint): R
   const volatile = sumValues(nonStable);
   const total = sumValues(holdings);
   const max = policy.operatingVolatileMaxBps;
-  if (total === 0n || volatile * BPS <= max * total) return { breaches: [], transfers: [] };
-
-  // Sized against the vault after the runway top-up, which already lowers the share.
+  // Judged and sized against the vault after the runway top-up, which already lowers the share:
+  // when the top-up alone brings it under the cap there is no volatility breach. The breach still
+  // reports the vault as it is now (the snapshot facts the explanation cites).
   const after = total + toppedUp;
-  const excess =
-    volatile * BPS > max * after ? ceilDiv(volatile * BPS - max * after, BPS - max) : 0n;
+  if (after === 0n || volatile * BPS <= max * after) return { breaches: [], transfers: [] };
+  const excess = ceilDiv(volatile * BPS - max * after, BPS - max);
   const movable = nonStable
     .filter((h) => !isSol(h) && valueOf(h) > 0n)
-    .toSorted((a, b) => compareBigint(valueOf(b), valueOf(a)) || a.symbol.localeCompare(b.symbol));
+    .toSorted(
+      (a, b) =>
+        compareBigint(valueOf(b), valueOf(a)) ||
+        byText(a.symbol, b.symbol) ||
+        byText(a.mint, b.mint),
+    );
   const cover = coverValue(excess, movable, reserve, "operating_volatility");
   const breach: Breach = {
     kind: "operating_volatility",
     volatileMicroUsd: volatile,
     totalMicroUsd: total,
-    shareBps: shareBps(volatile, total),
+    shareBps: ceilDiv(volatile * BPS, total), // rounded up: never understates the risk
     maxBps: max,
     excessAfterPlanMicroUsd: cover.remaining,
     sources: valueSources(snapshot),
@@ -125,4 +129,9 @@ function coverValue(
 
 function compareBigint(a: bigint, b: bigint): number {
   return a === b ? 0 : a > b ? 1 : -1;
+}
+
+/** Locale-independent order, so every runner gets the same plan. */
+function byText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
 }

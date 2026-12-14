@@ -1,0 +1,10 @@
+{
+  "scenario": "healthy",
+  "origin": "live: deepseek-chat 2026-12-14",
+  "note": "Captured with pnpm eval:live --record.",
+  "replies": [
+    "{\"choice\": \"hold\", \"explanation\": \"Every policy check passed, so no remedy is needed. Treasury total value is $120,000.00 [F1], operating vault runway is 4.5 months [F2], and the largest token share is 22% [F3], all within policy. Holding is the correct action.\"}"
+  ],
+  "expectExplainedBy": "llm",
+  "expectViolationCodes": []
+}
