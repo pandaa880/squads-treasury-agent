@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.2.0](https://github.com/pandaa880/squads-treasury-agent/compare/squads-treasury-agent-v0.1.0...squads-treasury-agent-v0.2.0) (2026-12-14)
+
+
+### Features
+
+* **agent:** LLM explain step, citation checker and evals in CI ([#10](https://github.com/pandaa880/squads-treasury-agent/issues/10)) ([303efe0](https://github.com/pandaa880/squads-treasury-agent/commit/303efe0d238d2a59702b10c6ed3eece89eb5a8f6))
+* **report:** static HTML report page renderer for the demo link ([#8](https://github.com/pandaa880/squads-treasury-agent/issues/8)) ([790136f](https://github.com/pandaa880/squads-treasury-agent/commit/790136f975c14d9cc1445528dbb6ea90c8e7c327))
+* **review:** read-only review of pending Squads proposals ([#11](https://github.com/pandaa880/squads-treasury-agent/issues/11)) ([d46c1a8](https://github.com/pandaa880/squads-treasury-agent/commit/d46c1a83686364ec6ffaf39240a5b887e1a40b1d))
+* **runner:** unattended agent run with notify, report and cron ([#12](https://github.com/pandaa880/squads-treasury-agent/issues/12)) ([0755e04](https://github.com/pandaa880/squads-treasury-agent/commit/0755e043f2b2ed178a6f47ff52b27a76983fb404))
+* **squads:** members' time-lock config proposal ([#22](https://github.com/pandaa880/squads-treasury-agent/issues/22)) ([0b02d61](https://github.com/pandaa880/squads-treasury-agent/commit/0b02d612f82b516feea2441df2dbce83275d0fd4))
+* **squads:** spending-limit capped autonomy for runway top-ups ([#9](https://github.com/pandaa880/squads-treasury-agent/issues/9)) ([3baa8bc](https://github.com/pandaa880/squads-treasury-agent/commit/3baa8bceea7d358e3caeb3a9980a31838945b9bb))
+
+
+### Bug Fixes
+
+* **core:** spec-test findings for money, Squads and devnet scripts ([#18](https://github.com/pandaa880/squads-treasury-agent/issues/18)) ([d7b6453](https://github.com/pandaa880/squads-treasury-agent/commit/d7b64538e86e16033939d09c288dc613b9280b85))
+* **data:** spec-test findings for CoinGecko reads and vault balances ([#21](https://github.com/pandaa880/squads-treasury-agent/issues/21)) ([381b577](https://github.com/pandaa880/squads-treasury-agent/commit/381b577028ddc0fb5b3655e5a49a292fcdd4972f))
+* **policy:** judge volatility after the runway top-up; guard reserve minting ([#17](https://github.com/pandaa880/squads-treasury-agent/issues/17)) ([612968c](https://github.com/pandaa880/squads-treasury-agent/commit/612968ceff578474ef1e17d0eb1ae3d14c923e1f))
+* **policy:** keep alerts on stale data; spec tests ([#19](https://github.com/pandaa880/squads-treasury-agent/issues/19)) ([9926427](https://github.com/pandaa880/squads-treasury-agent/commit/9926427509acc02b59a915607310b0a70cc93e5e))
+* post-merge review of [#18](https://github.com/pandaa880/squads-treasury-agent/issues/18)-[#22](https://github.com/pandaa880/squads-treasury-agent/issues/22) ([#23](https://github.com/pandaa880/squads-treasury-agent/issues/23)) ([4f6277f](https://github.com/pandaa880/squads-treasury-agent/commit/4f6277f009b4a1fc42270d73130b877915877c55))
+* **report:** spec-test findings for the report page and spending limit ([#20](https://github.com/pandaa880/squads-treasury-agent/issues/20)) ([5fc8b26](https://github.com/pandaa880/squads-treasury-agent/commit/5fc8b26d892103764e8eab80cba2a7f2abb916e7))
+
 ## 0.1.0 (2026-12-12)
 
 
