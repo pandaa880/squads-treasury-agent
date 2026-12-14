@@ -1,9 +1,9 @@
 {
   "scenario": "risky-token",
-  "origin": "live: deepseek-chat 2026-12-14",
+  "origin": "live: deepseek-flash 2026-12-14",
   "note": "Captured with pnpm eval:live --record.",
   "replies": [
-    "{\"choice\": \"alert-1\", \"explanation\": \"The treasury holds JUP worth $9,850.00 [F3], and JUP has an active freeze authority [F1]. That freeze authority is the policy breach here, since a token whose issuer can freeze balances puts the treasury's holdings at risk. The only remedy that addresses this breach within the policy is to alert members about the active freeze authority [F1]. Doing nothing would leave the breach unaddressed, so I choose the alert.\"}"
+    "{\"choice\":\"alert-1\",\"explanation\":\"The JUP token in the treasury fails the policy check for risky tokens because its freeze authority is yes [F1]. The JUP value in treasury is $9,850.00 [F3]. The JUP GT Score is 87.5 [F2]. Because the freeze authority is active, members should be alerted so they can review this holding. No transfer or other action is proposed this run.\"}"
   ],
   "expectExplainedBy": "llm",
   "expectViolationCodes": []
