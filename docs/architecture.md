@@ -306,6 +306,10 @@ sequenceDiagram
   routed like any transfer, so a shortfall under the cap may move through the spending limit (still
   within the on-chain cap and its destinations); the next run plans from the new balances. Unclean ones (a
   bundle, a batch) are never counted and are reported as ignored. The memo carries `treasury-agent <breach> <key>`.
+  A spending-limit move leaves no open proposal, so "one open proposal per breach" does not cover
+  it: a rerun does not see it in `coverage`. It still cannot repeat past the cap. The program
+  enforces the per-period cap and the allowlisted destination, and the next run plans from the
+  balances after the move (the runway and volatility deficits shrink), so repeated runs converge.
 - **Routing.** `chooseRoute` with the plan's real `transfersBlocked`; the spending limit is used only
   if it exists on chain and covers the move; otherwise a proposal. Live runs refuse to sign unless
   the RPC is devnet (genesis hash).
