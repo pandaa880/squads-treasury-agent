@@ -16,12 +16,18 @@
     "devnet:spending-limit": "node --env-file-if-exists=.env scripts/add-spending-limit.ts",
     "devnet:timelock": "node --env-file-if-exists=.env scripts/set-time-lock.ts",
     "devnet:spend": "node --env-file-if-exists=.env scripts/spend.ts",
+    "devnet:review": "node --env-file-if-exists=.env scripts/review.ts",
+    "devnet:demo-suspicious": "node --env-file-if-exists=.env scripts/propose-suspicious.ts",
     "coingecko:capture": "node --env-file-if-exists=.env scripts/capture-coingecko-fixtures.ts",
     "coingecko:spec": "node scripts/coingecko-spec-subset.ts",
     "snapshot": "node --env-file-if-exists=.env scripts/snapshot.ts",
-    "report:render": "pnpm report:css && node scripts/render-report.ts",
     "devnet:check": "node --env-file-if-exists=.env scripts/check.ts",
-    "report:css": "tailwindcss -i src/report/tailwind.css -o site/report.css --minify"
+    "report:css": "tailwindcss -i src/report/tailwind.css -o site/report.css --minify",
+    "report:render": "pnpm report:css && node scripts/render-report.ts",
+    "eval": "node evals/run.ts",
+    "eval:live": "node --env-file-if-exists=.env evals/run.ts --live",
+    "run:agent": "pnpm report:css && node --env-file-if-exists=.env scripts/run-agent.ts",
+    "telegram:test": "node --env-file-if-exists=.env scripts/telegram-test.ts"
   },
   "dependencies": {
     "@solana/spl-token": "0.4.15",

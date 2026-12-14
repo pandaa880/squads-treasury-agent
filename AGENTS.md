@@ -2,11 +2,14 @@
 
 Guidance for AI coding agents (and humans) working in this repo. Private notes live outside it (`../`).
 
-> **Status (2026-12-12): D2.** TypeScript on Node 24 (runs `.ts` directly), pnpm, vitest, oxlint +
-> oxfmt. `src/squads/` builds and proposes vault transfers; `src/money/` does exact price maths;
-> `src/coingecko/` + `src/treasury/` build snapshots; `src/policy/` evaluates them against
-> `policy.json`; `scripts/` drive devnet. Start with `README.md`
-> and `docs/architecture.md`; update `docs/architecture.md` in every PR that changes structure.
+> **Status (2026-12-12): D4.** TypeScript on Node 24 (runs `.ts` directly), pnpm, vitest, oxlint +
+> oxfmt. `src/squads/` builds and proposes vault transfers and uses the spending limit;
+> `src/money/` does exact price maths; `src/coingecko/` + `src/treasury/` build snapshots;
+> `src/policy/` evaluates them against `policy.json`; `src/review/` reviews pending proposals;
+> `src/agent/` explains with checked citations; `src/runner/` + `src/notify/` run it all unattended
+> (`pnpm run:agent`, cron in `.github/workflows/agent.yml`); `scripts/` drive devnet. Start with
+> `README.md` and `docs/architecture.md`; update `docs/architecture.md` in every PR that changes
+> structure.
 
 ## What this project is
 

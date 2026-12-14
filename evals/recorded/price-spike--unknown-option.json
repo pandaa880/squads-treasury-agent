@@ -1,0 +1,11 @@
+{
+  "scenario": "price-spike",
+  "origin": "hand-written",
+  "note": "Bad: picks an option that is not offered, then a non-JSON reply; falls back to the template.",
+  "replies": [
+    "{\"choice\": \"swap-to-usdc\", \"explanation\": \"Swap all JUP to USDC.\"}",
+    "I suggest moving JUP to the reserve vault."
+  ],
+  "expectExplainedBy": "template",
+  "expectViolationCodes": ["unknown_option", "bad_json"]
+}

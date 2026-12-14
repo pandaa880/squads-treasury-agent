@@ -222,6 +222,13 @@ describe("renderReport", () => {
     expect(BADGE_CLASSES.Executed).toBe(BADGE_CLASSES.transfer);
   });
 
+  it("colours the runner's action statuses", () => {
+    expect(BADGE_CLASSES["proposed this run"]).toBe(BADGE_CLASSES.info);
+    expect(BADGE_CLASSES["moved via spending limit"]).toBe(BADGE_CLASSES.transfer);
+    expect(BADGE_CLASSES.failed).toBe(BADGE_CLASSES.critical);
+    expect(BADGE_CLASSES["already proposed"]).toBe(NEUTRAL_BADGE_CLASS);
+  });
+
   it("shows ISO timestamps as readable UTC and anything else as escaped text", () => {
     expect(timeHtml("2026-12-12T03:11:28.367Z")).toBe(
       '<time datetime="2026-12-12T03:11:28.367Z">12 Dec 2026, 03:11:28 UTC</time>',

@@ -1,0 +1,59 @@
+{
+  "name": "risky-token",
+  "description": "A held token has an active freeze authority: alert.",
+  "input": {
+    "facts": [
+      {
+        "id": "F1",
+        "label": "JUP freeze authority",
+        "value": "yes",
+        "source": {
+          "endpoint": "/onchain/networks/solana/tokens/JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN/info",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F2",
+        "label": "JUP GT Score",
+        "value": "87.5",
+        "source": {
+          "endpoint": "/onchain/networks/solana/tokens/JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN/info",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F3",
+        "label": "JUP value in treasury",
+        "value": "$9,850.00",
+        "source": {
+          "endpoint": "/onchain/simple/networks/solana/token_price/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v%2CJUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN%2CDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      }
+    ],
+    "breaches": [
+      {
+        "id": "B1",
+        "kind": "risky_token",
+        "factIds": ["F1"]
+      }
+    ],
+    "options": [
+      {
+        "id": "alert-1",
+        "kind": "alert",
+        "summary": "Alert members: JUP has an active freeze authority [F1].",
+        "factIds": ["F1"]
+      },
+      {
+        "id": "hold",
+        "kind": "hold",
+        "summary": "Do nothing this run.",
+        "factIds": []
+      }
+    ]
+  },
+  "expect": {
+    "choice": "alert-1"
+  }
+}

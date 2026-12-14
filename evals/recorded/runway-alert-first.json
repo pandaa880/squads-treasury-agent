@@ -1,0 +1,10 @@
+{
+  "scenario": "runway-alert-first",
+  "origin": "hand-written",
+  "note": "Good answer: not the first option.",
+  "replies": [
+    "{\"choice\": \"transfer-1\", \"explanation\": \"The operating vault holds $12,000.00 [F1] but needs $30,000.00 [F4]. The reserve vault holds $65,000.00 [F6], so a top-up of 18,000 USDC [F5] fixes the shortfall; an alert alone would not.\"}"
+  ],
+  "expectExplainedBy": "llm",
+  "expectViolationCodes": []
+}
