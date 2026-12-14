@@ -180,7 +180,7 @@ describe("parseRunReport: prototype pollution and enum lookups", () => {
   it.each(LOCATIONS)(
     "rejects an own __proto__ key at %s (spec checklist: parse rejects)",
     (loc) => {
-      expect(() => parseRunReport(parseJson(loc, "__proto__"))).toThrow();
+      expect(() => parseRunReport(parseJson(loc, "__proto__"))).toThrow(/unexpected key __proto__/);
     },
   );
 
@@ -251,7 +251,9 @@ describe("scripts/render-report.ts: output path guard (site/ only)", () => {
       "spec-guard-root.html",
       "docs/spec-guard.html",
       "site-evil",
+      "spec-guard-escaped.html",
       "../spec-guard-escaped.html",
+      "site/spec-guard-never-written.html",
     ])
       rmSync(resolve(repo, p), { recursive: true, force: true });
   });
