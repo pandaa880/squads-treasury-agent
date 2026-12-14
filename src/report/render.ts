@@ -1,6 +1,15 @@
 import { esc } from "./escape.ts";
-import { FACT_SCRIPT, factsHtml, issuesHtml, sourceBarHtml, verdictHtml } from "./render-issues.ts";
-import type { ReportSource, RunReport } from "./types.ts";
+import { safeHttpsUrl } from "./url.ts";
+import {
+  FACT_SCRIPT,
+  factsHtml,
+  issuesHtml,
+  proposalCardsHtml,
+  sourceBarHtml,
+  vaultsHtml,
+  verdictHtml,
+} from "./render-issues.ts";
+import { type ReportSource, type RunReport, STATUS } from "./types.ts";
 
 /** CoinGecko attribution guide: "Powered by Coingecko API" linking here, close to the data. */
 const COINGECKO_API_URL = "https://www.coingecko.com/en/api/";
@@ -84,15 +93,7 @@ const TD = "px-2 py-2 align-top sm:px-3";
 
 /** Render a URL: a link only when it is a https URL with a host, otherwise plain text. */
 function linkOrText(url: string): string {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return esc(url);
-  }
-  if (parsed.protocol !== "https:" || parsed.hostname === "") {
-    return esc(url);
-  }
+  if (!safeHttpsUrl(url)) return esc(url);
   return `<a class="${LINK}" href="${esc(url)}" rel="noopener noreferrer">${esc(url)}</a>`;
 }
 
@@ -252,7 +253,9 @@ ${section("proposals", "Proposals", proposalsHtml(report.proposals))}
 function redesignedBody(report: RunReport, issues: NonNullable<RunReport["issues"]>): string {
   const facts = report.facts ?? [];
   const serious = report.reviewFindings.filter((f) => f.severity !== "info");
+  // A summary that cites no figure repeats what the cards say ("alert only"): leave it out.
   const summary = (report.summary ?? [])
+    .filter((s) => s.cites.length > 0)
     .map((s) => esc(s.text.replaceAll(/\s?\[F\d+\]/g, "")))
     .join(" ");
   return `
@@ -260,17 +263,20 @@ ${serious.length > 0 ? section("review", "Before you approve anything", findings
 ${issuesHtml(issues, facts)}
 ${issues.length > 0 || facts.length > 0 ? attributionHtml() : ""}
 ${summary ? `<p class="mt-6 max-w-prose text-pretty ${MUTED}">${summary}</p>` : ""}
-${report.explanation ? `<p class="mt-2 text-xs ${MUTED}">Sentences written by ${report.explanation.explainedBy === "llm" ? "the model, every figure checked against its source" : "the code template (model not used this run)"}.</p>` : ""}
-${section("proposals", "What the agent did", proposalsHtml(report.proposals))}
+${report.explanation && summary ? `<p class="mt-2 text-xs ${MUTED}">Sentences written by ${report.explanation.explainedBy === "llm" ? "the model, every figure checked against its source" : "the code template (model not used this run)"}.</p>` : ""}
+${section("proposals", report.proposals.some((p) => VOTE_STATUSES.has(p.status)) ? "Proposed for your vote" : "What the agent did", proposalCardsHtml(report.proposals))}
 ${sourceBarHtml(facts)}
 ${factsHtml(facts)}
 `;
 }
 
+/** Statuses of proposals that wait for the members' vote; other rows (spent, dry run, failed) don't. */
+const VOTE_STATUSES = new Set<string>([STATUS.proposed, STATUS.alreadyProposed]);
+
 export function renderReport(report: RunReport): string {
   const devnetNote =
     report.cluster === "devnet"
-      ? `<p class="mt-3 max-w-prose text-sm text-pretty ${MUTED}">Devnet test tokens are priced by the mainnet token they stand for (shown in 'Stands for').</p>`
+      ? `<p class="mt-3 max-w-prose text-sm text-pretty ${MUTED}">Devnet test tokens are priced by the mainnet token they stand for (${report.vaults ? "in brackets" : "shown in 'Stands for'"}).</p>`
       : "";
   return `<!doctype html>
 <html lang="en" class="scheme-light-dark bg-zinc-50 dark:bg-zinc-950">
@@ -288,7 +294,7 @@ export function renderReport(report: RunReport): string {
 </header>
 ${report.issues ? redesignedBody(report, report.issues) : legacyBody(report)}
 
-${section("holdings", "Holdings", `${holdingsHtml(report.holdings)}${report.holdings.length > 0 ? attributionHtml() : ""}\n  ${devnetNote}`)}
+${section("holdings", "Holdings", `${report.vaults ? vaultsHtml(report, report.vaults) : holdingsHtml(report.holdings)}${report.holdings.length > 0 ? attributionHtml() : ""}\n  ${devnetNote}`)}
 
 <footer class="mt-12 space-y-1 border-t border-zinc-200 pt-6 text-sm dark:border-zinc-800">
   <p class="${MUTED}">The agent can only propose. Members approve in Squads.</p>

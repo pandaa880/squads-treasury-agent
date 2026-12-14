@@ -38,6 +38,7 @@ describe("buildRunReport", () => {
       standsFor: "USDC",
       amount: "100,000",
       valueUsd: "$100,000.00",
+      shareBps: "10000",
     });
     expect(r.breaches[0]).toMatchObject({ kind: "operating_runway" });
     expect(r.breaches[0]!.text).toContain("needs $60,000.00");

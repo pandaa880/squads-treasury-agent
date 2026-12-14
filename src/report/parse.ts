@@ -75,6 +75,9 @@ export function parseRunReport(input: unknown): RunReport {
       standsFor: asString(h.standsFor, `.holdings[${i}].standsFor`),
       amount: asString(h.amount, `.holdings[${i}].amount`),
       valueUsd: asNullableString(h.valueUsd, `.holdings[${i}].valueUsd`),
+      ...(h.shareBps === undefined
+        ? {}
+        : { shareBps: asShareBps(h.shareBps, `.holdings[${i}].shareBps`) }),
     };
   });
 
@@ -143,6 +146,7 @@ export function parseRunReport(input: unknown): RunReport {
     explanation,
     proposals,
     reviewFindings,
+    ...(r.vaults === undefined ? {} : { vaults: vaultsFor(r.vaults, holdings) }),
     ...(r.issues === undefined ? {} : { issues: asArray(r.issues, ".issues").map(asIssue) }),
     ...(r.facts === undefined ? {} : { facts: asArray(r.facts, ".facts").map(asFact) }),
     ...(r.summary === undefined
@@ -191,6 +195,36 @@ function asIssue(v: unknown, i: number): ReportIssue {
     sentences: asArray(o.sentences, `${p}.sentences`).map((s, j) =>
       asSentence(s, `${p}.sentences[${j}]`),
     ),
+  };
+}
+
+/** A share of one vault: whole basis points, at most 10000 (100%), or null when unpriced. */
+function asShareBps(v: unknown, path: string): string | null {
+  const bps = asBps(v, path);
+  if (bps !== null && BigInt(bps) > 10_000n) fail(path, "at most 10000 basis points", v);
+  return bps;
+}
+
+/** Parse `vaults`; every holding must belong to one of them, or the page would drop it silently. */
+function vaultsFor(
+  v: unknown,
+  holdings: { vault: number }[],
+): { index: number; name: string; totalUsd: string }[] {
+  const vaults = asArray(v, ".vaults").map(asVault);
+  const known = new Set(vaults.map((x) => x.index));
+  holdings.forEach((h, i) => {
+    if (!known.has(h.vault)) fail(`.holdings[${i}].vault`, "a vault listed in .vaults", h.vault);
+  });
+  return vaults;
+}
+
+function asVault(v: unknown, i: number): { index: number; name: string; totalUsd: string } {
+  const p = `.vaults[${i}]`;
+  const o = asObject(v, p);
+  return {
+    index: asVaultIndex(o.index, `${p}.index`),
+    name: asString(o.name, `${p}.name`),
+    totalUsd: asString(o.totalUsd, `${p}.totalUsd`),
   };
 }
 
