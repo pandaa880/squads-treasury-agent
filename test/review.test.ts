@@ -49,8 +49,11 @@ function pricing(overrides: Partial<Pricing> = {}): Pricing {
     totalMicroUsd: 100_000n * 1_000_000n,
     complete: true,
     byMint: new Map([
-      [mint.toBase58(), { symbol: "tUSDC", decimals: DECIMALS, priceUsd: "1" }],
-      ["native", { symbol: "SOL", decimals: 9, priceUsd: "100" }],
+      [
+        mint.toBase58(),
+        { symbol: "tUSDC", decimals: DECIMALS, priceUsd: "1", priceSource: PRICE_SOURCE },
+      ],
+      ["native", { symbol: "SOL", decimals: 9, priceUsd: "100", priceSource: PRICE_SOURCE }],
     ]),
     priceSource: PRICE_SOURCE,
     totalSource: { endpoint: "snapshot:treasury_total", fetchedAt: "t0" },

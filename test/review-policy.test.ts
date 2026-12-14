@@ -53,7 +53,7 @@ describe("pricingFromSnapshot", () => {
       { ...holding, vaultIndex: 1, amount: 2_000_000n, priceUsd: "1", valueMicroUsd: 2_000_000n },
     ],
     market: {
-      prices: { prices: new Map(), missing: [], source },
+      prices: { prices: new Map(), missing: [], source, fallbacks: new Map() },
       risk: new Map(),
       liquidity: new Map(),
       problems: [],
@@ -65,7 +65,12 @@ describe("pricingFromSnapshot", () => {
     const pricing = pricingFromSnapshot(snapshot);
     expect(pricing.totalMicroUsd).toBe(7_000_000n);
     expect(pricing.complete).toBe(true);
-    expect(pricing.byMint.get("m1")).toEqual({ symbol: "tUSDC", decimals: 6, priceUsd: "1" });
+    expect(pricing.byMint.get("m1")).toEqual({
+      symbol: "tUSDC",
+      decimals: 6,
+      priceUsd: "1",
+      priceSource: source,
+    });
     expect(pricing.priceSource).toEqual(source);
     expect(pricing.totalSource).toEqual({ endpoint: "snapshot:treasury_total", fetchedAt: "t0" });
   });

@@ -18,7 +18,10 @@ export type PriceResult = {
   prices: Map<string, string>;
   /** Requested mints with no usable price (unknown to CoinGecko, zero, or malformed). */
   missing: string[];
+  /** Source of the batch call (`token_price`): cites every price not in `fallbacks`. */
   source: Source;
+  /** Mint → source of a price taken from the token endpoint because the batch call had none. */
+  fallbacks: Map<string, Source>;
 };
 
 /** `'yes'` and `'no'` are the values observed in real responses; anything else is `unknown`. */
@@ -40,6 +43,8 @@ export type TokenLiquidity = {
   topPoolReserveUsd: string | null;
   /** Reserve of this token across all its pools (`total_reserve_in_usd`). */
   totalReserveUsd: string | null;
+  /** The token's own `price_usd`: a positive exact decimal, used only when the batch price is missing. */
+  priceUsd: string | null;
   source: Source;
 };
 
@@ -98,7 +103,7 @@ export function parseTokenPrices(fetched: Fetched, requested: string[]): PriceRe
     if (price === null) missing.push(mint);
     else prices.set(mint, price);
   }
-  return { prices, missing, source: sourceOf(fetched) };
+  return { prices, missing, source: sourceOf(fetched), fallbacks: new Map() };
 }
 
 /** GET /onchain/networks/solana/tokens/{address}/info */
@@ -132,6 +137,7 @@ export function parseTokenLiquidity(fetched: Fetched, mint: string): TokenLiquid
       null,
     ),
     totalReserveUsd: decimalOrNull(attrs.total_reserve_in_usd),
+    priceUsd: positiveDecimalOrNull(attrs.price_usd),
     source: sourceOf(fetched),
   };
 }

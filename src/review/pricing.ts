@@ -5,7 +5,13 @@
 import type { Source } from "../coingecko/parse.ts";
 import { type Snapshot, totalMicroUsd } from "../treasury/snapshot.ts";
 
-export type MintPrice = { symbol: string; decimals: number; priceUsd: string | null };
+export type MintPrice = {
+  symbol: string;
+  decimals: number;
+  priceUsd: string | null;
+  /** Where this mint's price came from (batch call or token-endpoint fallback); null when unpriced. */
+  priceSource: Source | null;
+};
 
 export type Pricing = {
   totalMicroUsd: bigint;
@@ -23,7 +29,15 @@ export function pricingFromSnapshot(snapshot: Snapshot): Pricing {
   const { total, complete } = totalMicroUsd(snapshot.holdings);
   const byMint = new Map<string, MintPrice>();
   for (const h of snapshot.holdings) {
-    byMint.set(h.mint, { symbol: h.symbol, decimals: h.decimals, priceUsd: h.priceUsd });
+    const fallback = snapshot.market.prices?.fallbacks.get(h.priceMint);
+    const priceSource =
+      h.priceUsd === null ? null : (fallback ?? snapshot.market.prices?.source ?? null);
+    byMint.set(h.mint, {
+      symbol: h.symbol,
+      decimals: h.decimals,
+      priceUsd: h.priceUsd,
+      priceSource,
+    });
   }
   return {
     totalMicroUsd: total,

@@ -507,7 +507,8 @@ function sizeFinding(
   // Exact comparison; the displayed share is rounded down to a tenth of a bps.
   if (value * BPS <= ctx.policy.maxSingleTransferBps * pricing.totalMicroUsd)
     return { finding: null, value };
-  const priceSource = pricing.priceSource ?? pricing.totalSource;
+  const own = t.mint === null ? null : (pricing.byMint.get(t.mint)?.priceSource ?? null);
+  const priceSource = own ?? pricing.priceSource ?? pricing.totalSource;
   const share = formatBps(value, pricing.totalMicroUsd);
   const where = toOwnVault ? " between own vaults" : "";
   return {
