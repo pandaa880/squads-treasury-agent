@@ -2,6 +2,7 @@
 // "allowed" or "refused"; the script fails if any result differs from ADR 0001.
 import * as multisig from "@sqds/multisig";
 import { PublicKey } from "@solana/web3.js";
+import { assertDevnet } from "../src/solana/cluster.ts";
 import { connect, loadKeypair } from "../src/config.ts";
 import { findMint, readState, requireMultisig } from "../src/devnet-state.ts";
 import { sendInstructions } from "../src/solana/send.ts";
@@ -10,6 +11,7 @@ import { buildVaultTransfer } from "../src/squads/transfer.ts";
 import { approve, cancel, closeAccounts, execute, reject } from "../src/squads/vote.ts";
 
 const connection = connect();
+await assertDevnet(connection); // before loading any key
 const state = readState();
 const multisigPda = new PublicKey(requireMultisig(state));
 const agent = loadKeypair("proposer");
