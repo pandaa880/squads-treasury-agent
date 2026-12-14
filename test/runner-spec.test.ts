@@ -551,6 +551,7 @@ describe("9. dry run", () => {
     const out = await runAgent(d, { dryRun: true });
     expect(sender.propose).not.toHaveBeenCalled();
     expect(sent).toHaveLength(0);
+    expect(out.actions.length).toBeGreaterThan(0);
     expect(out.actions.every((a) => a.kind === "dry_run" && a.reason === "model_review")).toBe(
       true,
     );

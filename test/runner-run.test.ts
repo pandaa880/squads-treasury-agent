@@ -212,6 +212,7 @@ describe("runAgent failure handling", () => {
     const text = formatRunMessage(written[0]!);
     expect(text).not.toMatch(/\bsent\b/);
     expect(written[0]!.proposals.some((p) => p.status === "proposed this run")).toBe(false);
+    expect(written[0]!.proposals.some((p) => p.status === "model review")).toBe(true);
   });
 
   it("reports whether site/ was written", async () => {
