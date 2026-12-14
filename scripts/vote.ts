@@ -1,15 +1,15 @@
-// Demo fallback for the Squads app: a key approves, executes or closes (reclaims rent) a proposal.
-// Usage: node scripts/vote.ts <approve|execute|close> <transactionIndex> <member-1|member-2|member-3|proposer>
+// Demo fallback for the Squads app: a key approves, rejects, executes or closes (reclaims rent) a
+// proposal. Usage: node scripts/vote.ts <approve|reject|execute|close> <transactionIndex> <member-1|member-2|member-3|proposer>
 import { PublicKey } from "@solana/web3.js";
 import * as multisig from "@sqds/multisig";
 import { assertDevnet } from "../src/solana/cluster.ts";
 import { connect, explorerUrl, loadKeypair, type KeyName } from "../src/config.ts";
 import { readState, requireMultisig } from "../src/devnet-state.ts";
 import { proposalStatus } from "../src/squads/propose.ts";
-import { approve, closeAccounts, execute } from "../src/squads/vote.ts";
+import { approve, closeAccounts, execute, reject } from "../src/squads/vote.ts";
 
 const KEYS: readonly KeyName[] = ["member-1", "member-2", "member-3", "proposer"];
-const ACTIONS = ["approve", "execute", "close"] as const;
+const ACTIONS = ["approve", "reject", "execute", "close"] as const;
 type Action = (typeof ACTIONS)[number];
 
 const [action, indexArg, keyArg] = process.argv.slice(2);
@@ -19,7 +19,7 @@ if (
   !KEYS.includes(keyArg as KeyName)
 ) {
   throw new Error(
-    "usage: vote.ts <approve|execute|close> <transactionIndex> <member-1|member-2|member-3|proposer>",
+    "usage: vote.ts <approve|reject|execute|close> <transactionIndex> <member-1|member-2|member-3|proposer>",
   );
 }
 
@@ -43,6 +43,7 @@ console.log(
 
 async function run(a: Action): Promise<string> {
   if (a === "approve") return approve(args);
+  if (a === "reject") return reject(args);
   if (a === "execute") return execute(args);
   const account = await multisig.accounts.Multisig.fromAccountAddress(connection, multisigPda);
   if (!account.rentCollector) throw new Error("rent reclamation is disabled for this multisig");
