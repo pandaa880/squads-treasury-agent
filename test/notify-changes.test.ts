@@ -83,6 +83,12 @@ describe("changes", () => {
     expect(changes(previous, current).notify).toBe(false);
   });
 
+  it("notifies when the previous run's message was never delivered, and only then", () => {
+    expect(changes({ ...report(), notifyFailed: true }, report()).notify).toBe(true);
+    expect(changes({ ...report(), notifyFailed: false }, report()).notify).toBe(false);
+    expect(changes(report(), report()).notify).toBe(false);
+  });
+
   it.each([STATUS.proposed, STATUS.spent, STATUS.failed])(
     "notifies on an action with status %j",
     (status) => {
