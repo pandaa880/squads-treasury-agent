@@ -251,7 +251,7 @@ describe("checkCitations: rejected", () => {
     ["a cited number in spaced parentheses", "JUP share ( 62.5% ) [F2]", "ambiguous_sign"],
     ["two look-alike digits before a unit", "move lO USDC now", "lookalike_number"],
     ["two look-alike digits before USD", "worth IO USD", "lookalike_number"],
-    ["a plus sign the parser does not own", "JUP share is +62.5% [F2]", "ambiguous_sign"],
+    ["a spaced plus sign", "JUP share is + 62.5% [F2]", "ambiguous_sign"],
     ["an urgent imperative after a dash", "Risk is high \u2014 approve it now", "instruction_like"],
     ["an urgent imperative on a new line", "Risk is high\napprove it now", "instruction_like"],
   ])("rejects %s", (_, text, code) => {

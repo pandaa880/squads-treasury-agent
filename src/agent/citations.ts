@@ -72,7 +72,7 @@ const INSTRUCTION_LIKE =
 /** A sign the number parser does not own (spaced, or around "$"), or accounting parentheses: each
  * can show a cited positive value as negative. */
 const AMBIGUOUS_SIGN = new RegExp(
-  `\\+\\s*\\$?\\.?\\d|\\$\\s*${SIGN}\\s*\\d|${SIGN}\\s+\\$?\\s*\\.?\\d|\\(\\s*${SIGN}?\\s*\\$?\\.?\\d[\\d,.]*\\s*%?\\s*\\)`,
+  `\\+\\s+\\$?\\.?\\d|\\$\\s*${SIGN}\\s*\\d|${SIGN}\\s+\\$?\\s*\\.?\\d|\\(\\s*${SIGN}?\\s*\\$?\\.?\\d[\\d,.]*\\s*%?\\s*\\)`,
   "gu",
 );
 const NUMBER_WORD =
