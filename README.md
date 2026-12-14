@@ -17,8 +17,9 @@ never decoded it. The agent:
 
 > **Status: D2 (devnet).** Agent proposals work end to end; treasury snapshots with live CoinGecko
 > data work (`pnpm snapshot`), and the policy engine turns them into breaches and a remedy plan
-> (`pnpm devnet:check`). The spending-limit route is built (not yet run on devnet). Proposal review,
-> LLM explanation and Telegram alerts are being built. Entry for the Long Tail hackathon (CoinGecko × Superteam),
+> (`pnpm devnet:check`). The spending-limit route is built (not yet run on devnet), and so is the LLM
+> explainer with its citation check and evals (`pnpm eval`). Proposal review and Telegram alerts are
+> being built. Entry for the Long Tail hackathon (CoinGecko × Superteam),
 > AI Agents track.
 
 ## Why you can trust it with a treasury
@@ -81,6 +82,18 @@ static page plus `site/report.css` (Tailwind CSS 4, built by its CLI; no hand-wr
 with `test/fixtures/report/sample-report.json`.
 
 Market data: [CoinGecko](https://www.coingecko.com) onchain API (GeckoTerminal data).
+
+## Evals
+
+The LLM only picks one remedy id from a list the code computed, and every number it writes must cite
+a source fact (`[F1]`) whose value matches; otherwise the run falls back to a code template.
+`evals/scenarios/` holds 9 treasury situations (including a prompt injection in a token name);
+`evals/recorded/` holds model replies, good and bad, replayed without a key.
+
+```sh
+pnpm eval         # recorded replies, deterministic; runs in CI and gates merges
+pnpm eval:live    # live LLM (LLM_BASE_URL, LLM_API_KEY, LLM_MODEL in .env); writes evals/report.md
+```
 
 ## Development
 

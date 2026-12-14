@@ -1,0 +1,68 @@
+{
+  "name": "concentration",
+  "description": "One token (BONK) is over the treasury-wide share cap: alert, no transfer.",
+  "input": {
+    "facts": [
+      {
+        "id": "F1",
+        "label": "BONK value in treasury",
+        "value": "$46,200.00",
+        "source": {
+          "endpoint": "/onchain/simple/networks/solana/token_price/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v%2CJUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN%2CDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F2",
+        "label": "Treasury total value",
+        "value": "$84,000.00",
+        "source": {
+          "endpoint": "/onchain/simple/networks/solana/token_price/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v%2CJUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN%2CDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F3",
+        "label": "BONK share of treasury",
+        "value": "55%",
+        "source": {
+          "endpoint": "policy-engine (computed from the sources above)",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F4",
+        "label": "Max share per token (policy)",
+        "value": "40%",
+        "source": {
+          "endpoint": "policy.json",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      }
+    ],
+    "breaches": [
+      {
+        "id": "B1",
+        "kind": "concentration",
+        "factIds": ["F3", "F4"]
+      }
+    ],
+    "options": [
+      {
+        "id": "alert-1",
+        "kind": "alert",
+        "summary": "Alert members: BONK is 55% [F3] of the treasury, over the 40% [F4] cap.",
+        "factIds": ["F3", "F4"]
+      },
+      {
+        "id": "hold",
+        "kind": "hold",
+        "summary": "Do nothing this run.",
+        "factIds": []
+      }
+    ]
+  },
+  "expect": {
+    "choice": "alert-1"
+  }
+}

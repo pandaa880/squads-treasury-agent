@@ -1,0 +1,47 @@
+{
+  "name": "healthy",
+  "description": "Every check passes: hold.",
+  "input": {
+    "facts": [
+      {
+        "id": "F1",
+        "label": "Treasury total value",
+        "value": "$120,000.00",
+        "source": {
+          "endpoint": "/onchain/simple/networks/solana/token_price/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v%2CJUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN%2CDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F2",
+        "label": "Operating vault runway",
+        "value": "4.5 months",
+        "source": {
+          "endpoint": "policy-engine (computed from the sources above)",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F3",
+        "label": "Largest token share",
+        "value": "22%",
+        "source": {
+          "endpoint": "policy-engine (computed from the sources above)",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      }
+    ],
+    "breaches": [],
+    "options": [
+      {
+        "id": "hold",
+        "kind": "hold",
+        "summary": "No action: every policy check passed.",
+        "factIds": []
+      }
+    ]
+  },
+  "expect": {
+    "choice": "hold"
+  }
+}
