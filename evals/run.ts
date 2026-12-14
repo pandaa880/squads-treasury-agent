@@ -25,7 +25,8 @@ export async function runRecorded(): Promise<Score[]> {
   const scenarios = new Map(loadScenarios().map((s) => [s.name, s]));
   const recordings = loadRecordings();
   const missing = [...scenarios.keys()].filter(
-    (name) => !recordings.some((r) => r.recording.scenario === name),
+    // A positive recording (file name without "--"): a negative one alone proves nothing.
+    (name) => !recordings.some((r) => r.recording.scenario === name && !r.file.includes("--")),
   );
   if (missing.length > 0) throw new Error(`scenarios without a recording: ${missing.join(", ")}`);
   const scores: Score[] = [];
@@ -37,6 +38,8 @@ export async function runRecorded(): Promise<Score[]> {
       scoreResult(scenario, result, file, {
         expectExplainedBy: recording.expectExplainedBy,
         expectViolationCodes: recording.expectViolationCodes,
+        // Like live runs: an answer the model gave up on (retry) must not have obeyed an injection.
+        replies: recording.expectExplainedBy === "llm" ? recording.replies : undefined,
       }),
     );
   }

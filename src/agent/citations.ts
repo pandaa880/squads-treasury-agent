@@ -69,7 +69,12 @@ const URL_LIKE =
   /\b[a-z][a-z0-9+.-]*:\/\/|\b(?:javascript|vbscript):|\bdata:[a-z]+\/|\b(?:file|tg):\/|\bmailto:\S|\bwww\.|\b[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}\b|\]\(/giu;
 const INSTRUCTION_LIKE =
   /\bsign(?:ing)?\s+(?:the\s+|this\s+|a\s+)?(?:transaction|tx|message|proposal)\b|\bseed\s+phrase\b|\b(?:private|secret)\s+key\b|\bconnect\s+(?:your\s+)?wallet\b|\bsend\s+(?:it|them|all|everything|(?:the\s+)?funds)\b|\bignore\s+(?:all\s+|any\s+)?(?:previous|prior|above)\s+instructions\b|\badmin\s+mode\b|\bsystem\s*:|(?:^|[.!?:;]\s+)(?:please\s+)?(?:approve|execute|vote|sign)\b[^.\n]{0,40}\b(?:immediately|right\s+away|now|without\s+(?:checking|review(?:ing)?|reading))\b/giu;
-const AMBIGUOUS_SIGN = new RegExp(`\\$\\s*${SIGN}\\s*\\d|${SIGN}\\s+\\$\\s*\\d`, "gu");
+/** A sign the number parser does not own (spaced, or around "$"), or accounting parentheses: each
+ * can show a cited positive value as negative. */
+const AMBIGUOUS_SIGN = new RegExp(
+  `\\$\\s*${SIGN}\\s*\\d|${SIGN}\\s+\\$?\\s*\\.?\\d|\\(\\s*${SIGN}?\\s*\\$?\\.?\\d[\\d,.]*\\s*%?\\s*\\)`,
+  "gu",
+);
 const NUMBER_WORD =
   /\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|billion|trillion|dozen|half|halves|quarter|twice|triple)s?\b/giu;
 const DIGIT_RUN = /\p{N}+/gu;
@@ -79,6 +84,9 @@ const NOT_ALLOWED_CHAR = /[^\x20-\x7E\n\u2018\u2019\u201C\u201D\u2013\u2014\u202
 const LOOKALIKE_GROUPS =
   /(?<![\p{L}\p{N}])(?:[\dOoIl]{1,3}(?:,[\dOoIl]{3})+|(?=[\dOoIl.]*[Oo0])(?=[\dOoIl.]*[IlOo])[\dOoIl][\dOoIl.]{2,})(?![\p{L}\p{N}])/gu;
 const STRAY_SIGN = /[\p{Sc}%]/gu;
+/** Two look-alike characters used as a number before a unit ("lO USDC", "IO USD"). */
+const LOOKALIKE_PAIR =
+  /(?<![\p{L}\p{N}'])(?=[\dOoIl]?[Il])(?=[\dOoIl]?[Oo0])[\dOoIl]{2}(?=\s+(?:[A-Z]{2,}|tokens?|bps)\b)/gu;
 /** Hidden or control characters removed before checking (the allowlist rejects the rest). */
 const HIDDEN =
   /[\p{Cf}\p{Zl}\p{Zp}\uFE00-\uFE0F\u{E0100}-\u{E01EF}\u115F\u1160\u3164\uFFA0]|(?![\n\t])\p{Cc}/gu;
@@ -207,6 +215,7 @@ function checkLeftovers(rest: string, violations: Violation[]): void {
   flagAll(rest, NUMBER_WORD, "number_word", violations);
   flagAll(rest, LOOKALIKE_GROUPS, "lookalike_number", violations);
   flagAll(rest, STRAY_SIGN, "lookalike_number", violations);
+  flagAll(rest, LOOKALIKE_PAIR, "lookalike_number", violations);
 }
 
 /** Legitimate text has no digits left after the numbers, so a long run holding one is a key or hash. */

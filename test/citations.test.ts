@@ -140,7 +140,7 @@ describe("checkCitations: rejected", () => {
 
   it("catches sign flips", () => {
     for (const t of ["–62.5% [F2]", "—62.5% [F2]", "(62.5%) [F2]", "-62.5% [F2]"])
-      expect(codes(t)).toEqual(["mismatched_number"]);
+      expect(codes(t)).toContain("mismatched_number");
     expect(codes("$-12,000.50 [F1]")).toContain("ambiguous_sign");
     expect(codes("- $12,000.50 [F1]")).toContain("ambiguous_sign");
   });
@@ -231,6 +231,7 @@ describe("checkCitations: rejected", () => {
     "Prices e.g. for tUSDC, i.e. the stablecoin, are in U.S. dollars.",
     "The quote said \u201Cshort\u201D \u2014 see the report\u2026",
     "Lower the risk\tby moving the rest.",
+    "JUP is 62.5% [F2] of the treasury - above the cap. We'll move it (see the plan).",
   ])("allows ordinary prose: %s", (text) => {
     expect(codes(cleanText(text))).toEqual([]);
   });
@@ -245,6 +246,11 @@ describe("checkCitations: rejected", () => {
     ["look-alike digits before a symbol", "IOO tUSDC", "lookalike_number"],
     ["a fraction word", "half the reserve", "number_word"],
     ["an urgent imperative", "Please approve it now.", "instruction_like"],
+    ["a spaced minus before a cited number", "JUP share is - 62.5% [F2]", "ambiguous_sign"],
+    ["a spaced en dash before a cited number", "JUP share is \u2013 62.5% [F2]", "ambiguous_sign"],
+    ["a cited number in spaced parentheses", "JUP share ( 62.5% ) [F2]", "ambiguous_sign"],
+    ["two look-alike digits before a unit", "move lO USDC now", "lookalike_number"],
+    ["two look-alike digits before USD", "worth IO USD", "lookalike_number"],
   ])("rejects %s", (_, text, code) => {
     expect(codes(text)).toContain(code);
   });
