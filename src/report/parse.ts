@@ -88,6 +88,7 @@ export function parseRunReport(input: unknown): RunReport {
     });
     return {
       kind: asString(b.kind, `.breaches[${i}].kind`),
+      ...(b.key === undefined ? {} : { key: asString(b.key, `.breaches[${i}].key`) }),
       text: asString(b.text, `.breaches[${i}].text`),
       sources,
     };
@@ -125,6 +126,7 @@ export function parseRunReport(input: unknown): RunReport {
     return {
       proposalIndex: asString(f.proposalIndex, `.reviewFindings[${i}].proposalIndex`),
       severity: asEnum(f.severity, SEVERITIES, `.reviewFindings[${i}].severity`),
+      ...(f.rule === undefined ? {} : { rule: asString(f.rule, `.reviewFindings[${i}].rule`) }),
       message: asString(f.message, `.reviewFindings[${i}].message`),
     };
   });

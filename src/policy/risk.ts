@@ -3,7 +3,7 @@
  * a weak time lock. A vault-to-vault transfer can't fix any of these, so they never plan transfers.
  */
 import { ceilDiv, compareDecimal, parseUsdToMicro } from "../money/index.ts";
-import { type Snapshot, totalMicroUsd } from "../treasury/snapshot.ts";
+import { type Snapshot, type ValuedHolding, totalMicroUsd } from "../treasury/snapshot.ts";
 import type { Breach, Policy, RiskReason, TimeLock } from "./types.ts";
 import { heldTokens, sumValues, valueSources } from "./values.ts";
 
@@ -33,7 +33,6 @@ export function concentrationBreaches(snapshot: Snapshot, policy: Policy): Breac
 
 /** Works on whatever risk data arrived; anything missing is already a `missing_data` breach. */
 export function tokenRiskBreaches(snapshot: Snapshot, policy: Policy): Breach[] {
-  const minLiquidity = parseUsdToMicro(policy.minPoolLiquidityUsd);
   return heldTokens(snapshot.holdings).flatMap((rows): Breach[] => {
     const { symbol, priceMint } = rows[0] ?? { symbol: "", priceMint: "" };
     const breaches: Breach[] = riskReasons(snapshot, policy, priceMint).map((reason) => ({
@@ -42,19 +41,8 @@ export function tokenRiskBreaches(snapshot: Snapshot, policy: Policy): Breach[] 
       reason,
       sources: [snapshot.market.risk.get(priceMint)?.source].filter((s) => s !== undefined),
     }));
-    const liquidity = snapshot.market.liquidity.get(priceMint);
-    if (liquidity?.topPoolReserveUsd) {
-      const liquidityMicroUsd = parseUsdToMicro(liquidity.topPoolReserveUsd);
-      if (liquidityMicroUsd < minLiquidity)
-        breaches.push({
-          kind: "thin_liquidity",
-          symbol,
-          liquidityMicroUsd,
-          minMicroUsd: minLiquidity,
-          sources: [liquidity.source],
-        });
-    }
-    return breaches;
+    const thin = poolShareBreach(snapshot, policy, rows);
+    return thin ? [...breaches, thin] : breaches;
   });
 }
 
@@ -82,4 +70,31 @@ export function timeLockBreaches(timeLock: TimeLock, policy: Policy): Breach[] {
       sources: [timeLock.source],
     },
   ];
+}
+
+/**
+ * Judged by position size, not pool size: a small pool is fine when the treasury's holding is a
+ * small part of it. Breach when the holding (all vaults) is over `maxPoolShareBps` of the token's
+ * best pool. Unpriced holding or no pool data: no verdict (already a `missing_data` breach).
+ */
+function poolShareBreach(snapshot: Snapshot, policy: Policy, rows: ValuedHolding[]): Breach | null {
+  const { symbol, priceMint } = rows[0] ?? { symbol: "", priceMint: "" };
+  const liquidity = snapshot.market.liquidity.get(priceMint);
+  if (!liquidity?.topPoolReserveUsd || rows.some((h) => h.valueMicroUsd === null)) return null;
+  const holdingMicroUsd = sumValues(rows);
+  const liquidityMicroUsd = parseUsdToMicro(liquidity.topPoolReserveUsd);
+  const maxBps = policy.maxPoolShareBps;
+  // Exact: compared before rounding, so a share just over the cap is a breach.
+  if (holdingMicroUsd * BPS <= maxBps * liquidityMicroUsd) return null;
+  const shareBps =
+    liquidityMicroUsd === 0n ? null : ceilDiv(holdingMicroUsd * BPS, liquidityMicroUsd);
+  return {
+    kind: "thin_liquidity",
+    symbol,
+    holdingMicroUsd,
+    liquidityMicroUsd,
+    shareBps,
+    maxBps,
+    sources: [liquidity.source, ...valueSources(snapshot)],
+  };
 }

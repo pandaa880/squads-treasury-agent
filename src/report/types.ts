@@ -13,7 +13,8 @@ export type RunReport = {
     amount: string;
     valueUsd: string | null;
   }[];
-  breaches: { kind: string; text: string; sources: ReportSource[] }[];
+  /** `key` identifies the same issue across runs (kind, or kind:symbol); absent in older reports. */
+  breaches: { kind: string; key?: string; text: string; sources: ReportSource[] }[];
   remedies: { kind: "transfer" | "alert"; text: string }[];
   transfersBlocked: boolean;
   explanation: { text: string; explainedBy: "llm" | "template" } | null;
@@ -21,6 +22,8 @@ export type RunReport = {
   reviewFindings: {
     proposalIndex: string;
     severity: "critical" | "high" | "medium" | "info";
+    /** The review rule that fired; absent in older reports. */
+    rule?: string;
     message: string;
   }[];
 };

@@ -64,6 +64,8 @@ jobs:
           SOLANA_RPC_URL: ${{ secrets.SOLANA_RPC_URL }}
         run: |
           export REPORT_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          # Scheduled runs message only on change; a manual run always reports.
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then export NOTIFY_ALWAYS=1; fi
           if [ "$DRY_RUN" = "true" ]; then
             pnpm run:agent --dry-run
           else

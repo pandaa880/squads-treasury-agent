@@ -18,7 +18,7 @@ const KEYS: (keyof Policy)[] = [
   "operatingVolatileMaxBps",
   "maxTokenShareBps",
   "minGtScore",
-  "minPoolLiquidityUsd",
+  "maxPoolShareBps",
   "blockFreezeAuthority",
   "trustedIssuers",
   "maxDataAgeSeconds",
@@ -33,6 +33,11 @@ export function loadPolicy(path: string): Policy {
 
 export function parsePolicy(input: unknown): Policy {
   const raw = object(input, "policy");
+  if (Object.hasOwn(raw, "minPoolLiquidityUsd"))
+    fail(
+      "policy.minPoolLiquidityUsd",
+      "was replaced by maxPoolShareBps (share of the best pool, bps)",
+    );
   checkKeys(raw, KEYS, "policy");
   const vaults = object(raw.vaults, "policy.vaults");
   checkKeys(vaults, ["operating", "reserve"], "policy.vaults");
@@ -47,7 +52,7 @@ export function parsePolicy(input: unknown): Policy {
     operatingVolatileMaxBps: bps(raw.operatingVolatileMaxBps, "policy.operatingVolatileMaxBps"),
     maxTokenShareBps: bps(raw.maxTokenShareBps, "policy.maxTokenShareBps"),
     minGtScore: decimal(raw.minGtScore, "policy.minGtScore"),
-    minPoolLiquidityUsd: decimal(raw.minPoolLiquidityUsd, "policy.minPoolLiquidityUsd"),
+    maxPoolShareBps: positiveBps(raw.maxPoolShareBps, "policy.maxPoolShareBps"),
     blockFreezeAuthority: boolean(raw.blockFreezeAuthority, "policy.blockFreezeAuthority"),
     trustedIssuers: strings(raw.trustedIssuers, "policy.trustedIssuers").map((mint, i) =>
       isAddress(mint) ? mint : fail(`policy.trustedIssuers[${i}]`, "not a mint address"),
@@ -90,6 +95,11 @@ function integer(value: unknown, path: string, min: number, max = Number.MAX_SAF
 
 function bps(value: unknown, path: string): bigint {
   return BigInt(integer(value, path, 0, MAX_BPS));
+}
+
+/** 1..10000: a zero cap would flag every holding. */
+function positiveBps(value: unknown, path: string): bigint {
+  return BigInt(integer(value, path, 1, MAX_BPS));
 }
 
 function boolean(value: unknown, path: string): boolean {

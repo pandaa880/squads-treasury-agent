@@ -31,7 +31,9 @@ describe("thin_liquidity by position size", () => {
         liquidityMicroUsd: 100_000_000_000n,
         shareBps: 101n,
         maxBps: 100n,
-        sources: [expect.objectContaining({ endpoint: expect.any(String) })],
+        sources: expect.arrayContaining([
+          expect.objectContaining({ endpoint: "/tokens/tJUP?include=top_pools" }),
+        ]),
       },
     ]);
   });
@@ -55,7 +57,7 @@ describe("thin_liquidity by position size", () => {
 
   it("an unpriced holding is not a thin_liquidity breach", () => {
     const m = market("1");
-    for (const key of [...m.prices.prices.keys()]) m.prices.prices.delete(key);
+    m.prices?.prices.clear();
     const snapshot = testSnapshot([hold(0, "tJUP", LIMIT * 100n)], m);
     expect(thin(tokenRiskBreaches(snapshot, policy(100n)))).toEqual([]);
   });
@@ -105,4 +107,3 @@ describe("policy.json maxPoolShareBps", () => {
     expect(() => parsePolicy({ ...example(), maxPoolShareBps: value })).toThrow(/maxPoolShareBps/);
   });
 });
-

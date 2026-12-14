@@ -104,7 +104,9 @@ describe("changes", () => {
   });
 
   it("does not notify on a new medium or info finding", () => {
-    const current = report({ reviewFindings: [finding("#3", "medium"), finding("#3", "info", "r2")] });
+    const current = report({
+      reviewFindings: [finding("#3", "medium"), finding("#3", "info", "r2")],
+    });
     expect(changes(report(), current).notify).toBe(false);
   });
 

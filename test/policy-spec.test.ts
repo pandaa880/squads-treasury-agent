@@ -408,15 +408,11 @@ describe("risk rules are alert-only and exact at their boundaries", () => {
     expect(kinds(plan)).not.toContain("risky_token");
   });
 
-  it("thin liquidity: exactly 250,000 passes, 249,999.99 alerts with exact micro-USD", () => {
-    const equal = run(testSnapshot(BASE, testMarket({ topPoolUsd: { tJUP: "250000" } })));
-    expect(kinds(equal)).not.toContain("thin_liquidity");
-    const below = run(testSnapshot(BASE, testMarket({ topPoolUsd: { tJUP: "249999.99" } })));
-    expect(breach(below, "thin_liquidity")).toMatchObject({
-      symbol: "tJUP",
-      liquidityMicroUsd: 249_999_990_000n,
-      minMicroUsd: 250_000n * USD,
-    });
+  it("thin liquidity alerts on position share of the top pool, not pool size", () => {
+    const big = run(testSnapshot(BASE, testMarket({ topPoolUsd: { tJUP: "100000000000" } })));
+    expect(kinds(big)).not.toContain("thin_liquidity");
+    const small = run(testSnapshot(BASE, testMarket({ topPoolUsd: { tJUP: "1000" } })));
+    expect(breach(small, "thin_liquidity")).toMatchObject({ symbol: "tJUP", maxBps: 500n });
   });
 
   it("time lock: 59 s alerts, 60 s and above pass, a 0 s lock alerts, minimum 0 never alerts", () => {

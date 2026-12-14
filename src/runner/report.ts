@@ -6,7 +6,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AgentResult } from "../agent/types.ts";
 import { formatMicroUsd, formatUnits } from "../money/index.ts";
-import type { Plan, Policy } from "../policy/types.ts";
+import type { Breach, Plan, Policy } from "../policy/types.ts";
 import { redactDeep } from "../redact.ts";
 import { renderReport } from "../report/render.ts";
 import type { RunReport } from "../report/types.ts";
@@ -54,6 +54,7 @@ export function buildRunReport(input: ReportInput): RunReport {
     })),
     breaches: plan.breaches.map((b) => ({
       kind: b.kind,
+      key: breachKey(b),
       text: describeBreach(b, policy),
       sources: b.sources,
     })),
@@ -76,6 +77,7 @@ export function buildRunReport(input: ReportInput): RunReport {
       r.findings.map((f) => ({
         proposalIndex: `#${f.proposalIndex}`,
         severity: f.severity,
+        rule: f.kind,
         message: f.message,
       })),
     ),
@@ -155,4 +157,10 @@ export async function writeRunReport(report: RunReport, dir = "site"): Promise<v
   const safe = redactDeep(report); // the page is public: no secret may reach it
   await writeFile(join(dir, "report.json"), `${JSON.stringify(safe, null, 2)}\n`);
   await writeFile(join(dir, "index.html"), renderReport(safe));
+}
+
+/** Same issue across runs: kind, plus the token, plus the reason for a risky token. */
+export function breachKey(b: Breach): string {
+  if (b.kind === "risky_token") return `${b.kind}:${b.symbol}:${b.reason}`;
+  return "symbol" in b ? `${b.kind}:${b.symbol}` : b.kind;
 }
