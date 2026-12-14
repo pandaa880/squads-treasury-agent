@@ -105,11 +105,21 @@ describe("act", () => {
     expect(sender.spend).not.toHaveBeenCalled();
   });
 
-  it("sends nothing when the model picks alerts only", async () => {
+  // Option C: the model can add a human check, never remove a remedy.
+  it("still proposes every planned transfer when the model recommends alerts only", async () => {
     const { sender, result } = run({ result: { choice: ALERT_OPTION_ID } });
-    expect(await result).toEqual([]);
-    expect(sender.propose).not.toHaveBeenCalled();
+    expect((await result).map((a) => a.kind)).toEqual(["proposed", "proposed"]);
+    expect(sender.propose).toHaveBeenCalledTimes(2);
+    // Never the spending limit: a transfer the model doubts waits for the members' vote.
     expect(sender.spend).not.toHaveBeenCalled();
+  });
+
+  it("names the model's review as the reason on a dry run", async () => {
+    const { result } = run({ result: { choice: ALERT_OPTION_ID }, dryRun: true });
+    expect(await result).toMatchObject([
+      { kind: "dry_run", route: "proposal", reason: "model_review" },
+      { kind: "dry_run", route: "proposal", reason: "model_review" },
+    ]);
   });
 
   it("sends nothing when the plan is blocked, whatever the choice", async () => {

@@ -30,8 +30,8 @@ export type ReportInput = {
   standsFor: Map<string, string>;
   result: Pick<AgentResult, "explanation" | "explainedBy"> | null;
   actions: ActResult[];
-  /** Planned transfers left out because the model chose alerts only (shown, never hidden). */
-  notProposedByModel?: number;
+  /** Planned transfers sent to the members' vote because the model recommended holding off. */
+  sentForReviewByModel?: number;
   reviews: ProposalReview[];
   links: Links;
 };
@@ -60,7 +60,7 @@ export function buildRunReport(input: ReportInput): RunReport {
       ? { text: input.result.explanation, explainedBy: input.result.explainedBy }
       : null,
     proposals: [
-      ...modelNote(input.notProposedByModel ?? 0),
+      ...modelNote(input.sentForReviewByModel ?? 0),
       ...input.actions.flatMap((a) => [
         actionRow(a, policy, input.links),
         ...a.counted
@@ -84,9 +84,12 @@ function modelNote(count: number): RunReport["proposals"] {
   return [
     {
       index: "—",
-      status: "not proposed",
+      status: "model review",
       url: "",
-      summary: `model chose alerts only; ${count} planned transfer${count === 1 ? "" : "s"} not proposed`,
+      summary:
+        count === 1
+          ? "model recommends holding off; 1 planned transfer sent as a proposal for members to decide"
+          : `model recommends holding off; ${count} planned transfers sent as proposals for members to decide`,
     },
   ];
 }

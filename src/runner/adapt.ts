@@ -90,13 +90,16 @@ function planOptions(plan: Plan, policy: Pick<Policy, "vaults">, list: FactList)
   if (plan.breaches.length === 0) {
     return [{ id: HOLD_OPTION_ID, kind: "hold", summary: "No breach: do nothing.", factIds: [] }];
   }
+  const transfers = planTransfers(plan);
   const alerts: AgentOption = {
     id: ALERT_OPTION_ID,
     kind: "alert",
-    summary: "Alert members only; propose no transfer this run.",
+    summary:
+      transfers.length === 0
+        ? "Alert members only."
+        : "Recommend that members hold off: the planned transfers still go to the members as proposals, never through the spending limit.",
     factIds: [],
   };
-  const transfers = planTransfers(plan);
   if (transfers.length === 0) return [alerts];
   const parts = transfers.map((t) => transferPart(t, policy, plan.evaluatedAt, list));
   const plan0: AgentOption = {

@@ -131,7 +131,7 @@ humans hold. The spending limit (ADR 0001, section below) is the one capped exce
 | `evals/`                        | Scenarios, recorded replies, scorer; `pnpm eval` (CI, keyless) and `pnpm eval:live` (`evals/report.md`)                                                                  |
 | `src/runner/adapt.ts`           | `planToAgentInput`: breaches + review findings → facts (money-formatted values), options (plan first)                                                                    |
 | `src/runner/idempotency.ts`     | Transfer key (mint, from → to vault); open keys decoded from pending proposals (invariant 6)                                                                             |
-| `src/runner/act.ts`             | Plan option only; skip open keys; `chooseRoute` → spending limit or proposal; dry run                                                                                    |
+| `src/runner/act.ts`             | Every plan transfer; skip open keys; model review → proposal, else `chooseRoute`; dry run                                                                                |
 | `src/runner/report.ts`          | `RunReport` from the run; writes `site/report.json` + `site/index.html`                                                                                                  |
 | `src/runner/run.ts`             | `runAgent`: the whole run with injected dependencies; exit 1 only on infrastructure failure                                                                              |
 | `src/runner/describe.ts`        | One-line breach / remedy text for the report, Telegram and `devnet:check`                                                                                                |
@@ -285,8 +285,11 @@ sequenceDiagram
 - **Options.** One combined remedy plan per snapshot: `apply-plan` (every transfer remedy; only
   when transfers are not blocked), then `alerts-only`; `hold` when nothing is breached. `options[0]`
   is the code's own default, which the template picks.
-- **The model can only narrow.** Transfers happen only when the chosen option is `apply-plan`;
-  amounts, mints and vaults come from the plan. Choosing `alerts-only` sends nothing.
+- **The model can add a human check, never remove a remedy.** Every plan transfer is acted on;
+  amounts, mints and vaults come from the plan. When the model chooses `alerts-only` ("recommend
+  holding off"), each transfer goes to a proposal for the members' vote, never through the spending
+  limit, and the report and Telegram say so. So a manipulated model (for example an instruction in
+  a token name) can at worst add an approval step; it cannot suppress a top-up or move money.
 - **Facts.** Values are exact `src/money` text (`$12,000.00`, `30.00%`, `1.5`); token symbols and
   review messages only appear in labels and summaries. Each value holds one number (PR #10 rule);
   review facts that hold an address or several numbers are left out. Up to 3 non-info review

@@ -1,7 +1,8 @@
 /**
- * Acts on the code's plan, within limits. Transfers happen only when the chosen option is the code's
- * own plan option: the model's choice can only narrow (alerts only), never add a transfer. Each
- * transfer is skipped when an open proposal already covers it (invariant 6), routed to the members'
+ * Acts on the code's plan, within limits. Every plan transfer is acted on whatever the model chose:
+ * the model can add a human check, never remove a remedy. When it does not choose the plan option,
+ * each transfer goes to a proposal for the members (never the spending limit). Each transfer is
+ * skipped when an open proposal already covers it (invariant 6), routed to the members'
  * spending limit only when `chooseRoute` says the program would accept it, and otherwise proposed
  * for the human threshold. Amounts, mints and vaults all come from the plan, never from the model.
  */
@@ -19,6 +20,8 @@ import { redactSecrets } from "../redact.ts";
 import { coverage, type OpenProposal, transferKey, transferMemo } from "./idempotency.ts";
 
 export type Route = "spending_limit" | "proposal";
+/** Why a transfer goes to a proposal: the program's rules, or the model asking for a human check. */
+export type RouteReason = ProposalReason | "model_review";
 
 /**
  * `transfer`: what this run moves or proposes (the shortfall when open proposals already cover part
@@ -33,7 +36,7 @@ export type ActResult = {
   | { kind: "proposed"; index: bigint; signature: string }
   | { kind: "spent"; signature: string }
   | { kind: "already_proposed"; index: bigint }
-  | { kind: "dry_run"; route: Route; reason?: ProposalReason }
+  | { kind: "dry_run"; route: Route; reason?: RouteReason }
   | { kind: "failed"; route: Route; error: string }
 );
 
@@ -55,16 +58,16 @@ export type ActArgs = {
   allowedVaults: readonly number[];
 };
 
-/** Transfers the run may make: the plan's, only when the plan option was chosen. */
-export function approvedTransfers(plan: Plan, result: Pick<AgentResult, "choice">): Transfer[] {
-  return result.choice === PLAN_OPTION_ID ? planTransfers(plan) : [];
+/** True when the model did not choose the plan: its transfers then wait for the members' vote. */
+export function modelWantsReview(result: Pick<AgentResult, "choice">): boolean {
+  return result.choice !== PLAN_OPTION_ID;
 }
 
 export async function act(args: ActArgs): Promise<ActResult[]> {
   const out: ActResult[] = [];
   // A local copy: each successful spend lowers what is left, so the next transfer routes correctly.
   let limit = args.limit ? { ...args.limit } : null;
-  for (const transfer of approvedTransfers(args.plan, args.result)) {
+  for (const transfer of planTransfers(args.plan)) {
     const result = await actOne(transfer, { ...args, limit });
     // Only what was spent: a partly covered transfer spends its shortfall, not the planned amount.
     const spends =
@@ -126,10 +129,13 @@ async function actOne(planned: Transfer, args: ActArgs): Promise<ActResult> {
     return { transfer: planned, key, counted, ignored, kind: "already_proposed", index: covered };
   const transfer = shortfall === planned.amount ? planned : partOf(planned, shortfall);
   const base = { transfer, key, counted, ignored };
-  const decision = chooseRoute(transfer, args.limit, {
-    ...args.route,
-    transfersBlocked: args.plan.transfersBlocked,
-  });
+  const decision: { route: "spending_limit" } | { route: "proposal"; reason: RouteReason } =
+    modelWantsReview(args.result)
+      ? { route: "proposal", reason: "model_review" }
+      : chooseRoute(transfer, args.limit, {
+          ...args.route,
+          transfersBlocked: args.plan.transfersBlocked,
+        });
   const route = decision.route;
   if (args.dryRun) {
     return decision.route === "proposal"

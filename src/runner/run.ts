@@ -15,7 +15,7 @@ import type { RunReport } from "../report/types.ts";
 import type { ProposalReview, ReviewPolicy } from "../review/types.ts";
 import type { SpendingLimitState } from "../squads/spending-limit.ts";
 import type { Snapshot } from "../treasury/snapshot.ts";
-import { act, approvedTransfers, type ActResult, type Sender } from "./act.ts";
+import { act, type ActResult, modelWantsReview, type Sender } from "./act.ts";
 import { planToAgentInput, planTransfers, policyToReviewPolicy } from "./adapt.ts";
 import type { OpenProposal } from "./idempotency.ts";
 import { redactSecrets } from "../redact.ts";
@@ -81,7 +81,7 @@ export async function runAgent(deps: RunDeps, options: { dryRun: boolean }): Pro
       standsFor: deps.standsFor,
       result,
       actions,
-      notProposedByModel: notProposedByModel(plan, result),
+      sentForReviewByModel: sentForReviewByModel(plan, result),
       reviews: reviews ?? [],
       links: deps.links,
     }),
@@ -127,9 +127,9 @@ async function explainPlan(
   return (await step(problems, "explain", () => explain(input, llm))) ?? template();
 }
 
-/** Planned transfers the model's choice (alerts only) left out; 0 when it chose the plan. */
-function notProposedByModel(plan: Plan, result: AgentResult): number {
-  return planTransfers(plan).length - approvedTransfers(plan, result).length;
+/** Planned transfers sent to the members' vote because the model did not choose the plan. */
+function sentForReviewByModel(plan: Plan, result: AgentResult): number {
+  return modelWantsReview(result) ? planTransfers(plan).length : 0;
 }
 
 async function actOnPlan(
@@ -139,7 +139,7 @@ async function actOnPlan(
   dryRun: boolean,
   problems: string[],
 ): Promise<ActResult[]> {
-  if (approvedTransfers(plan, result).length === 0) return [];
+  if (planTransfers(plan).length === 0) return [];
   const ready = await step(problems, "prepare transfers", async () => {
     if (!dryRun) await deps.assertCanSend();
     const [open, route] = await Promise.all([deps.readOpenProposals(), deps.routeContext()]);

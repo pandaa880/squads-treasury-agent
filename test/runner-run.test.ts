@@ -66,14 +66,15 @@ describe("runAgent", () => {
     expect(sent[0]!.report.transfersBlocked).toBe(true);
   });
 
-  it("the model choosing alerts only narrows the run: no transfer", async () => {
+  it("the model choosing alerts only cannot drop a remedy: the transfer goes to the members", async () => {
     const llm: Llm = {
       complete: async () =>
         JSON.stringify({ choice: ALERT_OPTION_ID, explanation: "Alerting members only." }),
     };
     const { d, sender, written } = deps({ llm });
     await runAgent(d, { dryRun: false });
-    expect(sender.propose).not.toHaveBeenCalled();
+    expect(sender.propose).toHaveBeenCalledTimes(1);
+    expect(sender.spend).not.toHaveBeenCalled();
     expect(written[0]!.explanation?.explainedBy).toBe("llm");
   });
 
@@ -190,9 +191,10 @@ describe("runAgent failure handling", () => {
     const { d, written } = deps({ llm });
     await runAgent(d, { dryRun: false });
     expect(written[0]!.proposals[0]!.summary).toBe(
-      "model chose alerts only; 1 planned transfer not proposed",
+      "model recommends holding off; 1 planned transfer sent as a proposal for members to decide",
     );
-    expect(formatRunMessage(written[0]!)).toContain("model chose alerts only");
+    expect(formatRunMessage(written[0]!)).toContain("model recommends holding off");
+    expect(written[0]!.proposals.some((p) => p.status === "proposed this run")).toBe(true);
   });
 
   it("reports whether site/ was written", async () => {
