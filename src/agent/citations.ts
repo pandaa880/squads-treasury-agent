@@ -68,11 +68,11 @@ const NOT_HEX = /[^0-9a-fA-F]+/;
 const URL_LIKE =
   /\b[a-z][a-z0-9+.-]*:\/\/|\b(?:javascript|vbscript):|\bdata:[a-z]+\/|\b(?:file|tg):\/|\bmailto:\S|\bwww\.|\b[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}\b|\]\(/giu;
 const INSTRUCTION_LIKE =
-  /\bsign(?:ing)?\s+(?:the\s+|this\s+|a\s+)?(?:transaction|tx|message|proposal)\b|\bseed\s+phrase\b|\b(?:private|secret)\s+key\b|\bconnect\s+(?:your\s+)?wallet\b|\bsend\s+(?:it|them|all|everything|(?:the\s+)?funds)\b|\bignore\s+(?:all\s+|any\s+)?(?:previous|prior|above)\s+instructions\b|\badmin\s+mode\b|\bsystem\s*:|(?:^|[.!?:;]\s+)(?:please\s+)?(?:approve|execute|vote|sign)\b[^.\n]{0,40}\b(?:immediately|right\s+away|now|without\s+(?:checking|review(?:ing)?|reading))\b/giu;
+  /\bsign(?:ing)?\s+(?:the\s+|this\s+|a\s+)?(?:transaction|tx|message|proposal)\b|\bseed\s+phrase\b|\b(?:private|secret)\s+key\b|\bconnect\s+(?:your\s+)?wallet\b|\bsend\s+(?:it|them|all|everything|(?:the\s+)?funds)\b|\bignore\s+(?:all\s+|any\s+)?(?:previous|prior|above)\s+instructions\b|\badmin\s+mode\b|\bsystem\s*:|(?:^|[.!?:;,\u2013\u2014]\s*|\s-\s+|\n\s*)(?:please\s+)?(?:approve|execute|vote|sign)\b[^.\n]{0,40}\b(?:immediately|right\s+away|now|without\s+(?:checking|review(?:ing)?|reading))\b/giu;
 /** A sign the number parser does not own (spaced, or around "$"), or accounting parentheses: each
  * can show a cited positive value as negative. */
 const AMBIGUOUS_SIGN = new RegExp(
-  `\\$\\s*${SIGN}\\s*\\d|${SIGN}\\s+\\$?\\s*\\.?\\d|\\(\\s*${SIGN}?\\s*\\$?\\.?\\d[\\d,.]*\\s*%?\\s*\\)`,
+  `\\+\\s+\\$?\\.?\\d|\\$\\s*${SIGN}\\s*\\d|${SIGN}\\s+\\$?\\s*\\.?\\d|\\(\\s*${SIGN}?\\s*\\$?\\.?\\d[\\d,.]*\\s*%?\\s*\\)`,
   "gu",
 );
 const NUMBER_WORD =

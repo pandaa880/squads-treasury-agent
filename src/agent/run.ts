@@ -123,6 +123,10 @@ function assembleTemplate(input: AgentInput, option: AgentOption): string {
 /** Code bugs, not model errors: throw. */
 export function assertValidInput(input: AgentInput): void {
   if (input.options.length === 0) throw new Error("AgentInput needs at least one option");
+  // Invariant 5: the fallback picks options[0], so it must not be a transfer on stale/missing data.
+  const blocked = input.breaches.some((b) => b.kind === "stale_data" || b.kind === "missing_data");
+  if (blocked && input.options[0]!.kind === "transfer")
+    throw new Error("the default option must not be a transfer on stale or missing data");
   const ids = new Set(input.facts.map((f) => f.id));
   if (ids.size !== input.facts.length || input.facts.some((f) => !/^F\d+$/.test(f.id)))
     throw new Error("fact ids must be unique F1, F2, …");
