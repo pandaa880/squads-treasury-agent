@@ -17,7 +17,7 @@ describe("parsePolicy", () => {
       operatingVolatileMaxBps: 3000n,
       maxTokenShareBps: 5000n,
       minGtScore: "50",
-      minPoolLiquidityUsd: "250000",
+      maxPoolShareBps: 500n,
       blockFreezeAuthority: true,
       trustedIssuers: [MINTS.USDC],
       maxDataAgeSeconds: 300,
@@ -35,7 +35,7 @@ describe("parsePolicy", () => {
     ["monthlyBurnUsd", "abc", /monthlyBurnUsd/],
     ["monthlyBurnUsd", 20000, /monthlyBurnUsd/],
     ["minGtScore", "1e999", /minGtScore/],
-    ["minPoolLiquidityUsd", "-5", /minPoolLiquidityUsd/],
+    ["maxPoolShareBps", 0, /maxPoolShareBps/],
     ["blockFreezeAuthority", "yes", /blockFreezeAuthority/],
     ["trustedIssuers", ["not-a-mint"], /trustedIssuers\[0\]/],
     ["trustedIssuers", ["1".repeat(44)], /trustedIssuers\[0\]/], // base58 alphabet, but 44 bytes

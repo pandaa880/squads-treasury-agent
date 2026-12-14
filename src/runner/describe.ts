@@ -23,7 +23,9 @@ export function describeBreach(b: Breach, policy: Pick<Policy, "vaults">): strin
     case "risky_token":
       return `${b.symbol}: ${b.reason.replaceAll("_", " ")}`;
     case "thin_liquidity":
-      return `${b.symbol} top pool holds ${formatMicroUsd(b.liquidityMicroUsd)} (min ${formatMicroUsd(b.minMicroUsd)})`;
+      return b.shareBps === null
+        ? `${b.symbol}: its top pool has no liquidity, so the ${formatMicroUsd(b.holdingMicroUsd)} held cannot be sold there`
+        : `you hold ${formatBps(b.shareBps)} of ${b.symbol}'s top pool (${formatMicroUsd(b.holdingMicroUsd)} of ${formatMicroUsd(b.liquidityMicroUsd)}; max ${formatBps(b.maxBps)}): selling could move the price`;
     case "missing_data":
       return `missing data: ${b.what}`;
     case "stale_data":

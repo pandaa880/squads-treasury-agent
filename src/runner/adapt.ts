@@ -174,8 +174,10 @@ function breachFacts(b: Breach, policy: Pick<Policy, "vaults">, at: string): Dra
       return [{ label: `${sym(b.symbol)} risk`, value: riskText(b.reason), source: src }];
     case "thin_liquidity":
       return [
+        usd(`${sym(b.symbol)} held (all vaults)`, b.holdingMicroUsd),
         usd(`${sym(b.symbol)} top pool liquidity`, b.liquidityMicroUsd),
-        usd("Min pool liquidity (policy)", b.minMicroUsd),
+        ...(b.shareBps === null ? [] : [pct(`${sym(b.symbol)} share of top pool`, b.shareBps)]),
+        pct("Max share of a pool (policy)", b.maxBps),
       ];
     case "missing_data":
       // `what` can hold mints and API text: it goes to the report, not to the model.

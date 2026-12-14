@@ -26,7 +26,7 @@ export function testPolicy(overrides: Partial<Policy> = {}): Policy {
     operatingVolatileMaxBps: 3000n,
     maxTokenShareBps: 5000n,
     minGtScore: "50",
-    minPoolLiquidityUsd: "250000",
+    maxPoolShareBps: 500n,
     blockFreezeAuthority: true,
     trustedIssuers: [MINTS.USDC],
     maxDataAgeSeconds: 300,

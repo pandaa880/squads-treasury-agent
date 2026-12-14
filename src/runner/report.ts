@@ -6,10 +6,10 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AgentResult } from "../agent/types.ts";
 import { formatMicroUsd, formatUnits } from "../money/index.ts";
-import type { Plan, Policy } from "../policy/types.ts";
+import type { Breach, Plan, Policy } from "../policy/types.ts";
 import { redactDeep } from "../redact.ts";
 import { renderReport } from "../report/render.ts";
-import type { RunReport } from "../report/types.ts";
+import { type RunReport, STATUS } from "../report/types.ts";
 import type { ProposalReview } from "../review/types.ts";
 import type { Snapshot } from "../treasury/snapshot.ts";
 import type { ActResult } from "./act.ts";
@@ -54,6 +54,7 @@ export function buildRunReport(input: ReportInput): RunReport {
     })),
     breaches: plan.breaches.map((b) => ({
       kind: b.kind,
+      key: breachKey(b),
       text: describeBreach(b, policy),
       sources: b.sources,
     })),
@@ -76,6 +77,7 @@ export function buildRunReport(input: ReportInput): RunReport {
       r.findings.map((f) => ({
         proposalIndex: `#${f.proposalIndex}`,
         severity: f.severity,
+        rule: f.kind,
         message: f.message,
       })),
     ),
@@ -119,7 +121,7 @@ function actionRow(a: ActResult, policy: Pick<Policy, "vaults">, links: Links) {
     case "proposed":
       return {
         index: `#${a.index}`,
-        status: "proposed this run",
+        status: STATUS.proposed,
         url: links.proposal(a.index),
         summary,
       };
@@ -133,7 +135,7 @@ function actionRow(a: ActResult, policy: Pick<Policy, "vaults">, links: Links) {
     case "spent":
       return {
         index: "—",
-        status: "moved via spending limit",
+        status: STATUS.spent,
         url: links.tx(a.signature),
         summary,
       };
@@ -145,7 +147,7 @@ function actionRow(a: ActResult, policy: Pick<Policy, "vaults">, links: Links) {
         summary: a.reason ? `${summary} (proposal because: ${a.reason})` : summary,
       };
     case "failed":
-      return { index: "—", status: "failed", url: "", summary: `${summary}: ${a.error}` };
+      return { index: "—", status: STATUS.failed, url: "", summary: `${summary}: ${a.error}` };
   }
 }
 
@@ -155,4 +157,31 @@ export async function writeRunReport(report: RunReport, dir = "site"): Promise<v
   const safe = redactDeep(report); // the page is public: no secret may reach it
   await writeFile(join(dir, "report.json"), `${JSON.stringify(safe, null, 2)}\n`);
   await writeFile(join(dir, "index.html"), renderReport(safe));
+}
+
+/**
+ * Same issue across runs: kind, plus the token's mint (symbols are untrusted and not unique), plus
+ * a coarse level so a breach that gets much worse (2x, 5x the limit) counts as new.
+ */
+export function breachKey(b: Breach): string {
+  switch (b.kind) {
+    case "risky_token":
+      return `${b.kind}:${b.mint}:${b.reason}`;
+    case "concentration":
+      return `${b.kind}:${b.mint}:${level(b.shareBps, b.maxBps)}`;
+    case "thin_liquidity":
+      return `${b.kind}:${b.mint}:${b.shareBps === null ? "empty" : level(b.shareBps, b.maxBps)}`;
+    case "operating_volatility":
+      return `${b.kind}:${level(b.shareBps, b.maxBps)}`;
+    case "operating_runway":
+      return `${b.kind}:${level(b.needMicroUsd, b.haveMicroUsd)}`;
+    default:
+      return b.kind;
+  }
+}
+
+/** 1 = over the limit, 2 = twice it, 5 = five times it (exact bigint). */
+function level(value: bigint, limit: bigint): 1 | 2 | 5 {
+  if (value >= 5n * limit) return 5;
+  return value >= 2n * limit ? 2 : 1;
 }
