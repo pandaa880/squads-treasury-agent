@@ -470,6 +470,30 @@ describe("SOL movements", () => {
     expect(r.findings[0]!.message).toContain("1 SOL");
   });
 
+  it("flags createAccount on a vault address with another owner program as a takeover", async () => {
+    const chain = chainWith();
+    const takeover = SystemProgram.createAccount({
+      fromPubkey: chain.vault(0),
+      newAccountPubkey: chain.vault(1),
+      lamports: 1_000_000,
+      space: 0,
+      programId: someone(),
+    });
+    expect(kinds(await reviewOne(chain, vaultMessage(chain, takeover)))).toContain(
+      "critical:account_reassigned",
+    );
+    const plain = SystemProgram.createAccount({
+      fromPubkey: chain.vault(0),
+      newAccountPubkey: chain.vault(1),
+      lamports: 1_000_000,
+      space: 0,
+      programId: SystemProgram.programId,
+    });
+    expect(kinds(await reviewOne(chain, vaultMessage(chain, plain)))).not.toContain(
+      "critical:account_reassigned",
+    );
+  });
+
   it.each([
     [
       "createAccount",
@@ -564,6 +588,7 @@ describe("transfer size", () => {
       "transfer value (USD)": "$10,004.50",
       "treasury value (USD)": "$100,000.00",
       "share of treasury (bps)": "1000.4",
+      "limit (bps)": "1000",
     });
     expect(r.findings[1]!.facts[1]!.source).toEqual(PRICE_SOURCE);
   });
