@@ -22,6 +22,7 @@ export type Policy = {
   /**
    * Mainnet mints of the DAO's own tokens: not an alert just for being large, mintable by the DAO, or
    * a big share of their own pool. Still priced, still non-stable, still checked for freeze/GT score.
+   * Keep own tokens out of `stablecoins` (listed by symbol, so the loader cannot cross-check them).
    */
   ownTokens: string[];
   maxDataAgeSeconds: number;

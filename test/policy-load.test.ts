@@ -64,8 +64,11 @@ describe("parsePolicy", () => {
 });
 
 describe("parsePolicy ownTokens", () => {
-  it("parses a listed own-token price mint", () => {
-    const policy = parsePolicy({ ...example(), ownTokens: [MINTS.JUP] });
-    expect(policy.ownTokens).toEqual([MINTS.JUP]);
+  it("parses own-token mints; rejects SOL and duplicates", () => {
+    expect(parsePolicy({ ...example(), ownTokens: [MINTS.JUP] }).ownTokens).toEqual([MINTS.JUP]);
+    expect(() => parsePolicy({ ...example(), ownTokens: [MINTS.SOL] })).toThrow(/SOL/);
+    expect(() => parsePolicy({ ...example(), ownTokens: [MINTS.JUP, MINTS.JUP] })).toThrow(
+      /duplicate/,
+    );
   });
 });

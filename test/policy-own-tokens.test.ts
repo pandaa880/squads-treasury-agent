@@ -26,13 +26,13 @@ describe("ownTokens exemptions", () => {
     expect(concentrationBreaches(overCap(), testPolicy(own))).toEqual([]);
   });
 
-  it("mint_authority is exempt for an own token but freeze_authority is still reported", () => {
+  it("mint_authority is exempt for an own token; freeze_authority and low GT score still report", () => {
     const market = testMarket({
-      risk: { tJUP: { mintAuthority: "yes", freezeAuthority: "yes" } },
+      risk: { tJUP: { mintAuthority: "yes", freezeAuthority: "yes", gtScore: "1" } },
     });
     const snapshot = testSnapshot([holdWhole(0, "tJUP", 10n)], market);
     expect(reasons(snapshot, testPolicy())).toContain("mint_authority");
-    expect(reasons(snapshot)).toEqual(["freeze_authority"]);
+    expect(reasons(snapshot)).toEqual(["freeze_authority", "low_gt_score"]);
   });
 
   it("thin_liquidity is exempt for an own token", () => {
