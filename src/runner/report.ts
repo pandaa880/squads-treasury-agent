@@ -53,12 +53,20 @@ export function vaultSummary(
   names: Record<string, number>,
 ): { vaults: NonNullable<RunReport["vaults"]>; shares: (string | null)[] } {
   const totals = new Map<number, bigint>();
+  const priced = new Set<number>();
+  const unpriced = new Set<number>();
   for (const h of holdings) {
     totals.set(h.vaultIndex, (totals.get(h.vaultIndex) ?? 0n) + (h.valueMicroUsd ?? 0n));
+    (h.valueMicroUsd === null ? unpriced : priced).add(h.vaultIndex);
   }
+  // A vault holding only unpriced tokens is not "$0.00": that would read as empty.
+  const vaultTotal = (index: number) =>
+    unpriced.has(index) && !priced.has(index)
+      ? "no price"
+      : formatMicroUsd(totals.get(index) ?? 0n);
   const vaults = Object.entries(names)
     .toSorted((a, b) => a[1] - b[1])
-    .map(([name, index]) => ({ index, name, totalUsd: formatMicroUsd(totals.get(index) ?? 0n) }));
+    .map(([name, index]) => ({ index, name, totalUsd: vaultTotal(index) }));
   const shares = holdings.map((h) => {
     const total = totals.get(h.vaultIndex) ?? 0n;
     if (h.valueMicroUsd === null || total === 0n) return h.valueMicroUsd === null ? null : "0";

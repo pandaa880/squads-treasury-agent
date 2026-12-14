@@ -1,3 +1,4 @@
+import { safeHttpsUrl } from "./url.ts";
 /**
  * The D7 page body: verdict, ranked issue cards with the model's cited sentences, the source of the
  * figure in focus, and the facts list. Every string from the report is escaped; class names are
@@ -195,7 +196,7 @@ function holdingRowHtml(h: RunReport["holdings"][number]): string {
   const share =
     h.shareBps === undefined || h.shareBps === null
       ? ""
-      : `<progress class="mt-1.5 block h-1 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800 [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-sky-600 [&::-moz-progress-bar]:bg-sky-600" value="${esc(h.shareBps)}" max="10000" aria-label="${esc(h.symbol)} share of vault"></progress>`;
+      : `<progress class="mt-1.5 block h-1 w-full appearance-none overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800 [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-sky-600 [&::-moz-progress-bar]:bg-sky-600" value="${esc(h.shareBps)}" max="10000" aria-label="${esc(h.symbol)} share of vault"></progress>`;
   return `<li>
     <div class="flex items-baseline justify-between gap-3 text-sm"><span><span class="font-medium">${esc(h.symbol)}</span>${stands} <span class="tabular-nums ${MUTED}">${esc(h.amount)}</span></span><span class="tabular-nums">${value}</span></div>
     ${share}
@@ -212,10 +213,10 @@ export function proposalCardsHtml(proposals: RunReport["proposals"]): string {
   const rows = proposals
     .map((p) => {
       const n = /^#?(\d+)$/.exec(p.index)?.[1];
-      const button =
-        n && isHttps(p.url)
-          ? `<a class="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300" href="${esc(p.url)}" rel="noopener noreferrer">Review #${n}</a>`
-          : "";
+      const label = n ? `Review #${n}` : "View transaction";
+      const button = safeHttpsUrl(p.url)
+        ? `<a class="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300" href="${esc(p.url)}" rel="noopener noreferrer">${label}</a>`
+        : "";
       return `<li class="flex flex-wrap items-center justify-between gap-3 py-3">
     <div class="min-w-0"><p class="text-xs font-medium uppercase tracking-wide ${MUTED}">${esc(p.status)}${n ? ` · #${n}` : ""}</p><p class="${TEXT}">${esc(p.summary)}</p></div>
     ${button}
@@ -223,13 +224,4 @@ export function proposalCardsHtml(proposals: RunReport["proposals"]): string {
     })
     .join("\n");
   return `<ul class="divide-y divide-zinc-200 dark:divide-zinc-800">${rows}</ul>`;
-}
-
-function isHttps(url: string): boolean {
-  try {
-    const u = new URL(url);
-    return u.protocol === "https:" && u.hostname !== "";
-  } catch {
-    return false;
-  }
 }

@@ -70,7 +70,7 @@ describe("holdings per vault", () => {
     );
     expect(vaults).toEqual([
       { index: 0, name: "operating", totalUsd: "$4.00" },
-      { index: 1, name: "reserve", totalUsd: "$0.00" },
+      { index: 1, name: "reserve", totalUsd: "no price" },
     ]);
     expect(shares).toEqual(["7500", "2500", null]);
   });
@@ -108,5 +108,158 @@ describe("summary paragraph", () => {
       baseReport({ issues: [issue()], summary: [{ text: "Total is $5 [F3].", cites: ["F3"] }] }),
     );
     expect(html).toContain("Total is $5");
+  });
+});
+
+describe("review round 1", () => {
+  const vaults = [
+    { index: 0, name: "operating", totalUsd: "$0.00" },
+    { index: 1, name: "reserve", totalUsd: "$5.00" },
+  ];
+
+  it("keeps the transaction link of a spending-limit transfer", () => {
+    const html = renderReport(
+      baseReport({
+        issues: [issue()],
+        proposals: [
+          {
+            index: "—",
+            status: "moved via spending limit",
+            url: "https://explorer.solana.com/tx/abc?cluster=devnet",
+            summary: "move 1 tUSDC",
+          },
+        ],
+      }),
+    );
+    expect(html).toMatch(
+      /<a [^>]*href="https:\/\/explorer\.solana\.com\/tx\/abc[^"]*"[^>]*>View transaction<\/a>/,
+    );
+    expect(html).not.toContain("Proposed for your vote");
+  });
+
+  it("gives no link to javascript: or data: URLs", () => {
+    const html = renderReport(
+      baseReport({
+        issues: [issue()],
+        proposals: [
+          { index: "#3", status: "proposed this run", url: "javascript:alert(1)", summary: "a" },
+          { index: "—", status: "moved via spending limit", url: "data:text/html,x", summary: "b" },
+        ],
+      }),
+    );
+    expect(html).not.toMatch(/href="(javascript|data):/);
+  });
+
+  it("escapes vault names, symbols and standsFor", () => {
+    const html = renderReport(
+      baseReport({
+        issues: [issue()],
+        vaults: [{ index: 0, name: '<b x="1">', totalUsd: "$1.00" }],
+        holdings: [
+          {
+            vault: 0,
+            symbol: "<s>",
+            standsFor: "'q\"",
+            amount: "1",
+            valueUsd: "$1.00",
+            shareBps: "10000",
+          },
+        ],
+      }),
+    );
+    expect(html).not.toContain("<b x=");
+    expect(html).not.toContain("<s>");
+    expect(html).toContain("&lt;s&gt;");
+  });
+
+  it("hides 0.000 rows and shows 10 and 1,000", () => {
+    const html = renderReport(
+      baseReport({
+        issues: [issue()],
+        vaults,
+        holdings: [
+          {
+            vault: 1,
+            symbol: "AAA",
+            standsFor: "AAA",
+            amount: "0.000",
+            valueUsd: "$0.00",
+            shareBps: "0",
+          },
+          {
+            vault: 1,
+            symbol: "BBB",
+            standsFor: "BBB",
+            amount: "10",
+            valueUsd: "$1.00",
+            shareBps: "2000",
+          },
+          {
+            vault: 1,
+            symbol: "CCC",
+            standsFor: "CCC",
+            amount: "1,000",
+            valueUsd: "$4.00",
+            shareBps: "8000",
+          },
+        ],
+      }),
+    );
+    expect(html).not.toMatch(/>AAA</);
+    expect(html).toMatch(/>BBB</);
+    expect(html).toMatch(/>CCC</);
+  });
+
+  it("says 'no price' for a vault whose tokens are all unpriced", () => {
+    const { vaults: v } = vaultSummary([{ vaultIndex: 0, valueMicroUsd: null }], { operating: 0 });
+    expect(v[0]?.totalUsd).toBe("no price");
+  });
+
+  it("parser rejects shares over 10000 bps and holdings in unknown vaults", () => {
+    const over = baseReport({
+      vaults,
+      holdings: [
+        { vault: 1, symbol: "A", standsFor: "A", amount: "1", valueUsd: "$1", shareBps: "10001" },
+      ],
+    });
+    expect(() => parseRunReport(JSON.parse(JSON.stringify(over)))).toThrow();
+    const stray = baseReport({
+      vaults,
+      holdings: [
+        { vault: 7, symbol: "A", standsFor: "A", amount: "1", valueUsd: "$1", shareBps: "1" },
+      ],
+    });
+    expect(() => parseRunReport(JSON.parse(JSON.stringify(stray)))).toThrow(/vault/);
+  });
+
+  it("drops the 'Sentences written by' note when the summary is hidden", () => {
+    const html = renderReport(
+      baseReport({
+        issues: [issue()],
+        summary: [{ text: "Alert only.", cites: [] }],
+        explanation: { text: "Alert only.", explainedBy: "llm" },
+      }),
+    );
+    expect(html).not.toContain("Sentences written by");
+  });
+
+  it("styles the share bar without the native appearance", () => {
+    const html = renderReport(
+      baseReport({
+        issues: [issue()],
+        vaults,
+        holdings: [
+          {
+            vault: 1,
+            symbol: "A",
+            standsFor: "A",
+            amount: "1",
+            valueUsd: "$5.00",
+            shareBps: "10000",
+          },
+        ],
+      }),
+    );
+    expect(html).toMatch(/<progress class="[^"]*appearance-none/);
   });
 });

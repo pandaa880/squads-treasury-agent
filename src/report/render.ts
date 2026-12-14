@@ -1,4 +1,5 @@
 import { esc } from "./escape.ts";
+import { safeHttpsUrl } from "./url.ts";
 import {
   FACT_SCRIPT,
   factsHtml,
@@ -92,15 +93,7 @@ const TD = "px-2 py-2 align-top sm:px-3";
 
 /** Render a URL: a link only when it is a https URL with a host, otherwise plain text. */
 function linkOrText(url: string): string {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return esc(url);
-  }
-  if (parsed.protocol !== "https:" || parsed.hostname === "") {
-    return esc(url);
-  }
+  if (!safeHttpsUrl(url)) return esc(url);
   return `<a class="${LINK}" href="${esc(url)}" rel="noopener noreferrer">${esc(url)}</a>`;
 }
 
@@ -270,12 +263,15 @@ ${serious.length > 0 ? section("review", "Before you approve anything", findings
 ${issuesHtml(issues, facts)}
 ${issues.length > 0 || facts.length > 0 ? attributionHtml() : ""}
 ${summary ? `<p class="mt-6 max-w-prose text-pretty ${MUTED}">${summary}</p>` : ""}
-${report.explanation ? `<p class="mt-2 text-xs ${MUTED}">Sentences written by ${report.explanation.explainedBy === "llm" ? "the model, every figure checked against its source" : "the code template (model not used this run)"}.</p>` : ""}
-${section("proposals", report.proposals.some((p) => /^#?\d+$/.test(p.index)) ? "Proposed for your vote" : "What the agent did", proposalCardsHtml(report.proposals))}
+${report.explanation && summary ? `<p class="mt-2 text-xs ${MUTED}">Sentences written by ${report.explanation.explainedBy === "llm" ? "the model, every figure checked against its source" : "the code template (model not used this run)"}.</p>` : ""}
+${section("proposals", report.proposals.some((p) => VOTE_STATUSES.has(p.status)) ? "Proposed for your vote" : "What the agent did", proposalCardsHtml(report.proposals))}
 ${sourceBarHtml(facts)}
 ${factsHtml(facts)}
 `;
 }
+
+/** Statuses of proposals that wait for the members' vote; other rows (spent, dry run, failed) don't. */
+const VOTE_STATUSES = new Set(["proposed this run", "already proposed"]);
 
 export function renderReport(report: RunReport): string {
   const devnetNote =

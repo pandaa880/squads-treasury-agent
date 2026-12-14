@@ -132,7 +132,7 @@ humans hold. The spending limit (ADR 0001, section below) is the one capped exce
 | `src/runner/adapt.ts`           | `planToAgentInput`: breaches + review findings → facts (money-formatted values), options (plan first)                                                                    |
 | `src/runner/idempotency.ts`     | Transfer key (mint, from → to vault); open keys decoded from pending proposals (invariant 6)                                                                             |
 | `src/runner/act.ts`             | Every plan transfer; skip open keys; model review → proposal, else `chooseRoute`; dry run                                                                                |
-| `src/runner/report.ts`          | `RunReport` from the run; writes `site/report.json` + `site/index.html`                                                                                                  |
+| `src/runner/report.ts`          | `RunReport` from the run (per-vault totals + holding shares in bps via `vaultSummary`); writes `site/report.json` + `site/index.html`                                    |
 | `src/runner/run.ts`             | `runAgent`: the whole run with injected dependencies; exit 1 only on infrastructure failure                                                                              |
 | `src/runner/describe.ts`        | One-line breach / remedy text for the report, Telegram and `devnet:check`                                                                                                |
 | `src/notify/telegram.ts`        | Bot API `sendMessage`, plain text; token only in the URL path, redacted from errors                                                                                      |

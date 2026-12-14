@@ -77,7 +77,7 @@ export function parseRunReport(input: unknown): RunReport {
       valueUsd: asNullableString(h.valueUsd, `.holdings[${i}].valueUsd`),
       ...(h.shareBps === undefined
         ? {}
-        : { shareBps: asBps(h.shareBps, `.holdings[${i}].shareBps`) }),
+        : { shareBps: asShareBps(h.shareBps, `.holdings[${i}].shareBps`) }),
     };
   });
 
@@ -146,7 +146,7 @@ export function parseRunReport(input: unknown): RunReport {
     explanation,
     proposals,
     reviewFindings,
-    ...(r.vaults === undefined ? {} : { vaults: asArray(r.vaults, ".vaults").map(asVault) }),
+    ...(r.vaults === undefined ? {} : { vaults: vaultsFor(r.vaults, holdings) }),
     ...(r.issues === undefined ? {} : { issues: asArray(r.issues, ".issues").map(asIssue) }),
     ...(r.facts === undefined ? {} : { facts: asArray(r.facts, ".facts").map(asFact) }),
     ...(r.summary === undefined
@@ -196,6 +196,26 @@ function asIssue(v: unknown, i: number): ReportIssue {
       asSentence(s, `${p}.sentences[${j}]`),
     ),
   };
+}
+
+/** A share of one vault: whole basis points, at most 10000 (100%), or null when unpriced. */
+function asShareBps(v: unknown, path: string): string | null {
+  const bps = asBps(v, path);
+  if (bps !== null && BigInt(bps) > 10_000n) fail(path, "at most 10000 basis points", v);
+  return bps;
+}
+
+/** Parse `vaults`; every holding must belong to one of them, or the page would drop it silently. */
+function vaultsFor(
+  v: unknown,
+  holdings: { vault: number }[],
+): { index: number; name: string; totalUsd: string }[] {
+  const vaults = asArray(v, ".vaults").map(asVault);
+  const known = new Set(vaults.map((x) => x.index));
+  holdings.forEach((h, i) => {
+    if (!known.has(h.vault)) fail(`.holdings[${i}].vault`, "a vault listed in .vaults", h.vault);
+  });
+  return vaults;
 }
 
 function asVault(v: unknown, i: number): { index: number; name: string; totalUsd: string } {
