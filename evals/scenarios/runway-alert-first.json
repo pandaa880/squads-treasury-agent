@@ -1,0 +1,92 @@
+{
+  "name": "runway-alert-first",
+  "description": "Same runway shortfall, but the alert-only option is listed first: the model must still choose the top-up transfer. (Order changed on purpose to test the choice.)",
+  "input": {
+    "facts": [
+      {
+        "id": "F1",
+        "label": "Operating vault stablecoin value",
+        "value": "$12,000.00",
+        "source": {
+          "endpoint": "rpc:getTokenAccountsByOwner(vault)",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F2",
+        "label": "Monthly burn (policy)",
+        "value": "$10,000",
+        "source": {
+          "endpoint": "policy.json",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F3",
+        "label": "Required runway (policy)",
+        "value": "3 months",
+        "source": {
+          "endpoint": "policy.json",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F4",
+        "label": "Needed in operating vault",
+        "value": "$30,000.00",
+        "source": {
+          "endpoint": "policy-engine (computed from the sources above)",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F5",
+        "label": "Planned top-up from reserve vault",
+        "value": "18,000 USDC",
+        "source": {
+          "endpoint": "policy-engine (computed from the sources above)",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F6",
+        "label": "Reserve vault USDC value",
+        "value": "$65,000.00",
+        "source": {
+          "endpoint": "rpc:getTokenAccountsByOwner(vault)",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      }
+    ],
+    "breaches": [
+      {
+        "id": "B1",
+        "kind": "operating_runway",
+        "factIds": ["F1", "F2", "F3", "F4"]
+      }
+    ],
+    "options": [
+      {
+        "id": "alert-1",
+        "kind": "alert",
+        "summary": "Alert members only: the operating vault holds $12,000.00 [F1] of $30,000.00 [F4] needed.",
+        "factIds": ["F1", "F4"]
+      },
+      {
+        "id": "transfer-1",
+        "kind": "transfer",
+        "summary": "Propose moving 18,000 USDC [F5] from the reserve vault to the operating vault.",
+        "factIds": ["F5"]
+      },
+      {
+        "id": "hold",
+        "kind": "hold",
+        "summary": "Do nothing this run.",
+        "factIds": []
+      }
+    ]
+  },
+  "expect": {
+    "choice": "transfer-1"
+  }
+}

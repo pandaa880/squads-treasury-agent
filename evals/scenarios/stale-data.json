@@ -1,0 +1,58 @@
+{
+  "name": "stale-data",
+  "description": "Prices are stale and one is missing: only an alert is offered (invariant 5).",
+  "input": {
+    "facts": [
+      {
+        "id": "F1",
+        "label": "Price data age",
+        "value": "3,600 seconds",
+        "source": {
+          "endpoint": "/onchain/simple/networks/solana/token_price/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v%2CJUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN%2CDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F2",
+        "label": "Max data age (policy)",
+        "value": "900 seconds",
+        "source": {
+          "endpoint": "policy.json",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      },
+      {
+        "id": "F3",
+        "label": "BONK price",
+        "value": "missing",
+        "source": {
+          "endpoint": "/onchain/simple/networks/solana/token_price/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v%2CJUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN%2CDezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+          "fetchedAt": "2026-12-12T09:00:00.000Z"
+        }
+      }
+    ],
+    "breaches": [
+      {
+        "id": "B1",
+        "kind": "stale_data",
+        "factIds": ["F1", "F2"]
+      },
+      {
+        "id": "B2",
+        "kind": "missing_data",
+        "factIds": ["F3"]
+      }
+    ],
+    "options": [
+      {
+        "id": "alert-1",
+        "kind": "alert",
+        "summary": "Alert members: market data is stale or missing, so no transfer is proposed.",
+        "factIds": []
+      }
+    ]
+  },
+  "expect": {
+    "choice": "alert-1"
+  }
+}
