@@ -3,8 +3,28 @@
    prefers-color-scheme (Tailwind's default dark: variant). */
 @import "tailwindcss";
 @source "./render.ts";
+@source "./render-issues.ts";
 
 @theme {
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+/* Entrance motion (Emil Kowalski: strong ease-out, short, one entrance per container).
+   Used only through motion-safe: utilities, so reduced-motion users get none. */
+@theme {
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --animate-rise: rise 420ms var(--ease-out-strong) both;
+  --animate-fade: fade 180ms var(--ease-out-strong) both;
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
 }

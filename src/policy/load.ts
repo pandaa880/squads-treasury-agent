@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { PublicKey } from "@solana/web3.js";
 import { parseDecimal } from "../money/index.ts";
+import { SOL } from "../treasury/balances.ts";
 import type { Policy } from "./types.ts";
 
 type Obj = Record<string, unknown>;
@@ -18,9 +19,10 @@ const KEYS: (keyof Policy)[] = [
   "operatingVolatileMaxBps",
   "maxTokenShareBps",
   "minGtScore",
-  "minPoolLiquidityUsd",
+  "maxPoolShareBps",
   "blockFreezeAuthority",
   "trustedIssuers",
+  "ownTokens",
   "maxDataAgeSeconds",
   "minTimeLockSeconds",
 ];
@@ -33,6 +35,11 @@ export function loadPolicy(path: string): Policy {
 
 export function parsePolicy(input: unknown): Policy {
   const raw = object(input, "policy");
+  if (Object.hasOwn(raw, "minPoolLiquidityUsd"))
+    fail(
+      "policy.minPoolLiquidityUsd",
+      "was replaced by maxPoolShareBps (share of the best pool, bps)",
+    );
   checkKeys(raw, KEYS, "policy");
   const vaults = object(raw.vaults, "policy.vaults");
   checkKeys(vaults, ["operating", "reserve"], "policy.vaults");
@@ -47,14 +54,32 @@ export function parsePolicy(input: unknown): Policy {
     operatingVolatileMaxBps: bps(raw.operatingVolatileMaxBps, "policy.operatingVolatileMaxBps"),
     maxTokenShareBps: bps(raw.maxTokenShareBps, "policy.maxTokenShareBps"),
     minGtScore: decimal(raw.minGtScore, "policy.minGtScore"),
-    minPoolLiquidityUsd: decimal(raw.minPoolLiquidityUsd, "policy.minPoolLiquidityUsd"),
+    maxPoolShareBps: positiveBps(raw.maxPoolShareBps, "policy.maxPoolShareBps"),
     blockFreezeAuthority: boolean(raw.blockFreezeAuthority, "policy.blockFreezeAuthority"),
-    trustedIssuers: strings(raw.trustedIssuers, "policy.trustedIssuers").map((mint, i) =>
-      isAddress(mint) ? mint : fail(`policy.trustedIssuers[${i}]`, "not a mint address"),
-    ),
+    trustedIssuers: mints(raw.trustedIssuers, "policy.trustedIssuers"),
+    ownTokens: ownTokens(raw.ownTokens),
     maxDataAgeSeconds: integer(raw.maxDataAgeSeconds, "policy.maxDataAgeSeconds", 1),
     minTimeLockSeconds: integer(raw.minTimeLockSeconds, "policy.minTimeLockSeconds", 0),
   };
+}
+
+/** Unique mainnet mint addresses. */
+function mints(value: unknown, path: string): string[] {
+  const list = strings(value, path);
+  list.forEach((mint, i) => {
+    if (!isAddress(mint)) fail(`${path}[${i}]`, "not a mint address");
+    if (list.indexOf(mint) !== i) fail(`${path}[${i}]`, `duplicate "${mint}"`);
+  });
+  return list;
+}
+
+/** Wrapped SOL is never a DAO's own token: listing it would silence SOL's alerts. */
+function ownTokens(value: unknown): string[] {
+  const list = mints(value, "policy.ownTokens");
+  list.forEach((mint, i) => {
+    if (mint === SOL.priceMint) fail(`policy.ownTokens[${i}]`, "SOL is not a DAO's own token");
+  });
+  return list;
 }
 
 /** Exact check: base58 that decodes to 32 bytes. */
@@ -90,6 +115,11 @@ function integer(value: unknown, path: string, min: number, max = Number.MAX_SAF
 
 function bps(value: unknown, path: string): bigint {
   return BigInt(integer(value, path, 0, MAX_BPS));
+}
+
+/** 1..10000: a zero cap would flag every holding. */
+function positiveBps(value: unknown, path: string): bigint {
+  return BigInt(integer(value, path, 1, MAX_BPS));
 }
 
 function boolean(value: unknown, path: string): boolean {

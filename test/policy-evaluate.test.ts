@@ -214,7 +214,7 @@ describe("evaluate: tokens are told apart by mint, not symbol", () => {
     const other = { ...holdWhole(0, "tJUP", 1_000n), mint: "devnet-other", priceMint: MINTS.BONK };
     const market = testMarket({
       risk: { tJUP: { freezeAuthority: "yes" } },
-      topPoolUsd: { tBONK: "1000" }, // the second "tJUP" is priced and risk-checked as BONK
+      topPoolUsd: { tJUP: "1000000000", tBONK: "0" }, // the second "tJUP" is priced and risk-checked as BONK
     });
     const plan = run(testSnapshot([...HEALTHY, other], market));
     expect(plan.breaches.filter((b) => b.kind === "risky_token")).toHaveLength(1);
@@ -273,13 +273,13 @@ describe("evaluate: alerts", () => {
     expect(kinds(plan)).toEqual([]);
   });
 
-  it("thin liquidity: top pool below the minimum", () => {
+  it("thin liquidity: the holding is too big a share of its top pool", () => {
     const market = testMarket({ topPoolUsd: { tJUP: "100000.5" } });
     const plan = run(testSnapshot(HEALTHY, market));
     expect(breach(plan, "thin_liquidity")).toMatchObject({
       symbol: "tJUP",
       liquidityMicroUsd: 100_000_500_000n,
-      minMicroUsd: 250_000n * USD,
+      maxBps: 500n,
     });
   });
 
@@ -424,7 +424,7 @@ describe("evaluate: missing or stale data (invariant 5)", () => {
 });
 
 describe("evaluate: captured CoinGecko data (demo treasury)", () => {
-  it("finds runway, volatility, thin BONK liquidity and the weak time lock; USDC is trusted", async () => {
+  it("finds runway, volatility, JUP pool share and the weak time lock; small BONK position is fine; USDC is trusted", async () => {
     const market = await fetchMarket(fixtureClient, [MINTS.USDC, MINTS.JUP, MINTS.BONK, MINTS.SOL]);
     const holdings = [
       holdWhole(0, "SOL", 1n), // held SOL is risk-checked as wrapped SOL: no authority alerts
@@ -442,7 +442,8 @@ describe("evaluate: captured CoinGecko data (demo treasury)", () => {
       "thin_liquidity",
       "weak_time_lock",
     ]);
-    expect(breach(plan, "thin_liquidity").symbol).toBe("tBONK");
+    // ~$76k of tJUP is 5.8% of JUP's best pool (over 5%); ~$3.7k of tBONK is a tiny share of its pool.
+    expect(breach(plan, "thin_liquidity")).toMatchObject({ symbol: "tJUP", shareBps: 582n });
     expect(transfers(plan).map((t) => [t.breach, t.symbol])).toEqual([
       ["operating_runway", "tUSDC"],
       ["operating_volatility", "tJUP"],

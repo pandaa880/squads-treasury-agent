@@ -17,9 +17,10 @@ describe("parsePolicy", () => {
       operatingVolatileMaxBps: 3000n,
       maxTokenShareBps: 5000n,
       minGtScore: "50",
-      minPoolLiquidityUsd: "250000",
+      maxPoolShareBps: 500n,
       blockFreezeAuthority: true,
       trustedIssuers: [MINTS.USDC],
+      ownTokens: [],
       maxDataAgeSeconds: 300,
       minTimeLockSeconds: 60,
     });
@@ -35,10 +36,11 @@ describe("parsePolicy", () => {
     ["monthlyBurnUsd", "abc", /monthlyBurnUsd/],
     ["monthlyBurnUsd", 20000, /monthlyBurnUsd/],
     ["minGtScore", "1e999", /minGtScore/],
-    ["minPoolLiquidityUsd", "-5", /minPoolLiquidityUsd/],
+    ["maxPoolShareBps", 0, /maxPoolShareBps/],
     ["blockFreezeAuthority", "yes", /blockFreezeAuthority/],
     ["trustedIssuers", ["not-a-mint"], /trustedIssuers\[0\]/],
     ["trustedIssuers", ["1".repeat(44)], /trustedIssuers\[0\]/], // base58 alphabet, but 44 bytes
+    ["ownTokens", ["not-a-mint"], /ownTokens\[0\]/],
     ["stablecoins", [""], /stablecoins\[0\]/],
     ["stablecoins", ["tUSDC", "tUSDC"], /stablecoins\[1\]/],
     ["stablecoins", [], /stablecoins/],
@@ -58,5 +60,15 @@ describe("parsePolicy", () => {
   it("rejects a non-object", () => {
     expect(() => parsePolicy(null)).toThrow(/policy/);
     expect(() => parsePolicy([])).toThrow(/policy/);
+  });
+});
+
+describe("parsePolicy ownTokens", () => {
+  it("parses own-token mints; rejects SOL and duplicates", () => {
+    expect(parsePolicy({ ...example(), ownTokens: [MINTS.JUP] }).ownTokens).toEqual([MINTS.JUP]);
+    expect(() => parsePolicy({ ...example(), ownTokens: [MINTS.SOL] })).toThrow(/SOL/);
+    expect(() => parsePolicy({ ...example(), ownTokens: [MINTS.JUP, MINTS.JUP] })).toThrow(
+      /duplicate/,
+    );
   });
 });

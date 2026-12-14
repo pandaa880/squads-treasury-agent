@@ -7,7 +7,7 @@
 import { safeSymbol, sanitizeReport } from "./sanitize.ts";
 import type { PublicKey } from "@solana/web3.js";
 import { explain, templateAnswer } from "../agent/run.ts";
-import type { AgentResult } from "../agent/types.ts";
+import type { AgentInput, AgentResult } from "../agent/types.ts";
 import type { Llm } from "../llm/client.ts";
 import { evaluate } from "../policy/evaluate.ts";
 import type { Plan, Policy, TimeLock } from "../policy/types.ts";
@@ -20,6 +20,7 @@ import { planToAgentInput, planTransfers, policyToReviewPolicy } from "./adapt.t
 import type { OpenProposal } from "./idempotency.ts";
 import { redactSecrets } from "../redact.ts";
 import { buildRunReport, type Links } from "./report.ts";
+import { type Changes, changes } from "../notify/changes.ts";
 
 export type RunDeps = {
   now(): Date;
@@ -41,7 +42,9 @@ export type RunDeps = {
   sender: Sender;
   links: Links;
   writeReport(report: RunReport): Promise<void>;
-  sendMessage(report: RunReport, problems: string[]): Promise<void>;
+  /** The last published report, to message members only on change. Null or a throw: always send. */
+  readPreviousReport?(): Promise<RunReport | null>;
+  sendMessage(report: RunReport, problems: string[], changes?: Changes): Promise<void>;
   /** Dry run only: show the message that would have been sent. */
   previewMessage?(report: RunReport, problems: string[]): void;
   log(line: string): void;
@@ -56,8 +59,16 @@ export type RunOutcome = {
   reportWritten: boolean;
 };
 
-export async function runAgent(deps: RunDeps, options: { dryRun: boolean }): Promise<RunOutcome> {
+export type RunOptions = {
+  dryRun: boolean;
+  /** Send the message even when nothing changed (manual runs). */
+  notifyAlways?: boolean;
+};
+
+export async function runAgent(deps: RunDeps, options: RunOptions): Promise<RunOutcome> {
   const problems: string[] = [];
+  // Read before this run writes anything, so "previous" is never this run's own report.
+  const previous = await readPrevious(deps);
   const read = await readTreasury(deps, problems);
   if (!read) return failEarly(deps, problems, options.dryRun);
   const { snapshot, timeLock } = read;
@@ -65,7 +76,8 @@ export async function runAgent(deps: RunDeps, options: { dryRun: boolean }): Pro
   const reviews = await step(problems, "proposal review", () =>
     deps.review(policyToReviewPolicy(deps.policy), snapshot),
   );
-  const result = await explainPlan(deps, plan, reviews ?? [], problems);
+  const agentInput = planToAgentInput({ plan, policy: deps.policy, reviews: reviews ?? [] });
+  const result = await explainPlan(deps, agentInput, problems);
   const actions = await actOnPlan(deps, plan, result, options.dryRun, problems);
   problems.push(
     ...actions.filter((a) => a.kind === "failed").map((a) => `send failed: ${a.error}`),
@@ -78,6 +90,7 @@ export async function runAgent(deps: RunDeps, options: { dryRun: boolean }): Pro
       snapshot,
       plan,
       policy: deps.policy,
+      agentInput,
       standsFor: deps.standsFor,
       result,
       actions,
@@ -87,7 +100,10 @@ export async function runAgent(deps: RunDeps, options: { dryRun: boolean }): Pro
     }),
   );
   const reportWritten = await writeReport(deps, report, problems);
-  await notifyOrLog(deps, report, problems, options.dryRun);
+  const change = changes(previous, report, { problems });
+  if (options.dryRun || options.notifyAlways || change.notify)
+    await notifyOrLog(deps, report, problems, options.dryRun, change);
+  else deps.log("nothing changed since the last run: no message sent");
   return { exitCode: problems.length > 0 ? 1 : 0, report, actions, problems, reportWritten };
 }
 
@@ -107,11 +123,9 @@ async function readTreasury(
 
 async function explainPlan(
   deps: RunDeps,
-  plan: Plan,
-  reviews: ProposalReview[],
+  input: AgentInput,
   problems: string[],
 ): Promise<AgentResult> {
-  const input = planToAgentInput({ plan, policy: deps.policy, reviews });
   const template = (): AgentResult => ({
     ...templateAnswer(input),
     explainedBy: "template",
@@ -186,13 +200,14 @@ async function notifyOrLog(
   report: RunReport,
   problems: string[],
   dryRun: boolean,
+  change?: Changes,
 ): Promise<void> {
   const known = [...problems];
   if (dryRun) {
     deps.previewMessage?.(report, known);
     return;
   }
-  await step(problems, "notify", () => deps.sendMessage(report, known));
+  await step(problems, "notify", () => deps.sendMessage(report, known, change));
 }
 
 /** Runs one infrastructure step; a failure is recorded (message only) and returns null. */
@@ -202,6 +217,17 @@ async function step<T>(problems: string[], name: string, fn: () => Promise<T>): 
   } catch (error) {
     const message = error instanceof Error ? error.message : "unknown error";
     problems.push(redactSecrets(`${name} failed: ${message}`));
+    return null;
+  }
+}
+
+/** Any failure counts as "no previous report": the run then messages members (fail loud). */
+async function readPrevious(deps: RunDeps): Promise<RunReport | null> {
+  if (!deps.readPreviousReport) return null;
+  try {
+    return await deps.readPreviousReport();
+  } catch (error) {
+    deps.log(redactSecrets(`previous report unavailable: ${(error as Error).message}`));
     return null;
   }
 }

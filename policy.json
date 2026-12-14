@@ -6,9 +6,10 @@
   "operatingVolatileMaxBps": 3000,
   "maxTokenShareBps": 5000,
   "minGtScore": "50",
-  "minPoolLiquidityUsd": "250000",
+  "maxPoolShareBps": 500,
   "blockFreezeAuthority": true,
   "trustedIssuers": ["EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"],
+  "ownTokens": [],
   "maxDataAgeSeconds": 300,
   "minTimeLockSeconds": 60
 }

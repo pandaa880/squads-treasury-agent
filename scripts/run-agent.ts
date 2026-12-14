@@ -9,7 +9,8 @@ import { readState, requireMultisig } from "../src/devnet-state.ts";
 import { llmFromEnv } from "../src/llm/client.ts";
 import { redactSecrets } from "../src/redact.ts";
 import { formatRunMessage } from "../src/notify/message.ts";
-import { notify } from "../src/notify/telegram.ts";
+import { fetchPreviousReport } from "../src/notify/previous.ts";
+import { messageButtons, notify } from "../src/notify/telegram.ts";
 import { loadPolicy } from "../src/policy/load.ts";
 import type { Transfer } from "../src/policy/types.ts";
 import { pricingFromSnapshot } from "../src/review/pricing.ts";
@@ -168,15 +169,21 @@ async function main(): Promise<0 | 1> {
           ),
       },
       writeReport: (report) => writeRunReport(report),
-      sendMessage: async (report, problems) => {
+      readPreviousReport: async () => {
+        const reportUrl = process.env.REPORT_URL;
+        return reportUrl ? fetchPreviousReport(reportUrl) : null;
+      },
+      sendMessage: async (report, problems, changes) => {
         const reportUrl = process.env.REPORT_URL || undefined;
-        await notify(formatRunMessage(report, { problems, reportUrl }));
+        await notify(formatRunMessage(report, { problems, reportUrl, changes }), {
+          buttons: messageButtons(report, reportUrl),
+        });
       },
       previewMessage: (report, problems) =>
         log(`dry run, message not sent:\n${formatRunMessage(report, { problems })}`),
       log,
     },
-    { dryRun },
+    { dryRun, notifyAlways: process.env.NOTIFY_ALWAYS === "1" },
   );
 
   for (const a of outcome.actions) {

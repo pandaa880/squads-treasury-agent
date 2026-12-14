@@ -1,4 +1,5 @@
-import type { RunReport } from "./types.ts";
+import { type Sentence, TONE_ORDER } from "./issues.ts";
+import type { ReportFact, ReportIssue, RunReport } from "./types.ts";
 
 const CLUSTERS = ["devnet", "mainnet-beta"] as const;
 const REMEDY_KINDS = ["transfer", "alert"] as const;
@@ -88,6 +89,7 @@ export function parseRunReport(input: unknown): RunReport {
     });
     return {
       kind: asString(b.kind, `.breaches[${i}].kind`),
+      ...(b.key === undefined ? {} : { key: asString(b.key, `.breaches[${i}].key`) }),
       text: asString(b.text, `.breaches[${i}].text`),
       sources,
     };
@@ -125,6 +127,7 @@ export function parseRunReport(input: unknown): RunReport {
     return {
       proposalIndex: asString(f.proposalIndex, `.reviewFindings[${i}].proposalIndex`),
       severity: asEnum(f.severity, SEVERITIES, `.reviewFindings[${i}].severity`),
+      ...(f.rule === undefined ? {} : { rule: asString(f.rule, `.reviewFindings[${i}].rule`) }),
       message: asString(f.message, `.reviewFindings[${i}].message`),
     };
   });
@@ -140,5 +143,66 @@ export function parseRunReport(input: unknown): RunReport {
     explanation,
     proposals,
     reviewFindings,
+    ...(r.issues === undefined ? {} : { issues: asArray(r.issues, ".issues").map(asIssue) }),
+    ...(r.facts === undefined ? {} : { facts: asArray(r.facts, ".facts").map(asFact) }),
+    ...(r.summary === undefined
+      ? {}
+      : { summary: asArray(r.summary, ".summary").map((v, i) => asSentence(v, `.summary[${i}]`)) }),
+  };
+}
+
+function asSentence(v: unknown, path: string): Sentence {
+  const o = asObject(v, path);
+  return {
+    text: asString(o.text, `${path}.text`),
+    cites: asArray(o.cites, `${path}.cites`).map((c, j) => asFactId(c, `${path}.cites[${j}]`)),
+  };
+}
+
+/** Values that end up in HTML attributes and ids get a strict format, not just "a string". */
+function asBps(v: unknown, path: string): string | null {
+  const s = asNullableString(v, path);
+  if (s !== null && !/^\d{1,12}$/.test(s)) fail(path, "whole basis points", v);
+  return s;
+}
+
+function asFactId(v: unknown, path: string): string {
+  const s = asString(v, path);
+  if (!/^F\d{1,4}$/.test(s)) fail(path, "a fact id like F3", v);
+  return s;
+}
+
+function asIssue(v: unknown, i: number): ReportIssue {
+  const p = `.issues[${i}]`;
+  const o = asObject(v, p);
+  const rank = o.rank;
+  if (typeof rank !== "number" || !Number.isInteger(rank) || rank < 0)
+    fail(`${p}.rank`, "a whole number", rank);
+  return {
+    key: asString(o.key, `${p}.key`),
+    rank,
+    headline: asString(o.headline, `${p}.headline`),
+    value: asString(o.value, `${p}.value`),
+    target: asString(o.target, `${p}.target`),
+    meterBps: asBps(o.meterBps, `${p}.meterBps`),
+    limitBps: asBps(o.limitBps, `${p}.limitBps`),
+    tone: asEnum(o.tone, TONE_ORDER, `${p}.tone`),
+    action: asString(o.action, `${p}.action`),
+    sentences: asArray(o.sentences, `${p}.sentences`).map((s, j) =>
+      asSentence(s, `${p}.sentences[${j}]`),
+    ),
+  };
+}
+
+function asFact(v: unknown, i: number): ReportFact {
+  const p = `.facts[${i}]`;
+  const o = asObject(v, p);
+  return {
+    id: asFactId(o.id, `${p}.id`),
+    label: asString(o.label, `${p}.label`),
+    value: asString(o.value, `${p}.value`),
+    endpoint: asString(o.endpoint, `${p}.endpoint`),
+    fetchedAt: asString(o.fetchedAt, `${p}.fetchedAt`),
+    breachKey: asNullableString(o.breachKey, `${p}.breachKey`),
   };
 }

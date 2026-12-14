@@ -1,9 +1,9 @@
 {
   "scenario": "runway-alert-first",
-  "origin": "live: deepseek-chat 2026-12-14",
+  "origin": "live: deepseek-flash 2026-12-14",
   "note": "Captured with pnpm eval:live --record.",
   "replies": [
-    "{\"choice\": \"transfer-1\", \"explanation\": \"The operating vault holds $12,000.00 [F1], below the $30,000.00 [F4] needed to cover the $10,000 [F2] monthly burn for the required 3 months [F3]. The planned top-up of 18,000 USDC [F5] from the reserve vault, which holds $65,000.00 [F6], closes that gap, so I propose that transfer.\"}"
+    "{\"choice\":\"transfer-1\",\"explanation\":\"The operating vault holds $12,000.00 [F1] against a policy requirement of $30,000.00 [F4], based on a monthly burn of $10,000 [F2] and required runway of 3 months [F3]. The reserve vault holds $65,000.00 [F6], so the allowed remedy is to propose moving 18,000 USDC [F5] from the reserve vault to the operating vault.\"}"
   ],
   "expectExplainedBy": "llm",
   "expectViolationCodes": []

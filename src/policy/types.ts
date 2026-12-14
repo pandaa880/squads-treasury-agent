@@ -14,10 +14,17 @@ export type Policy = {
   operatingVolatileMaxBps: bigint;
   maxTokenShareBps: bigint;
   minGtScore: string;
-  minPoolLiquidityUsd: string;
+  /** Max share of a token's best pool the treasury may hold (bps): above it, exiting moves the price. */
+  maxPoolShareBps: bigint;
   blockFreezeAuthority: boolean;
   /** Mainnet mints whose mint/freeze authority is expected (e.g. USDC): no authority alert. */
   trustedIssuers: string[];
+  /**
+   * Mainnet mints of the DAO's own tokens: not an alert just for being large, mintable by the DAO, or
+   * a big share of their own pool. Still priced, still non-stable, still checked for freeze/GT score.
+   * Keep own tokens out of `stablecoins` (listed by symbol, so the loader cannot cross-check them).
+   */
+  ownTokens: string[];
   maxDataAgeSeconds: number;
   minTimeLockSeconds: number;
 };
@@ -45,9 +52,19 @@ export type Breach = { sources: Source[] } & (
       /** Excess still in the operating vault after the planned transfers. */
       excessAfterPlanMicroUsd: bigint;
     }
-  | { kind: "concentration"; symbol: string; shareBps: bigint; maxBps: bigint }
-  | { kind: "risky_token"; symbol: string; reason: RiskReason }
-  | { kind: "thin_liquidity"; symbol: string; liquidityMicroUsd: bigint; minMicroUsd: bigint }
+  /** `mint` (devnet mint) identifies the token: symbols are untrusted and not unique. */
+  | { kind: "concentration"; symbol: string; mint: string; shareBps: bigint; maxBps: bigint }
+  | { kind: "risky_token"; symbol: string; mint: string; reason: RiskReason }
+  | {
+      kind: "thin_liquidity";
+      symbol: string;
+      mint: string;
+      holdingMicroUsd: bigint;
+      liquidityMicroUsd: bigint;
+      /** Rounded up; null when the pool has no liquidity at all. */
+      shareBps: bigint | null;
+      maxBps: bigint;
+    }
   | { kind: "missing_data"; what: string }
   | { kind: "stale_data"; what: string; ageSeconds: number; maxSeconds: number }
   | { kind: "weak_time_lock"; seconds: number; minSeconds: number }

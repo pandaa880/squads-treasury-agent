@@ -4,12 +4,15 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { AgentResult } from "../agent/types.ts";
+import type { AgentInput, AgentResult } from "../agent/types.ts";
+import { breachKey, buildIssues, type IssuePolicy } from "./issues.ts";
+
+export { breachKey } from "./issues.ts";
 import { formatMicroUsd, formatUnits } from "../money/index.ts";
 import type { Plan, Policy } from "../policy/types.ts";
 import { redactDeep } from "../redact.ts";
 import { renderReport } from "../report/render.ts";
-import type { RunReport } from "../report/types.ts";
+import { type RunReport, STATUS } from "../report/types.ts";
 import type { ProposalReview } from "../review/types.ts";
 import type { Snapshot } from "../treasury/snapshot.ts";
 import type { ActResult } from "./act.ts";
@@ -25,7 +28,9 @@ export type ReportInput = {
   multisigLabel: string;
   snapshot: Snapshot;
   plan: Plan;
-  policy: Pick<Policy, "vaults">;
+  policy: IssuePolicy;
+  /** The facts the model saw (for per-issue sentences and the page's figure sources). */
+  agentInput?: AgentInput | null;
   /** symbol → the mainnet token it stands for (devnet state). */
   standsFor: Map<string, string>;
   result: Pick<AgentResult, "explanation" | "explainedBy"> | null;
@@ -41,7 +46,17 @@ export type ReportInput = {
 
 export function buildRunReport(input: ReportInput): RunReport {
   const { snapshot, plan, policy } = input;
+  const { issues, facts, summary } = buildIssues({
+    plan,
+    policy,
+    actions: input.actions,
+    input: input.agentInput ?? null,
+    explanation: input.result?.explanation ?? null,
+  });
   return {
+    issues,
+    facts,
+    summary,
     generatedAt: input.generatedAt,
     cluster: "devnet",
     multisigLabel: input.multisigLabel,
@@ -54,6 +69,7 @@ export function buildRunReport(input: ReportInput): RunReport {
     })),
     breaches: plan.breaches.map((b) => ({
       kind: b.kind,
+      key: breachKey(b),
       text: describeBreach(b, policy),
       sources: b.sources,
     })),
@@ -76,6 +92,7 @@ export function buildRunReport(input: ReportInput): RunReport {
       r.findings.map((f) => ({
         proposalIndex: `#${f.proposalIndex}`,
         severity: f.severity,
+        rule: f.kind,
         message: f.message,
       })),
     ),
@@ -119,7 +136,7 @@ function actionRow(a: ActResult, policy: Pick<Policy, "vaults">, links: Links) {
     case "proposed":
       return {
         index: `#${a.index}`,
-        status: "proposed this run",
+        status: STATUS.proposed,
         url: links.proposal(a.index),
         summary,
       };
@@ -133,7 +150,7 @@ function actionRow(a: ActResult, policy: Pick<Policy, "vaults">, links: Links) {
     case "spent":
       return {
         index: "—",
-        status: "moved via spending limit",
+        status: STATUS.spent,
         url: links.tx(a.signature),
         summary,
       };
@@ -145,7 +162,7 @@ function actionRow(a: ActResult, policy: Pick<Policy, "vaults">, links: Links) {
         summary: a.reason ? `${summary} (proposal because: ${a.reason})` : summary,
       };
     case "failed":
-      return { index: "—", status: "failed", url: "", summary: `${summary}: ${a.error}` };
+      return { index: "—", status: STATUS.failed, url: "", summary: `${summary}: ${a.error}` };
   }
 }
 
