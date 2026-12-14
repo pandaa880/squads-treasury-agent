@@ -1,36 +1,115 @@
 # Squads Treasury Agent
 
-A second pair of eyes for a [Squads](https://squads.so) multisig treasury that never sleeps, and
-can't steal from it.
+**An AI agent that watches a [Squads](https://squads.so) multisig treasury, explains every risk with
+cited CoinGecko data, catches suspicious proposals before the second signature, and drafts the fix
+as a proposal. It can never move money on its own beyond an on-chain cap.**
 
-Small teams keep their funds in a multisig and check it at the monthly sync. In between, a token
-can grow to most of the treasury, the operating vault can run low before payroll, a held token can
-turn out to have an active freeze authority, and a proposal can collect approvals from signers who
-never decoded it. The agent:
+[Live report](https://pandaa880.github.io/squads-treasury-agent/) · runs every 6 hours on GitHub
+Actions · Solana devnet · Long Tail hackathon (CoinGecko × Superteam), AI Agents track
 
-- **watches the treasury** against a policy the members wrote, using live CoinGecko onchain data,
-  and alerts with exact numbers and their source;
-- **reviews open proposals** and flags risky ones (unknown destinations, large shares
-  of the treasury, settings changes) before the second approval;
-- **drafts the fix** as a Squads proposal (for example, top up the operating vault from the reserve)
-  that members approve; small routine moves can run within an on-chain cap the members set.
+![Report page: ranked issues with cited figures](docs/img/report-cards.png)
 
-> **Status: D4 (devnet).** One command runs the whole agent: snapshot with live CoinGecko data,
-> policy check, review of pending proposals, a cited explanation, idempotent proposals or a capped
-> spending-limit move, a Telegram alert and a static report page (`pnpm run:agent`). A GitHub
-> Actions cron runs it every 6 hours. Entry for the Long Tail hackathon (CoinGecko × Superteam), AI
-> Agents track.
+## Why it exists
+
+The largest multisig losses were not broken cryptography. Signers approved what their screen showed
+them: Bybit (Feb 2025, ~$1.5B) and Radiant Capital (Oct 2024, ~$50M) signed transactions whose
+real effect differed from the interface. Between monthly syncs, quieter risks build up too: a token
+grows to most of the treasury, the operating vault runs low before payroll, a stablecoin wobbles.
+
+The agent is a second pair of eyes that decodes proposals independently and checks the treasury
+against a policy the members wrote:
+
+- **Reviews pending proposals** from the chain, not from a UI: outside destinations, large transfers,
+  a lowered threshold or time lock, new members who can vote, unknown programs. "Do not approve #N"
+  arrives before the second approval.
+- **Watches the treasury** with live CoinGecko onchain data: runway, price exposure, concentration,
+  token risk (freeze/mint authority, GT score), your share of the token's best pool, stale data.
+- **Explains** in plain sentences where every number cites its source (endpoint + time) and is
+  checked against it; text that fails the check is never shown.
+- **Drafts the fix** as a Squads proposal members approve (for example, top up the operating vault
+  from the reserve), never twice for the same issue.
+
+## Try it in 30 seconds (no keys, no wallet)
+
+```sh
+pnpm install
+pnpm test                 # 1,000+ tests, offline
+pnpm eval                 # 10 scenarios incl. prompt injection, replayed model replies, no key
+pnpm report:render test/fixtures/report/sample-report.json site/index.html && open site/index.html
+```
+
+Or open the [live report](https://pandaa880.github.io/squads-treasury-agent/), written by the cron
+from the devnet treasury.
 
 ## Why you can trust it with a treasury
 
-- **The agent key can only propose.** It is a multisig member with Initiate permission only. The
-  Squads program rejects its approve and execute calls, and funds move only after the members'
-  threshold approves.
-- **Autonomy is capped on-chain:** for runway top-ups (stablecoin, reserve → operating vault),
-  members can set a Squads spending limit (default 2,000 tUSDC a day). The agent moves within it on
-  its own; everything else is a proposal. A bug or a leaked key cannot exceed it.
-- **The model never produces amounts, addresses or transactions.** Code computes and builds them.
+```mermaid
+flowchart LR
+  subgraph untrusted [Untrusted inputs]
+    CG[CoinGecko onchain API]
+    RPC[Solana RPC]
+    TN[Token names, memos]
+  end
+  subgraph code [Deterministic code]
+    POL[Policy check<br/>exact decimal maths]
+    REV[Proposal decoder]
+    PLAN[Remedy plan<br/>amounts and addresses]
+  end
+  subgraph llm [Constrained LLM]
+    PICK[Picks one remedy id<br/>writes cited sentences]
+    GATE[Citation gate<br/>every number checked]
+  end
+  subgraph chain [Squads on-chain boundary]
+    INIT[Agent key: Initiate only]
+    CAP[Spending limit cap]
+    VOTE[Members approve]
+  end
+  CG --> POL
+  RPC --> POL
+  RPC --> REV
+  TN --> PICK
+  POL --> PLAN
+  PLAN --> PICK --> GATE
+  PLAN --> INIT --> VOTE
+  PLAN --> CAP
+```
+
+- **The agent key can only propose.** It is a multisig member with Initiate permission only; the
+  Squads program rejects its approve and execute calls (`pnpm devnet:prove` checks this on devnet).
+- **Autonomy is capped on-chain:** members can set a Squads spending limit for runway top-ups
+  (default 2,000 tUSDC a day, own vaults only). A bug or a leaked key cannot exceed it.
+- **The model never produces amounts, addresses or transactions.** Code computes them; the model
+  only picks one of the remedies the code offers. If it recommends holding off, transfers still go
+  to the members' vote, never through the spending limit.
+- **Stale or missing data means no proposal**, only an alert saying why.
 - Details: [architecture](docs/architecture.md) and [ADR 0001](docs/adr/0001-agent-permissions.md).
+
+## How CoinGecko is used
+
+- **Endpoints** (onchain API, GeckoTerminal data): `/onchain/simple/networks/solana/token_price/{addresses}`
+  for prices, `/onchain/networks/solana/tokens/{address}/info` for risk data (GT score, mint and
+  freeze authority, holders), and `/onchain/networks/solana/tokens/{address}?include=top_pools` for
+  pool liquidity.
+- **Fail closed:** every response is checked for freshness; stale or missing data blocks transfers.
+- **Exact numbers:** prices are parsed as decimal strings, never floats; amounts are integer base
+  units. Responses are validated against a subset of CoinGecko's OpenAPI spec in tests (drift checks).
+- **Cited:** every figure the agent states carries the endpoint and fetch time, shown on the page.
+- **Devnet:** devnet tokens have no market, so test tokens stand in for mainnet ones (`tUSDC` → USDC,
+  `tJUP` → JUP, `tBONK` → BONK). The same code reads real mainnet CoinGecko data for them.
+
+## How Solana is used
+
+- **Squads v4 multisig** with two vaults (operating, reserve). The agent proposes vault transfers and
+  config changes (`configTransactionCreate` for multisigs without a config authority).
+- **Proposal decoding:** pending vault and config transactions are read and decoded from the chain.
+- **Spending limit:** an on-chain Squads cap, period reset mirrored from the Clock sysvar.
+- **Safety checks:** the devnet genesis hash is verified before any key is loaded.
+
+## Built with AI
+
+AI coding assistants (Claude Code, with other models for second-opinion reviews) helped write and
+review this code; every change went through tests, evals and review. The product's own explanations
+use DeepSeek through an OpenAI-compatible API.
 
 ## Run the devnet spike
 
@@ -73,14 +152,11 @@ set `COINGECKO_API_PLAN=demo`. The key is sent only as a request header.
 To approve in a real Squads UI instead of the CLI: open backup.app.squads.so (Squads' open-source
 client), set Settings → RPC to `https://api.devnet.solana.com`, and connect a member wallet on devnet.
 
-Devnet tokens have no market, so test tokens stand in for mainnet ones: `tUSDC` → USDC,
-`tJUP` → JUP, `tBONK` → BONK. Prices and risk data come from the mainnet token on CoinGecko.
-
 Report page: `pnpm report:render report.json site/index.html` validates a run report and writes a
 static page plus `site/report.css` (Tailwind CSS 4, built by its CLI; no hand-written CSS). Try it
 with `test/fixtures/report/sample-report.json`.
 
-Market data: [CoinGecko](https://www.coingecko.com) onchain API (GeckoTerminal data).
+[Powered by CoinGecko API](https://www.coingecko.com/en/api/) (onchain API, GeckoTerminal data).
 
 ## Run it
 
@@ -131,7 +207,7 @@ workflow cannot reach them.
 
 The LLM only picks one remedy id from a list the code computed, and every number it writes must cite
 a source fact (`[F1]`) whose value matches; otherwise the run falls back to a code template.
-`evals/scenarios/` holds 9 treasury situations (including a prompt injection in a token name);
+`evals/scenarios/` holds 10 treasury situations (including a prompt injection in a token name);
 `evals/recorded/` holds model replies, good and bad, replayed without a key.
 
 ```sh
