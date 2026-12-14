@@ -1,4 +1,3 @@
-import { safeHttpsUrl } from "./url.ts";
 /**
  * The D7 page body: verdict, ranked issue cards with the model's cited sentences, the source of the
  * figure in focus, and the facts list. Every string from the report is escaped; class names are
@@ -6,6 +5,7 @@ import { safeHttpsUrl } from "./url.ts";
  */
 import { type Sentence, seriousFindings, type Tone } from "./issues.ts";
 import { esc } from "./escape.ts";
+import { safeHttpsUrl } from "./url.ts";
 import type { ReportFact, ReportIssue, RunReport } from "./types.ts";
 
 const MUTED = "text-zinc-600 dark:text-zinc-400";

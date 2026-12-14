@@ -64,9 +64,10 @@ export type RunReport = {
   }[];
 };
 
-/** Report row statuses that mean the agent did something this run (read by notify/changes). */
+/** Report row statuses that drive logic: notify/changes (proposed, spent, failed = acted this run) and the page heading. */
 export const STATUS = {
   proposed: "proposed this run",
+  alreadyProposed: "already proposed",
   spent: "moved via spending limit",
   failed: "failed",
 } as const;

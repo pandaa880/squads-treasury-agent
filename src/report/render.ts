@@ -9,7 +9,7 @@ import {
   vaultsHtml,
   verdictHtml,
 } from "./render-issues.ts";
-import type { ReportSource, RunReport } from "./types.ts";
+import { type ReportSource, type RunReport, STATUS } from "./types.ts";
 
 /** CoinGecko attribution guide: "Powered by Coingecko API" linking here, close to the data. */
 const COINGECKO_API_URL = "https://www.coingecko.com/en/api/";
@@ -271,7 +271,7 @@ ${factsHtml(facts)}
 }
 
 /** Statuses of proposals that wait for the members' vote; other rows (spent, dry run, failed) don't. */
-const VOTE_STATUSES = new Set(["proposed this run", "already proposed"]);
+const VOTE_STATUSES = new Set<string>([STATUS.proposed, STATUS.alreadyProposed]);
 
 export function renderReport(report: RunReport): string {
   const devnetNote =

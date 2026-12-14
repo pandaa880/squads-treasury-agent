@@ -177,7 +177,7 @@ function actionRow(a: ActResult, policy: Pick<Policy, "vaults">, links: Links) {
     case "already_proposed":
       return {
         index: `#${a.index}`,
-        status: "already proposed",
+        status: STATUS.alreadyProposed,
         url: links.proposal(a.index),
         summary,
       };
