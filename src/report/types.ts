@@ -48,6 +48,8 @@ export type RunReport = {
   breaches: { kind: string; key?: string; text: string; sources: ReportSource[] }[];
   remedies: { kind: "transfer" | "alert"; text: string }[];
   transfersBlocked: boolean;
+  /** The Telegram message for this run could not be sent: the next run sends regardless. */
+  notifyFailed?: boolean;
   explanation: { text: string; explainedBy: "llm" | "template" } | null;
   proposals: { index: string; status: string; url: string; summary: string }[];
   /** Added in D7; absent in older reports. */

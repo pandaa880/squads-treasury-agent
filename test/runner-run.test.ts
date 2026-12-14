@@ -104,6 +104,52 @@ describe("runAgent", () => {
     expect(out.warnings).toEqual(["notify failed: Telegram down"]);
   });
 
+  it("a failed send is recorded in the report, and the next run sends again", async () => {
+    const first = deps({
+      sendMessage: async () => {
+        throw new Error("fetch failed");
+      },
+    });
+    const out = await runAgent(first.d, { dryRun: false, notifyAlways: true });
+    const last = first.written.at(-1)!;
+    expect(last.notifyFailed).toBe(true);
+
+    const second = deps({ readPreviousReport: async () => last });
+    await runAgent(second.d, { dryRun: false });
+    expect(out.exitCode).toBe(0);
+    expect(second.sent).toHaveLength(1);
+  });
+
+  it("earlier problems still reach the message when the send fails", async () => {
+    let known: string[] = [];
+    const { d } = deps({
+      review: async () => {
+        throw new Error("boom");
+      },
+      sendMessage: async (_r, problems) => {
+        known = problems;
+        throw new Error("Telegram down");
+      },
+    });
+    await runAgent(d, { dryRun: false });
+    expect(known).toEqual(["proposal review failed: boom"]);
+  });
+
+  it("an early failure stays a failure even when the notification also fails", async () => {
+    const { d } = deps({
+      readSnapshot: async () => {
+        throw new Error("RPC 503");
+      },
+      sendMessage: async () => {
+        throw new Error("Telegram down");
+      },
+    });
+    const out = await runAgent(d, { dryRun: false });
+    expect(out.exitCode).toBe(1);
+    expect(out.problems).toEqual(["read treasury failed: RPC 503"]);
+    expect(out.warnings).toEqual(["notify failed: Telegram down"]);
+  });
+
   it("a run whose only failure is the notification succeeds: the page is still written", async () => {
     const { d } = deps({
       sendMessage: async () => {

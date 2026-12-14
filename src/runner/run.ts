@@ -108,6 +108,9 @@ export async function runAgent(deps: RunDeps, options: RunOptions): Promise<RunO
   if (options.dryRun || options.notifyAlways || change.notify)
     await notifyOrLog(deps, report, problems, options.dryRun, change, warnings);
   else deps.log("nothing changed since the last run: no message sent");
+  // Members missed this message: record it on the page, so the next run sends again.
+  if (warnings.length > 0 && reportWritten)
+    await writeReport(deps, { ...report, notifyFailed: true }, problems);
   return {
     exitCode: problems.length > 0 ? 1 : 0,
     report,
