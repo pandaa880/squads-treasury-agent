@@ -3,6 +3,7 @@
  * agent key may then move up to the cap per period between the multisig's own vaults, alone.
  * Everything else stays a proposal. The cap is enforced by the Squads program, not by this code.
  */
+import { type ConfigProposal, configResumeProblems } from "./config-proposal.ts";
 import * as multisig from "@sqds/multisig";
 import {
   type AccountInfo,
@@ -180,14 +181,15 @@ export function executeConfigInstruction(args: {
   multisigPda: PublicKey;
   transactionIndex: bigint;
   member: PublicKey;
-  spendingLimitPda: PublicKey;
+  /** Only for an AddSpendingLimit action: the new limit account. */
+  spendingLimitPda?: PublicKey;
 }): TransactionInstruction {
   return multisig.instructions.configTransactionExecute({
     multisigPda: args.multisigPda,
     transactionIndex: args.transactionIndex,
     member: args.member,
     rentPayer: args.member,
-    spendingLimits: [args.spendingLimitPda],
+    spendingLimits: args.spendingLimitPda ? [args.spendingLimitPda] : undefined,
   });
 }
 
@@ -232,11 +234,7 @@ export async function readSpendingLimit(
 }
 
 /** The parts of an on-chain config transaction needed to decide whether to resume it. */
-export type ConfigProposal = {
-  multisig: PublicKey;
-  index: bigint;
-  actions: ConfigAction[];
-};
+export type { ConfigProposal } from "./config-proposal.ts";
 
 /**
  * The config transaction at `address`, or null if there is none or the account is anything else
@@ -270,36 +268,26 @@ export function resumeProblems(args: {
   status: string | null;
   expected: SpendingLimitConfig;
 }): string[] {
-  const { index, transaction: tx, expected } = args;
-  if (index <= args.staleTransactionIndex) {
-    return [`proposal ${index} is stale (a later config change executed)`];
-  }
-  if (!tx) return [`no config transaction at index ${index}`];
-  const problems: string[] = [];
-  if (!tx.multisig.equals(expected.multisigPda)) problems.push("another multisig");
-  if (tx.index !== index) problems.push(`stored index ${tx.index}`);
-  if (tx.actions.length !== 1) problems.push(`${tx.actions.length} actions, wanted one`);
-  const action = tx.actions[0];
+  const { expected } = args;
   const want = addSpendingLimitAction(expected);
   const { isConfigActionAddSpendingLimit: isAdd } = multisig.types;
-  if (!action || !isAdd(action) || !isAdd(want)) {
-    problems.push("not an AddSpendingLimit action");
-  } else {
-    const checks: [string, boolean][] = [
-      ["createKey", action.createKey.equals(want.createKey)],
-      ["source vault", action.vaultIndex === want.vaultIndex],
-      ["mint", action.mint.equals(want.mint)],
-      ["cap", BigInt(action.amount.toString()) === expected.amount],
-      ["period", action.period === want.period],
-      ["members", sameKeys(action.members, want.members)],
-      ["destinations", sameKeys(action.destinations, want.destinations)],
-    ];
-    problems.push(...checks.filter(([, ok]) => !ok).map(([name]) => `${name} differs`));
-  }
-  if (args.status !== "Active" && args.status !== "Approved") {
-    problems.push(`status ${args.status ?? "none"}, wanted Active or Approved`);
-  }
-  return problems;
+  return configResumeProblems({
+    ...args,
+    multisigPda: expected.multisigPda,
+    actionProblems: (action) => {
+      if (!isAdd(action) || !isAdd(want)) return ["not an AddSpendingLimit action"];
+      const checks: [string, boolean][] = [
+        ["createKey", action.createKey.equals(want.createKey)],
+        ["source vault", action.vaultIndex === want.vaultIndex],
+        ["mint", action.mint.equals(want.mint)],
+        ["cap", BigInt(action.amount.toString()) === expected.amount],
+        ["period", action.period === want.period],
+        ["members", sameKeys(action.members, want.members)],
+        ["destinations", sameKeys(action.destinations, want.destinations)],
+      ];
+      return checks.filter(([, ok]) => !ok).map(([name]) => `${name} differs`);
+    },
+  });
 }
 
 /**

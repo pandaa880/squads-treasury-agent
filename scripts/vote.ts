@@ -2,6 +2,7 @@
 // Usage: node scripts/vote.ts <approve|execute|close> <transactionIndex> <member-1|member-2|member-3|proposer>
 import { PublicKey } from "@solana/web3.js";
 import * as multisig from "@sqds/multisig";
+import { assertDevnet } from "../src/solana/cluster.ts";
 import { connect, explorerUrl, loadKeypair, type KeyName } from "../src/config.ts";
 import { readState, requireMultisig } from "../src/devnet-state.ts";
 import { proposalStatus } from "../src/squads/propose.ts";
@@ -23,6 +24,7 @@ if (
 }
 
 const connection = connect();
+await assertDevnet(connection); // before loading any key
 const multisigPda = new PublicKey(requireMultisig(readState()));
 const transactionIndex = BigInt(indexArg as string);
 const args = { connection, multisigPda, transactionIndex, member: loadKeypair(keyArg as KeyName) };

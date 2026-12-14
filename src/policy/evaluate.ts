@@ -19,7 +19,8 @@ export function evaluate({ snapshot, policy, timeLock, now }: EvaluateInput): Pl
   const breaches: Breach[] = [
     ...data,
     ...valued.breaches,
-    ...(transfersBlocked ? [] : concentrationBreaches(snapshot, policy)),
+    // An alert, so it survives stale data (invariant 5).
+    ...concentrationBreaches(snapshot, policy),
     ...tokenRiskBreaches(snapshot, policy),
     ...timeLockBreaches(timeLock, policy),
   ];

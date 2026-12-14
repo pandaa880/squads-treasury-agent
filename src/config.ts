@@ -26,7 +26,12 @@ export function keypairPath(name: KeyName): string {
 /** Loads a Solana CLI keypair file. Never logs key material. */
 export function loadKeypair(name: KeyName): Keypair {
   const raw = readFileSync(keypairPath(name), "utf8");
-  return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(raw) as number[]));
+  try {
+    return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(raw) as number[]));
+  } catch {
+    // Never echo the parse error: it can quote the file, i.e. the secret key.
+    throw new Error(`keypair file for ${name} is not a valid secret key array`);
+  }
 }
 
 export function connect(): Connection {
@@ -34,5 +39,5 @@ export function connect(): Connection {
 }
 
 export function explorerUrl(kind: "address" | "tx", value: string): string {
-  return `https://explorer.solana.com/${kind}/${value}?cluster=devnet`;
+  return `https://explorer.solana.com/${kind}/${encodeURIComponent(value)}?cluster=devnet`;
 }

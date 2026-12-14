@@ -2,20 +2,28 @@
  * Alert-only rules: token concentration across the whole treasury, risky tokens, thin liquidity and
  * a weak time lock. A vault-to-vault transfer can't fix any of these, so they never plan transfers.
  */
-import { compareDecimal, parseUsdToMicro, shareBps } from "../money/index.ts";
-import type { Snapshot } from "../treasury/snapshot.ts";
+import { ceilDiv, compareDecimal, parseUsdToMicro } from "../money/index.ts";
+import { type Snapshot, totalMicroUsd } from "../treasury/snapshot.ts";
 import type { Breach, Policy, RiskReason, TimeLock } from "./types.ts";
 import { heldTokens, sumValues, valueSources } from "./values.ts";
 
-/** Needs every holding priced: only called when the data is complete. Stablecoins are exempt. */
+const BPS = 10_000n;
+
+/**
+ * Runs on stale data too (an alert), but needs a price for every held token: an unpriced holding
+ * makes the total unknown (already a `missing_data` breach). Stablecoins are exempt.
+ */
 export function concentrationBreaches(snapshot: Snapshot, policy: Policy): Breach[] {
-  const total = sumValues(snapshot.holdings);
-  if (total === 0n) return [];
+  const { total, complete } = totalMicroUsd(snapshot.holdings);
+  if (!complete || total === 0n) return [];
   return heldTokens(snapshot.holdings).flatMap((rows): Breach[] => {
     const symbol = rows[0]?.symbol ?? "";
     if (policy.stablecoins.includes(symbol)) return [];
-    const share = shareBps(sumValues(rows), total);
-    if (share <= policy.maxTokenShareBps) return [];
+    const value = sumValues(rows);
+    // Exact: compared before rounding, so 50.009% is over a 5000 bps cap.
+    if (value * BPS <= policy.maxTokenShareBps * total) return [];
+    // Rounded up for display, so a breach never reads as "at" the cap.
+    const share = ceilDiv(value * BPS, total);
     const sources = valueSources(snapshot);
     return [
       { kind: "concentration", symbol, shareBps: share, maxBps: policy.maxTokenShareBps, sources },
