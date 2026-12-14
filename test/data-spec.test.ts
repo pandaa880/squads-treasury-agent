@@ -430,7 +430,13 @@ const mintKey = Keypair.generate().publicKey;
 const otherMint = Keypair.generate().publicKey;
 const stranger = Keypair.generate().publicKey;
 
-type TokenAcct = { mint: PublicKey; owner: PublicKey; amount: unknown; lying?: boolean };
+type TokenAcct = {
+  mint: PublicKey;
+  owner: PublicKey;
+  amount: unknown;
+  lying?: boolean;
+  unparsed?: boolean;
+};
 type FakeRpc = {
   lamports?: Record<string, number>;
   mints?: Record<string, number>; // base58 -> decimals; absent = no such account
@@ -483,15 +489,17 @@ function fakeConnection(rpc: FakeRpc) {
               value: accounts.map((a) => ({
                 pubkey: Keypair.generate().publicKey,
                 account: {
-                  data: {
-                    parsed: {
-                      info: {
-                        mint: a.mint.toBase58(),
-                        owner: a.owner.toBase58(),
-                        tokenAmount: { amount: a.amount, decimals: 6 },
+                  data: a.unparsed
+                    ? Buffer.alloc(165)
+                    : {
+                        parsed: {
+                          info: {
+                            mint: a.mint.toBase58(),
+                            owner: a.owner.toBase58(),
+                            tokenAmount: { amount: a.amount, decimals: 6 },
+                          },
+                        },
                       },
-                    },
-                  },
                 },
               })),
             };
@@ -558,6 +566,7 @@ describe("readVaultHoldings (RPC is untrusted)", () => {
   it.each([
     ["another mint", (): TokenAcct => owned(otherMint, 0, "1000", { lying: true })],
     ["another owner", (): TokenAcct => ({ mint: mintKey, owner: stranger, amount: "1000" })],
+    ["raw (unparsed) data", (): TokenAcct => ({ ...owned(mintKey, 0, "1000"), unparsed: true })],
   ])(
     "fails (never under-counts) when the RPC returns a token account of %s",
     async (_name, bad) => {

@@ -63,7 +63,9 @@ async function tokenBalance(
     const info = (a.account.data as { parsed?: { info?: { mint?: unknown; owner?: unknown } } })
       .parsed?.info;
     if (info?.mint !== mint.toBase58() || info?.owner !== owner.toBase58())
-      throw new Error("unexpected token account data from RPC");
+      throw new Error(
+        `unexpected token account data from RPC (vault ${owner.toBase58()}, mint ${mint.toBase58()})`,
+      );
   }
   return sumTokenAmounts(value.map((a) => a.account.data));
 }
