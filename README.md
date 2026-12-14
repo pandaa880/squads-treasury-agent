@@ -176,8 +176,9 @@ pnpm telegram:test         # sends one test message
   95% of the planned amount (`COVER_TOLERANCE_BPS = 500` in `src/runner/idempotency.ts`), so small
   price moves don't add a proposal every run; anything smaller or bundled is reported as a decoy or
   partial proposal and the agent proposes anyway. Stale or missing data means alerts only.
-- The exit code is non-zero only when something broke (a read, a send, the notification); a breach
-  is not a failure.
+- The exit code is non-zero only when something broke (a read, a send, writing the report); a breach
+  is not a failure. A Telegram message that can't be sent is a warning (an annotation on the
+  Actions run), not a failure: the page is already published with the correct report.
 
 **Cron (GitHub Actions).** `.github/workflows/agent.yml` runs every 6 hours and on demand (Actions →
 agent → Run workflow, with a dry-run switch), then publishes `site/` to GitHub Pages. Set the

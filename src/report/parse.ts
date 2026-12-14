@@ -140,6 +140,9 @@ export function parseRunReport(input: unknown): RunReport {
     cluster: asEnum(r.cluster, CLUSTERS, ".cluster"),
     multisigLabel: asString(r.multisigLabel, ".multisigLabel"),
     transfersBlocked: asBoolean(r.transfersBlocked, ".transfersBlocked"),
+    ...(r.notifyFailed === undefined
+      ? {}
+      : { notifyFailed: asBoolean(r.notifyFailed, ".notifyFailed") }),
     holdings,
     breaches,
     remedies,

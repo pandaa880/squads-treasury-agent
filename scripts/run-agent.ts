@@ -1,6 +1,7 @@
 // One unattended agent run on devnet: read, evaluate, review, explain, act within limits, write
 // site/report.json + site/index.html, notify. Usage: pnpm run:agent [--dry-run]
 // --dry-run builds and prints every action and the message; it sends nothing (no chain, no Telegram).
+import { escapeAnnotation } from "../src/runner/annotation.ts";
 import * as multisig from "@sqds/multisig";
 import { PublicKey, TransactionMessage } from "@solana/web3.js";
 import { coinGeckoFromEnv } from "../src/coingecko/client.ts";
@@ -191,6 +192,8 @@ async function main(): Promise<0 | 1> {
     log(`${a.kind}${ref}: ${a.key}${"route" in a ? ` (${a.route})` : ""}`);
   }
   for (const p of outcome.problems) log(`problem: ${p}`);
+  // Not a failure: the page is written. `::warning::` shows as an annotation on the Actions run.
+  for (const w of outcome.warnings) log(`::warning::${escapeAnnotation(w)}`);
   if (outcome.reportWritten) log("wrote site/report.json and site/index.html");
   if (dryRun) log("dry run: nothing sent (no chain, no Telegram)");
   return outcome.exitCode;

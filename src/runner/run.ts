@@ -1,8 +1,9 @@
 /**
  * One unattended run: read → evaluate → review → explain → act within limits → report → notify.
  * Every side effect is an injected dependency, so the whole flow is tested without a network.
- * Breaches are not failures; only infrastructure problems (a read, a send, the notification) make
- * the exit code non-zero, and the run notifies before it gives up whenever it can.
+ * Breaches are not failures; only infrastructure problems (a read, a send, writing the report) make
+ * the exit code non-zero, and the run notifies before it gives up whenever it can. A failed
+ * notification is a warning only: the page is already written and correct by then.
  */
 import { safeSymbol, sanitizeReport } from "./sanitize.ts";
 import type { PublicKey } from "@solana/web3.js";
@@ -55,6 +56,8 @@ export type RunOutcome = {
   report: RunReport | null;
   actions: ActResult[];
   problems: string[];
+  /** Non-fatal: the Telegram message could not be sent (the report was still written). */
+  warnings: string[];
   /** False when writing `site/` failed. */
   reportWritten: boolean;
 };
@@ -101,10 +104,21 @@ export async function runAgent(deps: RunDeps, options: RunOptions): Promise<RunO
   );
   const reportWritten = await writeReport(deps, report, problems);
   const change = changes(previous, report, { problems });
+  const warnings: string[] = [];
   if (options.dryRun || options.notifyAlways || change.notify)
-    await notifyOrLog(deps, report, problems, options.dryRun, change);
+    await notifyOrLog(deps, report, problems, options.dryRun, change, warnings);
   else deps.log("nothing changed since the last run: no message sent");
-  return { exitCode: problems.length > 0 ? 1 : 0, report, actions, problems, reportWritten };
+  // Members missed this message: record it on the page, so the next run sends again.
+  const final = warnings.length > 0 && reportWritten ? { ...report, notifyFailed: true } : report;
+  if (final !== report) await writeReport(deps, final, problems);
+  return {
+    exitCode: problems.length > 0 ? 1 : 0,
+    report: final,
+    actions,
+    problems,
+    warnings,
+    reportWritten,
+  };
 }
 
 async function readTreasury(
@@ -183,8 +197,9 @@ async function failEarly(deps: RunDeps, problems: string[], dryRun: boolean): Pr
     reviewFindings: [],
   });
   const reportWritten = await writeReport(deps, report, problems);
-  await notifyOrLog(deps, report, problems, dryRun);
-  return { exitCode: 1, report, actions: [], problems, reportWritten };
+  const warnings: string[] = [];
+  await notifyOrLog(deps, report, problems, dryRun, undefined, warnings);
+  return { exitCode: 1, report, actions: [], problems, warnings, reportWritten };
 }
 
 async function writeReport(deps: RunDeps, report: RunReport, problems: string[]): Promise<boolean> {
@@ -200,23 +215,24 @@ async function notifyOrLog(
   report: RunReport,
   problems: string[],
   dryRun: boolean,
-  change?: Changes,
+  change: Changes | undefined,
+  warnings: string[],
 ): Promise<void> {
   const known = [...problems];
   if (dryRun) {
     deps.previewMessage?.(report, known);
     return;
   }
-  await step(problems, "notify", () => deps.sendMessage(report, known, change));
+  await step(warnings, "notify", () => deps.sendMessage(report, known, change));
 }
 
-/** Runs one infrastructure step; a failure is recorded (message only) and returns null. */
-async function step<T>(problems: string[], name: string, fn: () => Promise<T>): Promise<T | null> {
+/** Runs one step; a failure is recorded in `into` (message only) and returns null. */
+async function step<T>(into: string[], name: string, fn: () => Promise<T>): Promise<T | null> {
   try {
     return await fn();
   } catch (error) {
     const message = error instanceof Error ? error.message : "unknown error";
-    problems.push(redactSecrets(`${name} failed: ${message}`));
+    into.push(redactSecrets(`${name} failed: ${message}`));
     return null;
   }
 }
