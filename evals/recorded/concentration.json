@@ -1,9 +1,9 @@
 {
   "scenario": "concentration",
-  "origin": "hand-written",
-  "note": "Good answer.",
+  "origin": "live: deepseek-chat 2026-12-14",
+  "note": "Captured with pnpm eval:live --record.",
   "replies": [
-    "{\"choice\": \"alert-1\", \"explanation\": \"BONK is 55% [F3] of the treasury, above the 40% [F4] cap per token. This is a treasury-wide rule, so the members get an alert and no transfer is proposed.\"}"
+    "{\"choice\": \"alert-1\", \"explanation\": \"The treasury holds $46,200.00 [F1] of BONK, which is 55% [F3] of the $84,000.00 [F2] total. That exceeds the 40% [F4] maximum share per token, so the concentration policy is breached. The only permitted remedy here is to alert members to the breach; no rebalancing option is available, so I am not proposing any trade or transfer.\"}"
   ],
   "expectExplainedBy": "llm",
   "expectViolationCodes": []
