@@ -191,6 +191,8 @@ async function main(): Promise<0 | 1> {
     log(`${a.kind}${ref}: ${a.key}${"route" in a ? ` (${a.route})` : ""}`);
   }
   for (const p of outcome.problems) log(`problem: ${p}`);
+  // Not a failure: the page is written. `::warning::` shows as an annotation on the Actions run.
+  for (const w of outcome.warnings) log(`::warning::${w}`);
   if (outcome.reportWritten) log("wrote site/report.json and site/index.html");
   if (dryRun) log("dry run: nothing sent (no chain, no Telegram)");
   return outcome.exitCode;

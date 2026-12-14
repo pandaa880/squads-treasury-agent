@@ -89,7 +89,7 @@ describe("runAgent", () => {
     expect(sent[0]!.problems).toEqual(["read treasury failed: RPC 503"]);
   });
 
-  it("a failed review or notification is an infrastructure failure", async () => {
+  it("a failed review fails the run; a failed notification is only a warning", async () => {
     const { d } = deps({
       review: async () => {
         throw new Error("boom");
@@ -100,7 +100,21 @@ describe("runAgent", () => {
     });
     const out = await runAgent(d, { dryRun: false });
     expect(out.exitCode).toBe(1);
-    expect(out.problems).toEqual(["proposal review failed: boom", "notify failed: Telegram down"]);
+    expect(out.problems).toEqual(["proposal review failed: boom"]);
+    expect(out.warnings).toEqual(["notify failed: Telegram down"]);
+  });
+
+  it("a run whose only failure is the notification succeeds: the page is still written", async () => {
+    const { d } = deps({
+      sendMessage: async () => {
+        throw new Error("fetch failed");
+      },
+    });
+    const out = await runAgent(d, { dryRun: false, notifyAlways: true });
+    expect(out.exitCode).toBe(0);
+    expect(out.problems).toEqual([]);
+    expect(out.warnings).toEqual(["notify failed: fetch failed"]);
+    expect(out.reportWritten).toBe(true);
   });
 
   it("refuses to send when the cluster check fails", async () => {
