@@ -28,6 +28,14 @@ export const SOL: TrackedToken = {
 };
 const SOL_DECIMALS = 9;
 
+/** The RPC is untrusted: `BigInt(null)` would read a missing balance as 0 lamports. */
+function solBalance(raw: unknown, vaultIndex: number): bigint {
+  if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw < 0) {
+    throw new Error(`bad SOL balance from RPC for vault ${vaultIndex}`);
+  }
+  return BigInt(raw);
+}
+
 export async function readVaultHoldings(
   connection: Connection,
   multisigPda: PublicKey,
@@ -36,12 +44,13 @@ export async function readVaultHoldings(
 ): Promise<Holding[]> {
   const decimals = new Map<string, number>();
   for (const token of tokens) {
+    if (decimals.has(token.mint)) throw new Error(`token ${token.mint} listed twice`);
     decimals.set(token.mint, (await getMint(connection, new PublicKey(token.mint))).decimals);
   }
   const holdings: Holding[] = [];
   for (const vaultIndex of vaultIndexes) {
     const [vault] = multisig.getVaultPda({ multisigPda, index: vaultIndex });
-    const lamports = BigInt(await connection.getBalance(vault));
+    const lamports = solBalance(await connection.getBalance(vault), vaultIndex);
     holdings.push({ vaultIndex, ...SOL, decimals: SOL_DECIMALS, amount: lamports });
     for (const token of tokens) {
       const amount = await tokenBalance(connection, new PublicKey(token.mint), vault);

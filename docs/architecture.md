@@ -707,6 +707,11 @@ type AgentResult = {
 - Proposal review does not report a multisig `configAuthority` (a controlled multisig can change
   settings without a proposal); ours has none. An SPL Token multisig authority that includes a
   vault is treated as an outsider.
+- `test/scripts-guard.test.ts` checks text order (the devnet guard appears before the first key
+  load), not execution order: a hoisted helper that loads a key before the guard would pass it.
+  Review key loading in new scripts by hand.
+- An RPC that leaves out a token account cannot be detected without an index: balances can still
+  read low. Bad values (null, fractional, foreign accounts) fail the read.
 - The devnet guard asks the configured RPC for its genesis hash: an RPC that lies could still pass it. It protects against a misconfigured URL (mainnet by mistake), not a hostile RPC; signing keys here are devnet-only.
 - The destination token account must exist (setup creates it). D2: check or create it before proposing.
 - Open-proposal detection (invariant 6) must treat `transactionIndex <= staleTransactionIndex` as stale.

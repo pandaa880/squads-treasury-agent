@@ -33,6 +33,11 @@ const genesisHash = await assertDevnet(connection); // before loading any key
 const state: DevnetState = { ...readState(), genesisHash };
 const multisigPda = new PublicKey(requireMultisig(state));
 const seconds = loadPolicy("policy.json").minTimeLockSeconds;
+if (seconds === 0) {
+  console.log("policy.json sets no minimum time lock (0): nothing to do");
+  process.exit(0);
+}
+setTimeLockAction(seconds); // validate before any state write or key load
 
 const current = await readMultisig();
 if (current.timeLock >= seconds) {
@@ -42,7 +47,6 @@ if (current.timeLock >= seconds) {
   clearSaved();
   process.exit(0);
 }
-setTimeLockAction(seconds); // validate before any state write or key load
 await dropSavedFor(state.timeLock);
 
 const members = [loadKeypair("member-1"), loadKeypair("member-2"), loadKeypair("member-3")];

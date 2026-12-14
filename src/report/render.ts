@@ -102,7 +102,7 @@ function linkOrText(url: string): string {
   } catch {
     return esc(url);
   }
-  if (parsed.protocol !== "https:" || parsed.host === "") {
+  if (parsed.protocol !== "https:" || parsed.hostname === "") {
     return esc(url);
   }
   return `<a class="${LINK}" href="${esc(url)}" rel="noopener noreferrer">${esc(url)}</a>`;

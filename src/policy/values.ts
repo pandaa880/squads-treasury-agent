@@ -41,5 +41,8 @@ export function heldTokens(holdings: ValuedHolding[]): ValuedHolding[][] {
     if (h.amount === 0n) continue;
     byMint.set(h.mint, [...(byMint.get(h.mint) ?? []), h]);
   }
-  return [...byMint.values()];
+  // Sorted by mint, so breaches come out in the same order whatever order the RPC listed holdings.
+  return [...byMint.entries()]
+    .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, hs]) => hs);
 }

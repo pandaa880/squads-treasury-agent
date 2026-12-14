@@ -447,6 +447,14 @@ describe("determinism", () => {
     expect(run(testSnapshot([...SCENARIO.slice(2), ...SCENARIO.slice(0, 2)]))).toEqual(base);
   });
 
+  it("several concentration breaches come out in the same order for any holdings order", () => {
+    const policy = testPolicy({ maxTokenShareBps: 100n });
+    const base = run(testSnapshot(SCENARIO), policy);
+    expect(kinds(base).filter((k) => k === "concentration").length).toBeGreaterThan(1);
+    const swapped = [SCENARIO[1]!, SCENARIO[0]!, ...SCENARIO.slice(2)]; // tBONK before tJUP
+    expect(run(testSnapshot(swapped), policy).breaches).toEqual(base.breaches);
+  });
+
   it("equally valued volatile holdings are tie-broken the same way in every order", () => {
     // tJUP 5,000 = $10,000 and tBONK 500,000,000 = $10,000.
     const holdings = [

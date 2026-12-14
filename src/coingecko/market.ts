@@ -57,6 +57,7 @@ export async function fetchMarket(
         market.risk.set(mint, risk);
         return [
           risk.gtScore === null ? `no gt_score for ${mint}` : "",
+          risk.holdersCount === null ? `no holders count for ${mint}` : "",
           risk.mintAuthority === "unknown" ? `mint authority unknown for ${mint}` : "",
           risk.freezeAuthority === "unknown" ? `freeze authority unknown for ${mint}` : "",
         ];
