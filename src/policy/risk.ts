@@ -17,8 +17,8 @@ export function concentrationBreaches(snapshot: Snapshot, policy: Policy): Breac
   const { total, complete } = totalMicroUsd(snapshot.holdings);
   if (!complete || total === 0n) return [];
   return heldTokens(snapshot.holdings).flatMap((rows): Breach[] => {
-    const { symbol, mint } = rows[0] ?? { symbol: "", mint: "" };
-    if (policy.stablecoins.includes(symbol)) return [];
+    const { symbol, mint, priceMint } = rows[0] ?? { symbol: "", mint: "", priceMint: "" };
+    if (policy.stablecoins.includes(symbol) || policy.ownTokens.includes(priceMint)) return [];
     const value = sumValues(rows);
     // Exact: compared before rounding, so 50.009% is over a 5000 bps cap.
     if (value * BPS <= policy.maxTokenShareBps * total) return [];
@@ -62,7 +62,9 @@ function riskReasons(snapshot: Snapshot, policy: Policy, priceMint: string): Ris
   const reasons: RiskReason[] = [];
   if (!trusted && policy.blockFreezeAuthority && risk.freezeAuthority === "yes")
     reasons.push("freeze_authority");
-  if (!trusted && risk.mintAuthority === "yes") reasons.push("mint_authority");
+  // The DAO usually holds its own token's mint authority: expected, not a risk.
+  const own = policy.ownTokens.includes(priceMint);
+  if (!trusted && !own && risk.mintAuthority === "yes") reasons.push("mint_authority");
   if (risk.gtScore !== null && compareDecimal(risk.gtScore, policy.minGtScore) < 0)
     reasons.push("low_gt_score");
   return reasons;
@@ -87,6 +89,8 @@ export function timeLockBreaches(timeLock: TimeLock, policy: Policy): Breach[] {
  */
 function poolShareBreach(snapshot: Snapshot, policy: Policy, rows: ValuedHolding[]): Breach | null {
   const { symbol, mint, priceMint } = rows[0] ?? { symbol: "", mint: "", priceMint: "" };
+  // A DAO is normally the biggest holder of its own token's pool.
+  if (policy.ownTokens.includes(priceMint)) return null;
   const liquidity = snapshot.market.liquidity.get(priceMint);
   if (!liquidity?.topPoolReserveUsd || rows.some((h) => h.valueMicroUsd === null)) return null;
   const holdingMicroUsd = sumValues(rows);

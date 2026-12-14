@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { PublicKey } from "@solana/web3.js";
 import { parseDecimal } from "../money/index.ts";
+import { SOL } from "../treasury/balances.ts";
 import type { Policy } from "./types.ts";
 
 type Obj = Record<string, unknown>;
@@ -21,6 +22,7 @@ const KEYS: (keyof Policy)[] = [
   "maxPoolShareBps",
   "blockFreezeAuthority",
   "trustedIssuers",
+  "ownTokens",
   "maxDataAgeSeconds",
   "minTimeLockSeconds",
 ];
@@ -54,12 +56,30 @@ export function parsePolicy(input: unknown): Policy {
     minGtScore: decimal(raw.minGtScore, "policy.minGtScore"),
     maxPoolShareBps: positiveBps(raw.maxPoolShareBps, "policy.maxPoolShareBps"),
     blockFreezeAuthority: boolean(raw.blockFreezeAuthority, "policy.blockFreezeAuthority"),
-    trustedIssuers: strings(raw.trustedIssuers, "policy.trustedIssuers").map((mint, i) =>
-      isAddress(mint) ? mint : fail(`policy.trustedIssuers[${i}]`, "not a mint address"),
-    ),
+    trustedIssuers: mints(raw.trustedIssuers, "policy.trustedIssuers"),
+    ownTokens: ownTokens(raw.ownTokens),
     maxDataAgeSeconds: integer(raw.maxDataAgeSeconds, "policy.maxDataAgeSeconds", 1),
     minTimeLockSeconds: integer(raw.minTimeLockSeconds, "policy.minTimeLockSeconds", 0),
   };
+}
+
+/** Unique mainnet mint addresses. */
+function mints(value: unknown, path: string): string[] {
+  const list = strings(value, path);
+  list.forEach((mint, i) => {
+    if (!isAddress(mint)) fail(`${path}[${i}]`, "not a mint address");
+    if (list.indexOf(mint) !== i) fail(`${path}[${i}]`, `duplicate "${mint}"`);
+  });
+  return list;
+}
+
+/** Wrapped SOL is never a DAO's own token: listing it would silence SOL's alerts. */
+function ownTokens(value: unknown): string[] {
+  const list = mints(value, "policy.ownTokens");
+  list.forEach((mint, i) => {
+    if (mint === SOL.priceMint) fail(`policy.ownTokens[${i}]`, "SOL is not a DAO's own token");
+  });
+  return list;
 }
 
 /** Exact check: base58 that decodes to 32 bytes. */
