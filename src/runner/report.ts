@@ -44,6 +44,37 @@ export type ReportInput = {
   links: Links;
 };
 
+/**
+ * Each policy vault's total, and each holding's share of its vault in whole basis points (bigint,
+ * rounded down). Unpriced holdings count as nothing and get a null share.
+ */
+export function vaultSummary(
+  holdings: { vaultIndex: number; valueMicroUsd: bigint | null }[],
+  names: Record<string, number>,
+): { vaults: NonNullable<RunReport["vaults"]>; shares: (string | null)[] } {
+  const totals = new Map<number, bigint>();
+  const priced = new Set<number>();
+  const unpriced = new Set<number>();
+  for (const h of holdings) {
+    totals.set(h.vaultIndex, (totals.get(h.vaultIndex) ?? 0n) + (h.valueMicroUsd ?? 0n));
+    (h.valueMicroUsd === null ? unpriced : priced).add(h.vaultIndex);
+  }
+  // A vault holding only unpriced tokens is not "$0.00": that would read as empty.
+  const vaultTotal = (index: number) =>
+    unpriced.has(index) && !priced.has(index)
+      ? "no price"
+      : formatMicroUsd(totals.get(index) ?? 0n);
+  const vaults = Object.entries(names)
+    .toSorted((a, b) => a[1] - b[1])
+    .map(([name, index]) => ({ index, name, totalUsd: vaultTotal(index) }));
+  const shares = holdings.map((h) => {
+    const total = totals.get(h.vaultIndex) ?? 0n;
+    if (h.valueMicroUsd === null || total === 0n) return h.valueMicroUsd === null ? null : "0";
+    return ((h.valueMicroUsd * 10_000n) / total).toString();
+  });
+  return { vaults, shares };
+}
+
 export function buildRunReport(input: ReportInput): RunReport {
   const { snapshot, plan, policy } = input;
   const { issues, facts, summary } = buildIssues({
@@ -53,19 +84,22 @@ export function buildRunReport(input: ReportInput): RunReport {
     input: input.agentInput ?? null,
     explanation: input.result?.explanation ?? null,
   });
+  const { vaults, shares } = vaultSummary(snapshot.holdings, policy.vaults);
   return {
     issues,
     facts,
     summary,
+    vaults,
     generatedAt: input.generatedAt,
     cluster: "devnet",
     multisigLabel: input.multisigLabel,
-    holdings: snapshot.holdings.map((h) => ({
+    holdings: snapshot.holdings.map((h, i) => ({
       vault: h.vaultIndex,
       symbol: h.symbol,
       standsFor: input.standsFor.get(h.symbol) ?? h.symbol,
       amount: formatUnits(h.amount, h.decimals),
       valueUsd: h.valueMicroUsd === null ? null : formatMicroUsd(h.valueMicroUsd),
+      shareBps: shares[i] ?? null,
     })),
     breaches: plan.breaches.map((b) => ({
       kind: b.kind,
@@ -143,7 +177,7 @@ function actionRow(a: ActResult, policy: Pick<Policy, "vaults">, links: Links) {
     case "already_proposed":
       return {
         index: `#${a.index}`,
-        status: "already proposed",
+        status: STATUS.alreadyProposed,
         url: links.proposal(a.index),
         summary,
       };

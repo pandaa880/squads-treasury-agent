@@ -5,6 +5,7 @@
  */
 import { type Sentence, seriousFindings, type Tone } from "./issues.ts";
 import { esc } from "./escape.ts";
+import { safeHttpsUrl } from "./url.ts";
 import type { ReportFact, ReportIssue, RunReport } from "./types.ts";
 
 const MUTED = "text-zinc-600 dark:text-zinc-400";
@@ -161,3 +162,66 @@ export const FACT_SCRIPT = `<script type="module">
   }
 })();
 </script>`;
+
+const VAULT_LABEL: Record<string, string> = {
+  operating: "Operating vault",
+  reserve: "Reserve vault",
+};
+
+/** One card per vault: its total, then each token held with its share of the vault (zero rows hidden). */
+export function vaultsHtml(report: RunReport, vaults: NonNullable<RunReport["vaults"]>): string {
+  const cards = vaults
+    .map((v) => {
+      const rows = report.holdings.filter((h) => h.vault === v.index && !isZero(h.amount));
+      const name = Object.hasOwn(VAULT_LABEL, v.name)
+        ? VAULT_LABEL[v.name]!
+        : `${esc(v.name)} vault`;
+      const body =
+        rows.length === 0
+          ? `<p class="mt-3 text-sm ${MUTED}">Empty</p>`
+          : `<ul class="mt-3 space-y-3">${rows.map(holdingRowHtml).join("")}</ul>`;
+      return `<section class="rounded-xl border border-zinc-200 bg-white p-4 sm:p-5 dark:border-zinc-800 dark:bg-zinc-900" aria-label="${name}">
+  <div class="flex items-baseline justify-between gap-3"><h3 class="font-semibold text-zinc-950 dark:text-white">${name}</h3><p class="text-lg font-semibold tabular-nums">${esc(v.totalUsd)}</p></div>
+  ${body}
+</section>`;
+    })
+    .join("\n");
+  return `<div class="grid gap-4 sm:grid-cols-2">${cards}</div>`;
+}
+
+function holdingRowHtml(h: RunReport["holdings"][number]): string {
+  const value = h.valueUsd === null ? "no price" : esc(h.valueUsd);
+  const stands =
+    h.standsFor === h.symbol ? "" : ` <span class="text-xs ${MUTED}">(${esc(h.standsFor)})</span>`;
+  const share =
+    h.shareBps === undefined || h.shareBps === null
+      ? ""
+      : `<progress class="mt-1.5 block h-1 w-full appearance-none overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800 [&::-webkit-progress-bar]:bg-transparent [&::-webkit-progress-value]:bg-sky-600 [&::-moz-progress-bar]:bg-sky-600" value="${esc(h.shareBps)}" max="10000" aria-label="${esc(h.symbol)} share of vault"></progress>`;
+  return `<li>
+    <div class="flex items-baseline justify-between gap-3 text-sm"><span><span class="font-medium">${esc(h.symbol)}</span>${stands} <span class="tabular-nums ${MUTED}">${esc(h.amount)}</span></span><span class="tabular-nums">${value}</span></div>
+    ${share}
+  </li>`;
+}
+
+function isZero(amount: string): boolean {
+  return /^[0,.]+$/.test(amount);
+}
+
+/** Proposals with a number get a "Review #N" button (https only); other rows are plain text. */
+export function proposalCardsHtml(proposals: RunReport["proposals"]): string {
+  if (proposals.length === 0) return `<p class="text-sm ${MUTED}">Nothing proposed this run.</p>`;
+  const rows = proposals
+    .map((p) => {
+      const n = /^#?(\d+)$/.exec(p.index)?.[1];
+      const label = n ? `Review #${n}` : "View transaction";
+      const button = safeHttpsUrl(p.url)
+        ? `<a class="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300" href="${esc(p.url)}" rel="noopener noreferrer">${label}</a>`
+        : "";
+      return `<li class="flex flex-wrap items-center justify-between gap-3 py-3">
+    <div class="min-w-0"><p class="text-xs font-medium uppercase tracking-wide ${MUTED}">${esc(p.status)}${n ? ` · #${n}` : ""}</p><p class="${TEXT}">${esc(p.summary)}</p></div>
+    ${button}
+  </li>`;
+    })
+    .join("\n");
+  return `<ul class="divide-y divide-zinc-200 dark:divide-zinc-800">${rows}</ul>`;
+}

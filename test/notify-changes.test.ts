@@ -83,10 +83,13 @@ describe("changes", () => {
     expect(changes(previous, current).notify).toBe(false);
   });
 
-  it.each(Object.values(STATUS))("notifies on an action with status %j", (status) => {
-    const previous = report();
-    expect(changes(previous, report({ proposals: [row(status)] })).notify).toBe(true);
-  });
+  it.each([STATUS.proposed, STATUS.spent, STATUS.failed])(
+    "notifies on an action with status %j",
+    (status) => {
+      const previous = report();
+      expect(changes(previous, report({ proposals: [row(status)] })).notify).toBe(true);
+    },
+  );
 
   it("notifies on a new critical or high review finding", () => {
     const previous = report({ reviewFindings: [finding("#1", "high")] });

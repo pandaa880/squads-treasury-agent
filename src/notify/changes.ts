@@ -8,7 +8,8 @@ import { type RunReport, STATUS } from "../report/types.ts";
 export type Changes = { notify: boolean; added: string[]; resolved: string[] };
 
 /** Rows that mean the agent did something this run (proposal, spend or a failed attempt). */
-const ACTION_STATUSES = new Set<string>(Object.values(STATUS));
+// "already proposed" is not an action this run: a quiet rerun must stay quiet.
+const ACTION_STATUSES = new Set<string>([STATUS.proposed, STATUS.spent, STATUS.failed]);
 const SERIOUS = new Set(["critical", "high"]);
 
 export function changes(

@@ -103,8 +103,7 @@ function counts(issues: Line[]): string {
 
 function changeLines(changes: Changes | undefined, issues: Line[]): string {
   if (!changes) return "";
-  const name = (key: string) =>
-    issues.find((i) => i.key === key)?.headline ?? (key.split(":")[0] ?? key).replaceAll("_", " ");
+  const name = (key: string) => issues.find((i) => i.key === key)?.headline ?? kindLabel(key);
   return [
     changes.added.length > 0 ? `New: ${changes.added.map(name).join(", ")}` : "",
     changes.resolved.length > 0 ? `Resolved: ${changes.resolved.map(name).join(", ")}` : "",
@@ -112,6 +111,23 @@ function changeLines(changes: Changes | undefined, issues: Line[]): string {
     .filter(Boolean)
     .map((l) => line(l))
     .join("\n");
+}
+
+/** Card names for issues that are gone from this run (a resolved issue has no card to look up). */
+const KIND_LABELS: Record<string, string> = {
+  operating_runway: "Runway",
+  operating_volatility: "Price exposure",
+  concentration: "Concentration",
+  risky_token: "Token risk",
+  thin_liquidity: "Pool share",
+  weak_time_lock: "Time lock",
+  stale_data: "Stale data",
+  missing_data: "Missing data",
+};
+
+function kindLabel(key: string): string {
+  const kind = key.split(":")[0] ?? key;
+  return Object.hasOwn(KIND_LABELS, kind) ? KIND_LABELS[kind]! : kind.replaceAll("_", " ");
 }
 
 /** A pending proposal the review flags critical or high comes before the issues. */
