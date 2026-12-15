@@ -3,7 +3,8 @@
  * figure in focus, and the facts list. Every string from the report is escaped; class names are
  * literals (Tailwind scans this file); the inline script only copies text between DOM nodes.
  */
-import { type Sentence, seriousFindings, type Tone } from "./issues.ts";
+import type { Sentence, Tone } from "./issues.ts";
+import { type RiskyProposal, riskyCounts, riskyProposals } from "./review-cards.ts";
 import { esc } from "./escape.ts";
 import { safeHttpsUrl } from "./url.ts";
 import type { ReportFact, ReportIssue, RunReport } from "./types.ts";
@@ -51,12 +52,59 @@ export function verdictHtml(report: RunReport, issues: ReportIssue[]): string {
     n("fix") > 0 ? `${n("fix")} for members to fix` : "",
     n("watch") > 0 ? `${n("watch")} to watch` : "",
   ].filter(Boolean);
-  const serious = seriousFindings(report).length;
-  if (serious > 0)
-    parts.unshift(`${serious} pending proposal${serious === 1 ? "" : "s"} to check first`);
-  const title = issues.length + serious > 0 ? "needs attention" : "is within policy";
+  const risky = riskyCounts(riskyProposals(report.reviewFindings));
+  parts.unshift(...risky);
+  const title = issues.length + risky.length > 0 ? "needs attention" : "is within policy";
   return `<h1 class="mt-3 text-2xl/8 font-semibold tracking-tight text-balance wrap-anywhere text-zinc-950 sm:text-3xl/9 dark:text-white">${esc(report.multisigLabel)} ${title}</h1>
   ${parts.length > 0 ? `<p class="mt-2 text-base ${MUTED}">${esc(parts.join(" · "))}</p>` : ""}`;
+}
+
+const SEVERITY_TEXT: Record<RiskyProposal["severity"], string> = {
+  critical: "text-red-700 dark:text-red-400",
+  high: "text-amber-700 dark:text-amber-400",
+  medium: "text-zinc-600 dark:text-zinc-400",
+};
+
+const VERDICT_TAG: Record<RiskyProposal["severity"], string> = {
+  critical:
+    "border-red-300 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200",
+  high: "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200",
+  medium: "border-zinc-300 text-zinc-700 dark:border-zinc-700 dark:text-zinc-300",
+};
+
+/** One card per flagged pending proposal: what it does, how close it is to executing, why, and a link. */
+export function riskyCardsHtml(groups: RiskyProposal[]): string {
+  return groups
+    .map((g, i) => {
+      const n = g.index.replace(/^#/, "");
+      const stop = g.verdict === "Do not approve";
+      const findings = g.findings
+        .map(
+          (f) => `<li class="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-3 py-2">
+      <span class="font-mono text-xs/6 font-medium uppercase ${SEVERITY_TEXT[f.severity]}">${f.severity}</span>
+      <span class="${TEXT}">${esc(f.message)}</span>
+    </li>`,
+        )
+        .join("\n");
+      const stage = g.stage
+        ? `<p class="mt-2 flex items-center gap-2 text-sm"><span class="inline-flex gap-1" aria-hidden="true"><span class="h-1.5 w-5 rounded-full ${stop ? "bg-red-600" : "bg-amber-500"}"></span><span class="h-1.5 w-5 rounded-full bg-zinc-300 dark:bg-zinc-700"></span></span><span class="font-medium text-zinc-950 dark:text-white">${esc(g.stage)}</span></p>`
+        : "";
+      const button = safeHttpsUrl(g.url)
+        ? `<a class="mt-3 inline-flex min-h-11 items-center rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300" href="${esc(g.url)}" rel="noopener noreferrer">Review #${esc(n)}</a>`
+        : "";
+      return `<li data-risky-proposal class="rounded-xl border bg-white p-4 shadow-xs sm:p-5 dark:bg-zinc-900 ${stop ? "border-red-300 shadow-[inset_3px_0_0_var(--color-red-600)] dark:border-red-900" : "border-amber-300 shadow-[inset_3px_0_0_var(--color-amber-500)] dark:border-amber-900"} motion-safe:animate-rise ${DELAY[Math.min(i, DELAY.length - 1)]}">
+  <div class="flex flex-wrap items-center gap-2">
+    <h3 class="text-base/6 font-semibold text-zinc-950 dark:text-white ${TEXT}">#${esc(n)} · ${esc(g.title)}</h3>
+    <span class="ml-auto inline-flex rounded-full border px-2 text-xs/5 font-medium ${VERDICT_TAG[g.severity]}">${esc(g.verdict)}</span>
+  </div>
+  ${stage}
+  <ul class="mt-2 divide-y divide-zinc-200 text-[0.95rem]/6 dark:divide-zinc-800">
+    ${findings}
+  </ul>
+  ${button}
+</li>`;
+    })
+    .join("\n");
 }
 
 export function issuesHtml(issues: ReportIssue[], facts: ReportFact[]): string {

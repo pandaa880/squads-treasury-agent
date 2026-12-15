@@ -128,6 +128,7 @@ export function buildRunReport(input: ReportInput): RunReport {
         severity: f.severity,
         rule: f.kind,
         message: f.message,
+        url: input.links.proposal(f.proposalIndex),
       })),
     ),
   };

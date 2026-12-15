@@ -4,6 +4,8 @@
  * Without TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID the message goes to stdout instead.
  */
 import { redactSecrets } from "../redact.ts";
+import { riskyProposals } from "../report/review-cards.ts";
+import type { RunReport } from "../report/types.ts";
 
 /** Telegram's limit is 4096 characters; keep a margin for the truncation note. */
 export const MAX_MESSAGE_CHARS = 4000;
@@ -50,14 +52,24 @@ const MAX_REVIEW_BUTTONS = 4;
 
 /** Tap buttons under the message: "Review #N" per proposal, then the full report. https only. */
 export function messageButtons(
-  report: { proposals: { index: string; url: string }[] },
+  report: Pick<RunReport, "proposals" | "reviewFindings">,
   reportUrl?: string,
 ): Button[][] {
-  const review = report.proposals
-    .map((p) => ({ n: p.index.replace(/^#/, ""), url: p.url }))
-    .filter((p) => /^\d+$/.test(p.n) && isHttps(p.url))
+  // Flagged proposals first: the one to stop matters more than the one to approve.
+  const flagged = riskyProposals(report.reviewFindings).map((g) => ({
+    index: g.index,
+    url: g.url,
+  }));
+  // First usable link per proposal number. An entry without an https link doesn't claim its
+  // number, so a later row for the same proposal can still supply one.
+  const byNumber = new Map<string, string>();
+  for (const p of [...flagged, ...report.proposals]) {
+    const n = p.index.replace(/^#/, "");
+    if (/^\d+$/.test(n) && isHttps(p.url) && !byNumber.has(n)) byNumber.set(n, p.url);
+  }
+  const review = [...byNumber]
     .slice(0, MAX_REVIEW_BUTTONS)
-    .map((p) => ({ text: `Review #${p.n}`, url: p.url }));
+    .map(([n, url]) => ({ text: `Review #${n}`, url }));
   const rows: Button[][] = [];
   for (let i = 0; i < review.length; i += 2) rows.push(review.slice(i, i + 2));
   if (reportUrl && isHttps(reportUrl)) rows.push([{ text: "Open full report", url: reportUrl }]);
