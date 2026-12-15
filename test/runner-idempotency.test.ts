@@ -74,9 +74,24 @@ describe("coverage tolerance (default 5%)", () => {
 
   it("96% covers; below that only the shortfall is left to propose", () => {
     const counted = { counted: [1n], ignored: [] };
-    expect(coverage(t, open(960_000n))).toEqual({ covered: 1n, ...counted, shortfall: 0n });
-    expect(coverage(t, open(940_000n))).toEqual({ covered: null, ...counted, shortfall: 60_000n });
-    expect(coverage(t, open(1n))).toEqual({ covered: null, ...counted, shortfall: 999_999n });
+    expect(coverage(t, open(960_000n))).toEqual({
+      covered: 1n,
+      coveredAmount: 960_000n,
+      ...counted,
+      shortfall: 0n,
+    });
+    expect(coverage(t, open(940_000n))).toEqual({
+      covered: null,
+      coveredAmount: 0n,
+      ...counted,
+      shortfall: 60_000n,
+    });
+    expect(coverage(t, open(1n))).toEqual({
+      covered: null,
+      coveredAmount: 0n,
+      ...counted,
+      shortfall: 999_999n,
+    });
   });
 
   it("adds up several open proposals, so a price move between runs never doubles the move", () => {
@@ -175,6 +190,7 @@ describe("readOpenProposals + coverage", () => {
     expect(open[0]!.clean).toBe(false);
     expect(coverage(plan(0, 1), open)).toEqual({
       covered: null,
+      coveredAmount: 0n,
       counted: [],
       ignored: [1n],
       shortfall: AMOUNT,

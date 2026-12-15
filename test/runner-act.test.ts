@@ -136,6 +136,16 @@ describe("act", () => {
     expect(sender.propose).not.toHaveBeenCalled();
   });
 
+  it("reports the covering proposal's own amount, not today's re-computed plan", async () => {
+    // Price moved: the plan now wants 1,000 tUSDC, the open proposal moves 973 (within tolerance).
+    const open = [cover(27n, runway, 973_000_000n)];
+    const { result } = run({ open, limit: null, plan: plan([runway]) });
+    const [r] = await result;
+    expect(r).toMatchObject({ kind: "already_proposed", index: 27n });
+    expect(r!.transfer.amount).toBe(973_000_000n);
+    expect(r!.transfer.valueMicroUsd).toBe(973_000_000n);
+  });
+
   it("proposes only the shortfall past a partial proposal, and ignores an unclean one", async () => {
     const open = [cover(2n, volatility, 1n), cover(3n, volatility, volatility.amount, false)];
     const { sender, result } = run({ open, limit: null, plan: plan([volatility]) });

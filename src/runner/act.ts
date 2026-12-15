@@ -25,7 +25,7 @@ export type RouteReason = ProposalReason | "model_review";
 
 /**
  * `transfer`: what this run moves or proposes (the shortfall when open proposals already cover part
- * of the plan). `counted`: those open proposals. `ignored`: open proposals bundled with anything else.
+ * of the plan; for `already_proposed`, what the covering proposal moves). `counted`: those open proposals. `ignored`: open proposals bundled with anything else.
  */
 export type ActResult = {
   transfer: Transfer;
@@ -124,9 +124,18 @@ async function actOne(planned: Transfer, args: ActArgs): Promise<ActResult> {
       error,
     };
   }
-  const { covered, counted, ignored, shortfall } = coverage(planned, args.open);
+  const { covered, coveredAmount, counted, ignored, shortfall } = coverage(planned, args.open);
+  // The row shows what proposal #covered actually moves on-chain, valued at today's price, so the
+  // page and Squads agree even after prices move within the cover tolerance.
   if (covered !== null)
-    return { transfer: planned, key, counted, ignored, kind: "already_proposed", index: covered };
+    return {
+      transfer: partOf(planned, coveredAmount),
+      key,
+      counted,
+      ignored,
+      kind: "already_proposed",
+      index: covered,
+    };
   const transfer = shortfall === planned.amount ? planned : partOf(planned, shortfall);
   const base = { transfer, key, counted, ignored };
   const decision: { route: "spending_limit" } | { route: "proposal"; reason: RouteReason } =
