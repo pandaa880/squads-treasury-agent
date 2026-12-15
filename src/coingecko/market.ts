@@ -47,7 +47,7 @@ export async function fetchMarket(
       const ids = mints.map(encodeURIComponent).join(",");
       const fetched = await client.get(`/onchain/simple/networks/${NETWORK}/token_price/${ids}`);
       market.prices = parseTokenPrices(fetched, mints);
-      return market.prices.missing.map((mint) => `no usable price for ${mint}`);
+      return [];
     }),
   ];
   for (const mint of mints) {
@@ -71,8 +71,28 @@ export async function fetchMarket(
       }),
     );
   }
-  market.problems = (await Promise.all(tasks)).flat().filter((p) => p !== "");
+  const callProblems = (await Promise.all(tasks)).flat();
+  if (market.prices) fillMissingPrices(market.prices, market.liquidity);
+  const priceProblems = (market.prices?.missing ?? []).map((mint) => `no usable price for ${mint}`);
+  market.problems = [...priceProblems, ...callProblems].filter((p) => p !== "");
   return market;
+}
+
+/**
+ * The batch `token_price` call sometimes returns null for a mint the token endpoint still prices
+ * (seen for USDC on 2026-12-14). Use that `price_usd`, cited with the token endpoint's own source
+ * (already fetched for liquidity, so no extra call; its age is checked with the other sources).
+ */
+function fillMissingPrices(prices: PriceResult, liquidity: Map<string, TokenLiquidity>): void {
+  const still: string[] = [];
+  for (const mint of prices.missing) {
+    const token = liquidity.get(mint);
+    if (token?.priceUsd) {
+      prices.prices.set(mint, token.priceUsd);
+      prices.fallbacks.set(mint, token.source);
+    } else still.push(mint);
+  }
+  prices.missing = still;
 }
 
 /** Runs one call; a failure becomes a problem instead of a throw. */

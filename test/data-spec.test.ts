@@ -357,6 +357,7 @@ const marketWith = (
         prices: new Map(Object.entries(prices)),
         missing: [],
         source: { endpoint: "/p", fetchedAt: FETCHED_AT },
+        fallbacks: new Map(),
       }
     : null,
   risk: new Map(),

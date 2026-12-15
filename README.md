@@ -89,7 +89,8 @@ flowchart LR
 - **Endpoints** (onchain API, GeckoTerminal data): `/onchain/simple/networks/solana/token_price/{addresses}`
   for prices, `/onchain/networks/solana/tokens/{address}/info` for risk data (GT score, mint and
   freeze authority, holders), and `/onchain/networks/solana/tokens/{address}?include=top_pools` for
-  pool liquidity.
+  pool liquidity. When the batch price call has no price for a token, its `price_usd` from that
+  token endpoint is used instead, cited with that endpoint.
 - **Fail closed:** every response is checked for freshness; stale or missing data blocks transfers.
 - **Exact numbers:** prices are parsed as decimal strings, never floats; amounts are integer base
   units. Responses are validated against a subset of CoinGecko's OpenAPI spec in tests (drift checks).

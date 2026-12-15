@@ -76,6 +76,7 @@ export function testMarket(
       prices: new Map(Object.entries(prices).map(([s, p]) => [TOKENS[s as Sym].priceMint, p])),
       missing: [],
       source: source("/token_price"),
+      fallbacks: new Map(),
     },
     risk: new Map(),
     liquidity: new Map(),
@@ -96,6 +97,7 @@ export function testMarket(
       topPoolReserveUsd:
         options.topPoolUsd?.[symbol] === undefined ? "1000000000" : options.topPoolUsd[symbol],
       totalReserveUsd: null,
+      priceUsd: null,
       source: source(`/tokens/${symbol}?include=top_pools`),
     };
     market.risk.set(priceMint, risk);

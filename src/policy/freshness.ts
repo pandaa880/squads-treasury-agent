@@ -60,7 +60,7 @@ function allSources(snapshot: Snapshot, timeLock: TimeLock): Source[] {
   const { prices, risk, liquidity } = snapshot.market;
   const sources = [
     balancesSource(snapshot),
-    ...(prices ? [prices.source] : []),
+    ...(prices ? [prices.source, ...prices.fallbacks.values()] : []),
     ...[...risk.values()].map((r) => r.source),
     ...[...liquidity.values()].map((l) => l.source),
     timeLock.source,
