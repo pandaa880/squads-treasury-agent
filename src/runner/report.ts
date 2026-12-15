@@ -26,6 +26,8 @@ export type Links = {
 export type ReportInput = {
   generatedAt: string;
   multisigLabel: string;
+  /** The Squads app page where members vote; see `RunReport.squadsUrl`. */
+  squadsUrl?: string;
   snapshot: Snapshot;
   plan: Plan;
   policy: IssuePolicy;
@@ -91,6 +93,7 @@ export function buildRunReport(input: ReportInput): RunReport {
     summary,
     vaults,
     generatedAt: input.generatedAt,
+    ...(input.squadsUrl ? { squadsUrl: input.squadsUrl } : {}),
     cluster: "devnet",
     multisigLabel: input.multisigLabel,
     holdings: snapshot.holdings.map((h, i) => ({

@@ -42,10 +42,12 @@ export function formatRunMessage(
     .filter(Boolean)
     .join("\n");
   // Rows that get a "Review #N" button skip the URL; every other row keeps its link in the text.
+  // Matched by proposal number: the button may open Squads rather than the row's own link.
   const buttoned = new Set(
     messageButtons(report)
       .flat()
-      .map((b) => b.url),
+      .map((b) => /^Review #(\d+)/.exec(b.text)?.[1])
+      .filter((n): n is string => n !== undefined),
   );
   const footer = [
     extras.reportUrl ? `Full report: ${safeText(extras.reportUrl, MAX_LINE)}` : "",
@@ -168,7 +170,8 @@ function issueLine(i: Line): string {
 
 function rowLine(p: RunReport["proposals"][number], buttoned: Set<string>): string {
   const ref = p.index === "—" ? "" : ` ${p.index}`;
-  const url = p.url && !buttoned.has(p.url) ? ` ${safeText(p.url, MAX_LINE)}` : "";
+  const n = /^#?(\d+)$/.exec(p.index)?.[1];
+  const url = p.url && !(n && buttoned.has(n)) ? ` ${safeText(p.url, MAX_LINE)}` : "";
   return `${line(`${p.status}${ref}: ${p.summary}`)}${url}`;
 }
 

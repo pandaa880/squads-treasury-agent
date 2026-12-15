@@ -33,6 +33,11 @@ export type RunReport = {
   cluster: "devnet" | "mainnet-beta";
   /** Display text, e.g. "Demo treasury (devnet)". */
   multisigLabel: string;
+  /**
+   * Where members vote: the Squads app's transactions list (it has no per-proposal URL; the app
+   * keeps the selected squad itself). Absent in older reports; used only when https.
+   */
+  squadsUrl?: string;
   holdings: {
     vault: number;
     symbol: string;
