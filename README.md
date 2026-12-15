@@ -12,8 +12,11 @@ Actions · Solana devnet · Long Tail hackathon (CoinGecko × Superteam), AI Age
 ## Why it exists
 
 The largest multisig losses were not broken cryptography. Signers approved what their screen showed
-them: Bybit (Feb 2025, ~$1.5B) and Radiant Capital (Oct 2024, ~$50M) signed transactions whose
-real effect differed from the interface. Between monthly syncs, quieter risks build up too: a token
+them. At Bybit (21 Feb 2025, $1.46B) the Safe multisig signers approved a transaction on a spoofed
+interface that "showed one thing and signed another" ([Guardian][guardian], [Bybit][bybit]). At
+Drift (Apr 2026, $285M) a 2-of-5 multisig with zero timelock was drained after signers pre-signed
+transactions that "appeared routine but carried hidden authorizations" ([TRM][trm],
+[Chainalysis][chainalysis]). Between monthly syncs, quieter risks build up too: a token
 grows to most of the treasury, the operating vault runs low before payroll, a stablecoin wobbles.
 
 The agent is a second pair of eyes that decodes proposals independently and checks the treasury
@@ -105,6 +108,16 @@ flowchart LR
 - **Proposal decoding:** pending vault and config transactions are read and decoded from the chain.
 - **Spending limit:** an on-chain Squads cap, period reset mirrored from the Clock sysvar.
 - **Safety checks:** the devnet genesis hash is verified before any key is loaded.
+
+## What's next
+
+Not built yet; both need mainnet, because Jupiter has no devnet liquidity.
+
+- **Trades sized by a live Jupiter quote.** When the exposure rule wants to sell a token, ask
+  Jupiter for a quote and show the route, expected output and price impact in the proposal. Code
+  shrinks or refuses the trade above a policy cap (for example `maxPriceImpactBps: 100`).
+- **Jupiter swap proposals through Squads.** The agent drafts the swap itself as a Squads vault
+  transaction; members approve and execute it as today.
 
 ## Built with AI
 
@@ -240,3 +253,8 @@ pnpm test && pnpm typecheck && pnpm lint && pnpm fmt:check
 
 Stack: TypeScript on Node 24 (runs `.ts` directly), `@sqds/multisig`, `@solana/web3.js` v1,
 `@solana/spl-token`, vitest, oxlint, oxfmt.
+
+[bybit]: https://www.bybit.com/en/learn/this-week-in-bybit/bybit-security-incident-timeline
+[guardian]: https://guardian.security/blog/bybit-hack-explained-frontend/
+[trm]: https://www.trmlabs.com/resources/blog/north-korean-hackers-attack-drift-protocol-in-285-million-heist
+[chainalysis]: https://www.chainalysis.com/blog/lessons-from-the-drift-hack/
