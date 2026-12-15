@@ -44,6 +44,8 @@ export type OpenProposal = {
  */
 export type Coverage = {
   covered: bigint | null;
+  /** What the covering proposal itself moves (base units); 0 when nothing covers the transfer. */
+  coveredAmount: bigint;
   counted: bigint[];
   ignored: bigint[];
   shortfall: bigint;
@@ -79,6 +81,7 @@ export function coverage(
   const covered = largest && openAmount >= enough ? largest.index : null;
   return {
     covered,
+    coveredAmount: covered === null ? 0n : largest!.amounts.get(key)!,
     counted: clean.map((p) => p.index),
     ignored: touching.filter((p) => !p.clean).map((p) => p.index),
     shortfall: covered === null ? t.amount - openAmount : 0n,
