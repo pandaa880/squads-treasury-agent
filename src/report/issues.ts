@@ -55,13 +55,6 @@ export function rankTone(kind: string, hasProposal: boolean): Tone {
   return kind === "thin_liquidity" ? "watch" : "fix";
 }
 
-/** Pending proposals the review flags critical or high: shown before anything else. */
-export function seriousFindings<T extends { severity: string }>(report: {
-  reviewFindings: T[];
-}): T[] {
-  return report.reviewFindings.filter((f) => f.severity === "critical" || f.severity === "high");
-}
-
 /** Removes `[F3]` markers, for plain-text channels. */
 export function stripCites(text: string): string {
   return text.replaceAll(/\s?\[F\d+\]/g, "");

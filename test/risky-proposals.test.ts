@@ -132,3 +132,85 @@ describe("Telegram message", () => {
     expect(formatRunMessage(withWhy)).toContain("Why (");
   });
 });
+
+describe("review round 1", () => {
+  const padded = (index: string) =>
+    Array.from({ length: 15 }, (_, i) =>
+      finding(index, "critical", "member_added", `${"x".repeat(200)} finding ${i}`, URL18),
+    );
+
+  it("keeps every proposal's warning when an attacker pads it with findings", () => {
+    const text = formatRunMessage(
+      report({
+        reviewFindings: [...padded("#21"), ...padded("#22"), ...padded("#23")],
+        issues: [issue({ tone: "vote" })],
+      }),
+    );
+    for (const n of ["#21", "#22", "#23"]) expect(text).toContain(`Do not approve ${n}`);
+    expect(text).toContain("finding 0");
+    expect(text).toContain("and 12 more");
+    expect(text).toContain("SOL concentration");
+  });
+
+  it("says 1 more flagged proposal, singular", () => {
+    const four = ["#1", "#2", "#3", "#4"].map((n) => finding(n, "high", "large_transfer", "m"));
+    expect(formatRunMessage(report({ reviewFindings: four }))).toContain(
+      "and 1 more flagged proposal (see the report)",
+    );
+  });
+
+  it("escapes finding text and index in the card", () => {
+    const evil = [
+      finding(
+        '#7"><img src=x onerror=alert(1)>',
+        "critical",
+        "member_added",
+        '<img src=x onerror=alert(1)>"',
+        URL18,
+      ),
+    ];
+    const html = renderReport(report({ reviewFindings: evil }));
+    expect(html).not.toContain("<img src=x");
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+  });
+
+  it("renders an old-report card without a button, and Telegram falls back to the proposals url", () => {
+    const old = [{ proposalIndex: "#5", severity: "high", message: "old finding" }];
+    const proposals = [{ index: "#5", status: "proposed", url: URL17, summary: "s" }];
+    const html = renderReport(report({ reviewFindings: old, proposals }));
+    expect(html).toMatch(/data-risky-proposal[^]*old finding/);
+    const texts = messageButtons(report({ reviewFindings: old, proposals })).flat();
+    expect(texts).toContainEqual({ text: "Review #5", url: URL17 });
+  });
+
+  it("dedupes a flagged proposal that is also listed, and caps review buttons", () => {
+    const many = ["#1", "#2", "#3", "#4", "#5", "#6"].map((n) =>
+      finding(n, "high", "large_transfer", "m", `https://example.org/${n.slice(1)}`),
+    );
+    const proposals = [
+      { index: "#6", status: "proposed", url: "https://example.org/6", summary: "s" },
+    ];
+    const review = messageButtons(report({ reviewFindings: many, proposals })).flat();
+    expect(review).toHaveLength(4);
+    expect(new Set(review.map((b) => b.text)).size).toBe(4);
+  });
+
+  it("keeps a javascript: url out of the Telegram buttons", () => {
+    const bad = attack.map((f) => ({ ...f, url: "javascript:alert(1)" }));
+    const urls = messageButtons(report({ reviewFindings: bad }))
+      .flat()
+      .map((b) => b.url);
+    expect(urls.join(" ")).not.toContain("javascript:");
+  });
+
+  it("orders u64 proposal indexes exactly", () => {
+    const big = [
+      finding("#9007199254740992", "high", "large_transfer", "b"),
+      finding("#9007199254740993", "high", "large_transfer", "a"),
+    ];
+    expect(riskyProposals(big as never).map((g) => g.index)).toEqual([
+      "#9007199254740993",
+      "#9007199254740992",
+    ]);
+  });
+});

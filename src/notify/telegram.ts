@@ -60,12 +60,16 @@ export function messageButtons(
     index: g.index,
     url: g.url,
   }));
-  const seen = new Set<string>();
-  const review = [...flagged, ...report.proposals]
-    .map((p) => ({ n: p.index.replace(/^#/, ""), url: p.url }))
-    .filter((p) => /^\d+$/.test(p.n) && isHttps(p.url) && !seen.has(p.n) && Boolean(seen.add(p.n)))
+  // First usable link per proposal number. An entry without an https link doesn't claim its
+  // number, so a later row for the same proposal can still supply one.
+  const byNumber = new Map<string, string>();
+  for (const p of [...flagged, ...report.proposals]) {
+    const n = p.index.replace(/^#/, "");
+    if (/^\d+$/.test(n) && isHttps(p.url) && !byNumber.has(n)) byNumber.set(n, p.url);
+  }
+  const review = [...byNumber]
     .slice(0, MAX_REVIEW_BUTTONS)
-    .map((p) => ({ text: `Review #${p.n}`, url: p.url }));
+    .map(([n, url]) => ({ text: `Review #${n}`, url }));
   const rows: Button[][] = [];
   for (let i = 0; i < review.length; i += 2) rows.push(review.slice(i, i + 2));
   if (reportUrl && isHttps(reportUrl)) rows.push([{ text: "Open full report", url: reportUrl }]);

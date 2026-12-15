@@ -98,6 +98,11 @@ function titleFor(rules: Set<string>): string {
   return "Needs a close look before approving";
 }
 
+/** Exact for u64 indexes; anything that isn't "#digits" sorts last. */
 function byNumber(a: string, b: string): number {
-  return Number(a.replace(/\D/g, "")) - Number(b.replace(/\D/g, ""));
+  const x = /^#?(\d+)$/.exec(a)?.[1];
+  const y = /^#?(\d+)$/.exec(b)?.[1];
+  if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined);
+  const d = BigInt(x) - BigInt(y);
+  return d > 0n ? 1 : d < 0n ? -1 : 0;
 }

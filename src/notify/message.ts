@@ -14,6 +14,7 @@ export const ATTRIBUTION = "Powered by CoinGecko API";
 const MAX_ISSUES = 5;
 const MAX_ROWS = 6;
 const MAX_RISKY = 3;
+const MAX_FINDINGS_PER_PROPOSAL = 3;
 const MAX_PROBLEMS = 5;
 const MAX_LINE = 280;
 const MAX_WHY = 2;
@@ -141,13 +142,20 @@ function riskyLines(risky: RiskyProposal[]): string {
   const shown = risky.slice(0, MAX_RISKY).map((g) => {
     const stage = g.stage ? ` (${g.stage.toLowerCase()})` : "";
     const mark = g.verdict === "Do not approve" ? "🛑 " : "";
+    // Capped per proposal: an attacker can pad one with instructions, and an over-long message
+    // loses whole blocks from the end (see the length loop above).
+    const hidden = g.findings.length - MAX_FINDINGS_PER_PROPOSAL;
     return [
       line(`${mark}${g.verdict} ${g.index}${stage}`),
-      ...g.findings.map((f) => `  – ${line(f.message)}`),
-    ].join("\n");
+      ...g.findings.slice(0, MAX_FINDINGS_PER_PROPOSAL).map((f) => `  – ${line(f.message)}`),
+      hidden > 0 ? `  – and ${hidden} more (see the report)` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
   });
   const more = risky.length - MAX_RISKY;
-  return [...shown, more > 0 ? `and ${more} more flagged proposals (see the report)` : ""]
+  const noun = more === 1 ? "proposal" : "proposals";
+  return [...shown, more > 0 ? `and ${more} more flagged ${noun} (see the report)` : ""]
     .filter(Boolean)
     .join("\n\n");
 }
