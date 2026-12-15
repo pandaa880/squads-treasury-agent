@@ -133,12 +133,12 @@ describe("Telegram message", () => {
   });
 });
 
-describe("review round 1", () => {
-  const padded = (index: string) =>
-    Array.from({ length: 15 }, (_, i) =>
-      finding(index, "critical", "member_added", `${"x".repeat(200)} finding ${i}`, URL18),
-    );
+const padded = (index: string) =>
+  Array.from({ length: 15 }, (_, i) =>
+    finding(index, "critical", "member_added", `${"x".repeat(200)} finding ${i}`, URL18),
+  );
 
+describe("review round 1", () => {
   it("keeps every proposal's warning when an attacker pads it with findings", () => {
     const text = formatRunMessage(
       report({
