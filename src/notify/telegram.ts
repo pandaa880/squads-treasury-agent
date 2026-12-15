@@ -4,6 +4,8 @@
  * Without TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID the message goes to stdout instead.
  */
 import { redactSecrets } from "../redact.ts";
+import { riskyProposals } from "../report/review-cards.ts";
+import type { RunReport } from "../report/types.ts";
 
 /** Telegram's limit is 4096 characters; keep a margin for the truncation note. */
 export const MAX_MESSAGE_CHARS = 4000;
@@ -50,12 +52,18 @@ const MAX_REVIEW_BUTTONS = 4;
 
 /** Tap buttons under the message: "Review #N" per proposal, then the full report. https only. */
 export function messageButtons(
-  report: { proposals: { index: string; url: string }[] },
+  report: Pick<RunReport, "proposals" | "reviewFindings">,
   reportUrl?: string,
 ): Button[][] {
-  const review = report.proposals
+  // Flagged proposals first: the one to stop matters more than the one to approve.
+  const flagged = riskyProposals(report.reviewFindings).map((g) => ({
+    index: g.index,
+    url: g.url,
+  }));
+  const seen = new Set<string>();
+  const review = [...flagged, ...report.proposals]
     .map((p) => ({ n: p.index.replace(/^#/, ""), url: p.url }))
-    .filter((p) => /^\d+$/.test(p.n) && isHttps(p.url))
+    .filter((p) => /^\d+$/.test(p.n) && isHttps(p.url) && !seen.has(p.n) && Boolean(seen.add(p.n)))
     .slice(0, MAX_REVIEW_BUTTONS)
     .map((p) => ({ text: `Review #${p.n}`, url: p.url }));
   const rows: Button[][] = [];

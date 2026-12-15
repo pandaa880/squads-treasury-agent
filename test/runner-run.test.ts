@@ -215,7 +215,7 @@ describe("formatRunMessage", () => {
     await runAgent(d, { dryRun: false });
     const text = formatRunMessage(written[0]!, { problems: ["x failed"] });
     expect(text.split("\n")[0]).toMatch(/needs attention$/);
-    expect(text).toContain("Do not approve #3: threshold lowered");
+    expect(text).toMatch(/Do not approve #3\n  – threshold lowered/);
     expect(text.indexOf("Do not approve")).toBeLessThan(text.indexOf("Runway:"));
     expect(text).toMatch(
       /Runway: 0\.5 months \(policy wants 3 · \$10,000\.00 of \$60,000\.00\)\. Approve #5\./,

@@ -4,7 +4,8 @@
  * the agent did, problems, why (model summary, citation markers removed), data attribution.
  */
 import type { Changes } from "./changes.ts";
-import { seriousFindings, splitSentences, stripCites } from "../report/issues.ts";
+import { splitSentences, stripCites } from "../report/issues.ts";
+import { type RiskyProposal, riskyCounts, riskyProposals } from "../report/review-cards.ts";
 import type { RunReport } from "../report/types.ts";
 import { safeText } from "../runner/sanitize.ts";
 import { MAX_MESSAGE_CHARS, messageButtons } from "./telegram.ts";
@@ -12,7 +13,7 @@ import { MAX_MESSAGE_CHARS, messageButtons } from "./telegram.ts";
 export const ATTRIBUTION = "Powered by CoinGecko API";
 const MAX_ISSUES = 5;
 const MAX_ROWS = 6;
-const MAX_FINDINGS = 3;
+const MAX_RISKY = 3;
 const MAX_PROBLEMS = 5;
 const MAX_LINE = 280;
 const MAX_WHY = 2;
@@ -32,7 +33,11 @@ export function formatRunMessage(
 ): string {
   const issues: Line[] = report.issues ?? legacyIssues(report);
   const problems = extras.problems ?? [];
-  const head = [verdict(report, issues.length + seriousFindings(report).length), counts(issues)]
+  const risky = riskyProposals(report.reviewFindings);
+  const head = [
+    verdict(report, issues.length + risky.length),
+    [...riskyCounts(risky), counts(issues)].filter(Boolean).join(" · "),
+  ]
     .filter(Boolean)
     .join("\n");
   // Rows that get a "Review #N" button skip the URL; every other row keeps its link in the text.
@@ -50,7 +55,7 @@ export function formatRunMessage(
   // Dropped from the end of this list first when the message is too long; head and footer stay.
   const body = [
     changeLines(extras.changes, issues),
-    findingLines(report),
+    riskyLines(risky),
     block(
       "Problems",
       problems.slice(0, MAX_PROBLEMS).map((p) => line(p)),
@@ -62,7 +67,8 @@ export function formatRunMessage(
       report.proposals.slice(0, MAX_ROWS).map((p) => rowLine(p, buttoned)),
       report.proposals.length - MAX_ROWS,
     ),
-    why(report),
+    // With flagged proposals and no treasury issue to act on, the model only repeats the findings.
+    risky.length > 0 && !issues.some((i) => i.tone !== "watch") ? "" : why(report),
   ];
   const max = extras.maxChars ?? MAX_MESSAGE_CHARS;
   const parts = [head, ...body, footer];
@@ -130,17 +136,20 @@ function kindLabel(key: string): string {
   return Object.hasOwn(KIND_LABELS, kind) ? KIND_LABELS[kind]! : kind.replaceAll("_", " ");
 }
 
-/** A pending proposal the review flags critical or high comes before the issues. */
-function findingLines(report: RunReport): string {
-  const serious = seriousFindings(report);
-  const lines = serious
-    .slice(0, MAX_FINDINGS)
-    .map((f) =>
-      line(
-        `${f.severity === "critical" ? "Do not approve" : "Check"} ${f.proposalIndex}: ${f.message}`,
-      ),
-    );
-  return block("", lines, serious.length - MAX_FINDINGS);
+/** Flagged pending proposals come before the issues: one heading each, every finding under it. */
+function riskyLines(risky: RiskyProposal[]): string {
+  const shown = risky.slice(0, MAX_RISKY).map((g) => {
+    const stage = g.stage ? ` (${g.stage.toLowerCase()})` : "";
+    const mark = g.verdict === "Do not approve" ? "🛑 " : "";
+    return [
+      line(`${mark}${g.verdict} ${g.index}${stage}`),
+      ...g.findings.map((f) => `  – ${line(f.message)}`),
+    ].join("\n");
+  });
+  const more = risky.length - MAX_RISKY;
+  return [...shown, more > 0 ? `and ${more} more flagged proposals (see the report)` : ""]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 function issueLine(i: Line): string {
