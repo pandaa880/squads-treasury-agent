@@ -96,7 +96,12 @@ describe("coverage tolerance (default 5%)", () => {
 
   it("adds up several open proposals, so a price move between runs never doubles the move", () => {
     const both = [...open(600_000n), { ...open(380_000n)[0]!, index: 2n }];
-    expect(coverage(t, both)).toMatchObject({ covered: 1n, counted: [1n, 2n], shortfall: 0n });
+    expect(coverage(t, both)).toMatchObject({
+      covered: 1n,
+      coveredAmount: 600_000n,
+      counted: [1n, 2n],
+      shortfall: 0n,
+    });
   });
 });
 

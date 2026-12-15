@@ -25,7 +25,8 @@ export type RouteReason = ProposalReason | "model_review";
 
 /**
  * `transfer`: what this run moves or proposes (the shortfall when open proposals already cover part
- * of the plan; for `already_proposed`, what the covering proposal moves). `counted`: those open proposals. `ignored`: open proposals bundled with anything else.
+ * of the plan; for `already_proposed`, what the covering proposal moves). `counted`: those open
+ * proposals. `ignored`: open proposals bundled with anything else.
  */
 export type ActResult = {
   transfer: Transfer;
@@ -168,7 +169,7 @@ function errorText(error: unknown): string {
   return redactSecrets(error instanceof Error ? error.message : "unknown error");
 }
 
-/** The part of a planned transfer still to propose; its value scales down (display only, floored). */
+/** A planned transfer resized to `amount`; its value scales with it (display only, floored). */
 function partOf(t: Transfer, amount: bigint): Transfer {
   return { ...t, amount, valueMicroUsd: (t.valueMicroUsd * amount) / t.amount };
 }
