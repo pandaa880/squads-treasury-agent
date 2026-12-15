@@ -109,6 +109,16 @@ flowchart LR
 - **Spending limit:** an on-chain Squads cap, period reset mirrored from the Clock sysvar.
 - **Safety checks:** the devnet genesis hash is verified before any key is loaded.
 
+## What's next
+
+Not built yet; both need mainnet, because Jupiter has no devnet liquidity.
+
+- **Trades sized by a live Jupiter quote.** When the exposure rule wants to sell a token, ask
+  Jupiter for a quote and show the route, expected output and price impact in the proposal. Code
+  shrinks or refuses the trade above a policy cap (for example `maxPriceImpactBps: 100`).
+- **Jupiter swap proposals through Squads.** The agent drafts the swap itself as a Squads vault
+  transaction; members approve and execute it as today.
+
 ## Built with AI
 
 AI coding assistants (Claude Code, with other models for second-opinion reviews) helped write and
