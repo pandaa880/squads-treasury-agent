@@ -13,12 +13,23 @@ import type { Fetched } from "./client.ts";
 /** Where a number came from: cited in alerts (invariant 4). */
 export type Source = { endpoint: string; fetchedAt: string };
 
+/** Several sources as one citation: endpoints joined, the oldest time (conservative for staleness). */
+export function joinSources(sources: Source[]): Source {
+  if (sources.length === 0) throw new Error("joinSources needs at least one source");
+  if (sources.length === 1) return sources[0]!;
+  const fetchedAt = sources.map((s) => s.fetchedAt).toSorted()[0]!;
+  return { endpoint: [...new Set(sources.map((s) => s.endpoint))].join(" + "), fetchedAt };
+}
+
 export type PriceResult = {
   /** Mint address → USD price as an exact decimal string; only valid, positive prices. */
   prices: Map<string, string>;
   /** Requested mints with no usable price (unknown to CoinGecko, zero, or malformed). */
   missing: string[];
+  /** Source of the batch call (`token_price`): cites every price not in `fallbacks`. */
   source: Source;
+  /** Mint → source of a price taken from the token endpoint because the batch call had none. */
+  fallbacks: Map<string, Source>;
 };
 
 /** `'yes'` and `'no'` are the values observed in real responses; anything else is `unknown`. */
@@ -40,6 +51,8 @@ export type TokenLiquidity = {
   topPoolReserveUsd: string | null;
   /** Reserve of this token across all its pools (`total_reserve_in_usd`). */
   totalReserveUsd: string | null;
+  /** The token's own `price_usd`: a positive exact decimal, used only when the batch price is missing. */
+  priceUsd: string | null;
   source: Source;
 };
 
@@ -98,7 +111,7 @@ export function parseTokenPrices(fetched: Fetched, requested: string[]): PriceRe
     if (price === null) missing.push(mint);
     else prices.set(mint, price);
   }
-  return { prices, missing, source: sourceOf(fetched) };
+  return { prices, missing, source: sourceOf(fetched), fallbacks: new Map() };
 }
 
 /** GET /onchain/networks/solana/tokens/{address}/info */
@@ -132,6 +145,8 @@ export function parseTokenLiquidity(fetched: Fetched, mint: string): TokenLiquid
       null,
     ),
     totalReserveUsd: decimalOrNull(attrs.total_reserve_in_usd),
+    // The price values holdings: only trust it from a response about the mint we asked for.
+    priceUsd: attrs.address === mint ? positiveDecimalOrNull(attrs.price_usd) : null,
     source: sourceOf(fetched),
   };
 }

@@ -535,6 +535,10 @@ type Source = { endpoint: string; fetchedAt: string }; // cited in alerts (invar
   - Prices carry up to ~63 fraction digits and `total_reserve_in_usd` up to ~150 characters. The
     money module keeps 40 fraction digits (rounded down) and accepts up to 256 characters.
 - Unknown mints are left out of token_price; the info and token endpoints return 404.
+- token_price can return `null` for a known mint (USDC from 2026-12-14) while the token endpoint
+  still has `price_usd`. `fetchMarket` then uses that price (only from a response whose `address` is
+  the mint), records its source in `PriceResult.fallbacks`, and every citation and the freshness
+  check use that source; the proposal review cites each transfer's own price source.
 - Onchain endpoints can be slow: 17–32 s per call were measured on 2026-12-12 (the same key answered
   `/simple/price` in 0.3 s). Hence the 30 s timeout, one retry and parallel calls.
 

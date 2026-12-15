@@ -7,7 +7,7 @@
 import { checkCitations } from "../agent/citations.ts";
 import { staticExplanation, templateAnswer } from "../agent/run.ts";
 import type { AgentBreach, AgentInput, AgentOption, Fact } from "../agent/types.ts";
-import type { Source } from "../coingecko/parse.ts";
+import { joinSources, type Source } from "../coingecko/parse.ts";
 import { formatBps, formatMicroUsd, formatUnits } from "../money/index.ts";
 import type { Breach, Plan, Policy, Transfer } from "../policy/types.ts";
 import { reviewPolicyFrom } from "../review/policy.ts";
@@ -227,10 +227,7 @@ function quotable(value: string): boolean {
 
 /** One source per fact: the breach's only source, or all of them joined (oldest time = conservative). */
 export function breachSource(sources: Source[], at: string): Source {
-  if (sources.length === 0) return engineSource(at);
-  if (sources.length === 1) return sources[0]!;
-  const fetchedAt = sources.map((s) => s.fetchedAt).toSorted()[0]!;
-  return { endpoint: [...new Set(sources.map((s) => s.endpoint))].join(" + "), fetchedAt };
+  return sources.length === 0 ? engineSource(at) : joinSources(sources);
 }
 
 function engineSource(at: string): Source {

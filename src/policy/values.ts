@@ -8,10 +8,11 @@ export function balancesSource(snapshot: Snapshot): Source {
   return { endpoint: "solana-rpc:vault-balances", fetchedAt: snapshot.takenAt };
 }
 
-/** Sources behind any USD value: the balances and the CoinGecko price call. */
+/** Sources behind any USD value: the balances, the CoinGecko price call and any fallback prices. */
 export function valueSources(snapshot: Snapshot): Source[] {
-  const prices = snapshot.market.prices?.source;
-  return prices ? [prices, balancesSource(snapshot)] : [balancesSource(snapshot)];
+  const prices = snapshot.market.prices;
+  if (!prices) return [balancesSource(snapshot)];
+  return [prices.source, ...prices.fallbacks.values(), balancesSource(snapshot)];
 }
 
 /**
