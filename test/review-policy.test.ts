@@ -71,7 +71,6 @@ describe("pricingFromSnapshot", () => {
       priceUsd: "1",
       priceSource: source,
     });
-    expect(pricing.priceSource).toEqual(source);
     expect(pricing.totalSource).toEqual({ endpoint: "snapshot:treasury_total", fetchedAt: "t0" });
   });
 

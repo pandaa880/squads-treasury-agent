@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { CoinGeckoClient, Fetched } from "../src/coingecko/client.ts";
-import { parseJsonExact } from "../src/coingecko/client.ts";
 import { fetchMarket } from "../src/coingecko/market.ts";
 import { valueSources } from "../src/policy/values.ts";
 import { pricingFromSnapshot } from "../src/review/pricing.ts";
@@ -47,7 +46,7 @@ describe("price fallback: batch price missing, token endpoint has one", () => {
     expect(market.prices?.fallbacks.has(MINTS.JUP)).toBe(false);
   });
 
-  it.each([null, "0", "-1", " 1.0", "abc"])(
+  it.each([null, "0", "-1", " 1.0", "abc", 1])(
     "keeps the mint missing when the token price is %j",
     async (bad) => {
       const market = await fetchMarket(clientWithNullBatchPrice(MINTS.USDC, bad), ALL);
@@ -89,4 +88,43 @@ describe("price fallback: citations", () => {
   });
 });
 
-void parseJsonExact;
+describe("price fallback: guards", () => {
+  it("accepts an exponent form like the batch path does", async () => {
+    const market = await fetchMarket(clientWithNullBatchPrice(MINTS.USDC, "1e0"), ALL);
+    expect(market.prices?.prices.get(MINTS.USDC)).toBe("1e0");
+  });
+
+  it("ignores a token response that is about a different mint", async () => {
+    const client: CoinGeckoClient = {
+      async get(path, query) {
+        const got = await clientWithNullBatchPrice(MINTS.USDC).get(path, query);
+        if (!path.includes(MINTS.USDC) || path.endsWith("/info")) return got;
+        const body = got.body as { data: { attributes: Record<string, unknown> } };
+        body.data.attributes.address = MINTS.JUP;
+        return { ...got, body };
+      },
+    };
+    const market = await fetchMarket(client, ALL);
+    expect(market.prices?.missing).toEqual([MINTS.USDC]);
+  });
+
+  it("a stale fallback price makes the data stale", async () => {
+    const { evaluate } = await import("../src/policy/evaluate.ts");
+    const { testPolicy, TIME_LOCK_OK } = await import("./helpers/policy.ts");
+    const market = await fetchMarket(clientWithNullBatchPrice(MINTS.USDC), ALL);
+    const old = {
+      endpoint: "/onchain/networks/solana/tokens/x",
+      fetchedAt: "2020-01-01T00:00:00.000Z",
+    };
+    market.prices!.fallbacks.set(MINTS.USDC, old);
+    market.liquidity.delete(MINTS.USDC);
+    const snapshot = buildSnapshot([holdWhole(0, "tUSDC", 100n)], market, FETCHED_AT);
+    const plan = evaluate({
+      snapshot,
+      policy: testPolicy(),
+      timeLock: TIME_LOCK_OK,
+      now: new Date(FETCHED_AT),
+    });
+    expect(plan.breaches.some((b) => b.kind === "stale_data")).toBe(true);
+  });
+});

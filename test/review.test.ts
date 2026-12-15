@@ -41,6 +41,7 @@ const DECIMALS = 6;
 const WHOLE = 10n ** BigInt(DECIMALS);
 const SOL = 1_000_000_000n;
 const PRICE_SOURCE = { endpoint: "/onchain/simple/networks/solana/token_price", fetchedAt: "t0" };
+const FALLBACK_SOURCE = { endpoint: "/onchain/networks/solana/tokens/mint1", fetchedAt: "t-1" };
 const someone = () => Keypair.generate().publicKey;
 
 /** Treasury worth $100,000; the test mint costs $1 and SOL $100. */
@@ -55,7 +56,6 @@ function pricing(overrides: Partial<Pricing> = {}): Pricing {
       ],
       ["native", { symbol: "SOL", decimals: 9, priceUsd: "100", priceSource: PRICE_SOURCE }],
     ]),
-    priceSource: PRICE_SOURCE,
     totalSource: { endpoint: "snapshot:treasury_total", fetchedAt: "t0" },
     ...overrides,
   };
@@ -596,6 +596,25 @@ describe("transfer size", () => {
     expect(r.findings[1]!.facts[1]!.source).toEqual(PRICE_SOURCE);
   });
 
+  it("cites the transferred token's own price source (e.g. a fallback price)", async () => {
+    const chain = chainWith();
+    const outsider = someone();
+    chain.setTokenAccount(ata(outsider), { mint, owner: outsider });
+    const p = pricing();
+    p.byMint.set(mint.toBase58(), {
+      ...p.byMint.get(mint.toBase58())!,
+      priceSource: FALLBACK_SOURCE,
+    });
+    const r = await reviewOne(
+      chain,
+      vaultMessage(chain, checkedTo(chain, ata(outsider), 10_004_500_000n)),
+      { withPricing: p },
+    );
+    const facts = r.findings[1]!.facts;
+    expect(facts.find((f) => f.label === "price (tUSDC, USD)")!.source).toEqual(FALLBACK_SOURCE);
+    expect(facts.find((f) => f.label === "transfer value (USD)")!.source).toEqual(FALLBACK_SOURCE);
+  });
+
   it("rates a large transfer between own vaults as info", async () => {
     const chain = chainWith();
     expect(kinds(await reviewOne(chain, ownTransfer(chain, 30_000n * WHOLE)))).toEqual([
@@ -634,6 +653,31 @@ describe("transfer size", () => {
       "total value (USD)": "$12,000.00",
       "share of treasury (bps)": "1200.0",
     });
+  });
+
+  it("cites the sources of the transfers it adds up, not the batch price call alone", async () => {
+    const chain = chainWith();
+    const [a, b] = [someone(), someone()];
+    chain.setTokenAccount(ata(a), { mint, owner: a });
+    chain.setTokenAccount(ata(b), { mint, owner: b });
+    const p = pricing();
+    p.byMint.set(mint.toBase58(), {
+      ...p.byMint.get(mint.toBase58())!,
+      priceSource: FALLBACK_SOURCE,
+    });
+    const r = await reviewOne(
+      chain,
+      vaultMessage(
+        chain,
+        checkedTo(chain, ata(a), 6_000n * WHOLE),
+        checkedTo(chain, ata(b), 6_000n * WHOLE),
+      ),
+      { withPricing: p },
+    );
+    const total = r.findings.find((f) => f.kind === "large_outflow_total")!;
+    expect(total.facts.find((f) => f.label === "total value (USD)")!.source).toEqual(
+      FALLBACK_SOURCE,
+    );
   });
 
   it("still adds up the priced outflows when another outside transfer has no price", async () => {

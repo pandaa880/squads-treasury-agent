@@ -9,6 +9,7 @@ import {
 } from "@solana/spl-token";
 import type { PublicKey } from "@solana/web3.js";
 import * as multisig from "@sqds/multisig";
+import { joinSources } from "../coingecko/parse.ts";
 import { formatMicroUsd } from "../money/index.ts";
 import { decodeVaultInstructions, type VaultAction } from "./decode-vault.ts";
 import { short } from "./format.ts";
@@ -26,7 +27,7 @@ import {
 import type { Pricing } from "./pricing.ts";
 import { type AccountReader, rpcSource } from "./reader.ts";
 import { configFindings } from "./rules-config.ts";
-import { type AllowedVault, BPS, formatBps, vaultFindings } from "./rules-vault.ts";
+import { type AllowedVault, BPS, formatBps, type Outflow, vaultFindings } from "./rules-vault.ts";
 import {
   type Finding,
   type ProposalReview,
@@ -295,20 +296,21 @@ function messageFindings(
 /** Several outside transfers that each stay under the limit but together exceed it. */
 function totalOutflowFinding(
   index: bigint,
-  outflows: (bigint | null)[],
+  outflows: Outflow[],
   shared: Shared,
   txSource: Finding["facts"][number]["source"],
 ): Finding[] {
   const pricing = shared.pricing;
   if (outflows.length < 2 || !pricing || pricing.totalMicroUsd === 0n) return [];
   // Unpriced transfers can't be valued: judge the priced ones alone and say how many were left out.
-  const priced = outflows.filter((v): v is bigint => v !== null);
+  const priced = outflows.filter((o) => o !== null);
   const unpriced = outflows.length - priced.length;
   if (priced.length < 2) return []; // one transfer alone is judged by large_transfer
-  const total = priced.reduce((sum, v) => sum + v, 0n);
+  const total = priced.reduce((sum, o) => sum + o.value, 0n);
   if (total * BPS <= shared.policy.maxSingleTransferBps * pricing.totalMicroUsd) return [];
   const share = formatBps(total, pricing.totalMicroUsd);
-  const source = pricing.priceSource ?? pricing.totalSource;
+  // The total mixes the transfers' prices: cite every source they came from.
+  const source = joinSources(priced.map((o) => o.source));
   return [
     {
       proposalIndex: index,

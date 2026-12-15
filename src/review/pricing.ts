@@ -18,8 +18,8 @@ export type Pricing = {
   /** False when a held token has no price: the total is then too low to compare against. */
   complete: boolean;
   /** Keyed by mint on this cluster ("native" for SOL). */
+  /** Each mint carries its own price source; there is deliberately no single batch-wide one. */
   byMint: Map<string, MintPrice>;
-  priceSource: Source | null;
   totalSource: Source;
 };
 
@@ -43,7 +43,6 @@ export function pricingFromSnapshot(snapshot: Snapshot): Pricing {
     totalMicroUsd: total,
     complete,
     byMint,
-    priceSource: snapshot.market.prices?.source ?? null,
     totalSource: { endpoint: "snapshot:treasury_total", fetchedAt: snapshot.takenAt },
   };
 }

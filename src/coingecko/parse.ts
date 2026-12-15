@@ -13,6 +13,13 @@ import type { Fetched } from "./client.ts";
 /** Where a number came from: cited in alerts (invariant 4). */
 export type Source = { endpoint: string; fetchedAt: string };
 
+/** Several sources as one citation: endpoints joined, the oldest time (conservative for staleness). */
+export function joinSources(sources: Source[]): Source {
+  if (sources.length === 1) return sources[0]!;
+  const fetchedAt = sources.map((s) => s.fetchedAt).toSorted()[0]!;
+  return { endpoint: [...new Set(sources.map((s) => s.endpoint))].join(" + "), fetchedAt };
+}
+
 export type PriceResult = {
   /** Mint address → USD price as an exact decimal string; only valid, positive prices. */
   prices: Map<string, string>;
@@ -137,7 +144,8 @@ export function parseTokenLiquidity(fetched: Fetched, mint: string): TokenLiquid
       null,
     ),
     totalReserveUsd: decimalOrNull(attrs.total_reserve_in_usd),
-    priceUsd: positiveDecimalOrNull(attrs.price_usd),
+    // The price values holdings: only trust it from a response about the mint we asked for.
+    priceUsd: attrs.address === mint ? positiveDecimalOrNull(attrs.price_usd) : null,
     source: sourceOf(fetched),
   };
 }

@@ -49,12 +49,15 @@ export type VaultContext = {
   txSource: Source;
 };
 
-/** Value of each transfer leaving the allowlisted vaults (`null` = unpriced), for the total check. */
-export type VaultReview = { findings: Finding[]; outflows: (bigint | null)[] };
+/** A priced transfer leaving the allowlisted vaults, with the source of its price; `null` = unpriced. */
+export type Outflow = { value: bigint; source: Source } | null;
+
+/** Findings, plus each outside transfer's value for the total check. */
+export type VaultReview = { findings: Finding[]; outflows: Outflow[] };
 
 export function vaultFindings(actions: VaultAction[], ctx: VaultContext): VaultReview {
   const findings: Finding[] = [];
-  const outflows: (bigint | null)[] = [];
+  const outflows: Outflow[] = [];
   for (const action of actions) {
     const result = actionFindings(action, ctx);
     findings.push(...result.findings);
@@ -407,7 +410,12 @@ function transferFindings(t: Transfer, ctx: VaultContext, extra: Finding[]): Vau
     ...(size.finding ? [size.finding] : []),
     ...extra,
   ];
-  return { findings, outflows: toOwnVault ? [] : [size.value] };
+  if (toOwnVault) return { findings, outflows: [] };
+  const source = priceSourceOf(t, ctx);
+  return {
+    findings,
+    outflows: [size.value === null || !source ? null : { value: size.value, source }],
+  };
 }
 
 function destinationFindings(
@@ -475,6 +483,11 @@ function destinationFindings(
   ];
 }
 
+/** Where this transfer's token price came from (batch call or token-endpoint fallback). */
+function priceSourceOf(t: Transfer, ctx: VaultContext): Source | null {
+  return t.mint === null ? null : (ctx.pricing?.byMint.get(t.mint)?.priceSource ?? null);
+}
+
 function sizeFinding(
   t: Transfer,
   ctx: VaultContext,
@@ -507,8 +520,7 @@ function sizeFinding(
   // Exact comparison; the displayed share is rounded down to a tenth of a bps.
   if (value * BPS <= ctx.policy.maxSingleTransferBps * pricing.totalMicroUsd)
     return { finding: null, value };
-  const own = t.mint === null ? null : (pricing.byMint.get(t.mint)?.priceSource ?? null);
-  const priceSource = own ?? pricing.priceSource ?? pricing.totalSource;
+  const priceSource = priceSourceOf(t, ctx) ?? pricing.totalSource;
   const share = formatBps(value, pricing.totalMicroUsd);
   const where = toOwnVault ? " between own vaults" : "";
   return {
