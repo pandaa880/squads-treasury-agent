@@ -128,3 +128,16 @@ describe("price fallback: guards", () => {
     expect(plan.breaches.some((b) => b.kind === "stale_data")).toBe(true);
   });
 });
+
+describe("joinSources", () => {
+  it("joins different endpoints and keeps the oldest time; refuses an empty list", async () => {
+    const { joinSources } = await import("../src/coingecko/parse.ts");
+    const batch = { endpoint: "/token_price", fetchedAt: "2026-12-14T20:00:00.000Z" };
+    const fallback = { endpoint: "/tokens/usdc", fetchedAt: "2026-12-14T19:59:00.000Z" };
+    expect(joinSources([batch, fallback, batch])).toEqual({
+      endpoint: "/token_price + /tokens/usdc",
+      fetchedAt: "2026-12-14T19:59:00.000Z",
+    });
+    expect(() => joinSources([])).toThrow();
+  });
+});

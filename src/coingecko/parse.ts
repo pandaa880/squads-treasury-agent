@@ -15,6 +15,7 @@ export type Source = { endpoint: string; fetchedAt: string };
 
 /** Several sources as one citation: endpoints joined, the oldest time (conservative for staleness). */
 export function joinSources(sources: Source[]): Source {
+  if (sources.length === 0) throw new Error("joinSources needs at least one source");
   if (sources.length === 1) return sources[0]!;
   const fetchedAt = sources.map((s) => s.fetchedAt).toSorted()[0]!;
   return { endpoint: [...new Set(sources.map((s) => s.endpoint))].join(" + "), fetchedAt };

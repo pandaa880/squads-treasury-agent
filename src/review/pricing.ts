@@ -17,8 +17,10 @@ export type Pricing = {
   totalMicroUsd: bigint;
   /** False when a held token has no price: the total is then too low to compare against. */
   complete: boolean;
-  /** Keyed by mint on this cluster ("native" for SOL). */
-  /** Each mint carries its own price source; there is deliberately no single batch-wide one. */
+  /**
+   * Keyed by mint on this cluster ("native" for SOL). Each mint carries its own price source; there
+   * is deliberately no single batch-wide one.
+   */
   byMint: Map<string, MintPrice>;
   totalSource: Source;
 };
