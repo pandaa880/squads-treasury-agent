@@ -63,6 +63,8 @@ export type RunReport = {
     /** The review rule that fired; absent in older reports. */
     rule?: string;
     message: string;
+    /** Link to the proposal; absent in older reports. Renderers use it only when it is https. */
+    url?: string;
   }[];
 };
 

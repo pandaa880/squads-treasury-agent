@@ -5,10 +5,12 @@ import {
   factsHtml,
   issuesHtml,
   proposalCardsHtml,
+  riskyCardsHtml,
   sourceBarHtml,
   vaultsHtml,
   verdictHtml,
 } from "./render-issues.ts";
+import { riskyProposals } from "./review-cards.ts";
 import { type ReportSource, type RunReport, STATUS } from "./types.ts";
 
 /** CoinGecko attribution guide: "Powered by Coingecko API" linking here, close to the data. */
@@ -252,14 +254,14 @@ ${section("proposals", "Proposals", proposalsHtml(report.proposals))}
 /** D7: a pending-proposal warning first, then ranked issues, the model's summary, actions. */
 function redesignedBody(report: RunReport, issues: NonNullable<RunReport["issues"]>): string {
   const facts = report.facts ?? [];
-  const serious = report.reviewFindings.filter((f) => f.severity !== "info");
+  const risky = riskyProposals(report.reviewFindings);
   // A summary that cites no figure repeats what the cards say ("alert only"): leave it out.
   const summary = (report.summary ?? [])
     .filter((s) => s.cites.length > 0)
     .map((s) => esc(s.text.replaceAll(/\s?\[F\d+\]/g, "")))
     .join(" ");
   return `
-${serious.length > 0 ? section("review", "Before you approve anything", findingsHtml(serious)) : ""}
+${risky.length > 0 ? section("review", "Before you approve anything", `<ol class="space-y-4" aria-label="Flagged pending proposals, most dangerous first">\n${riskyCardsHtml(risky)}\n</ol>`) : ""}
 ${issuesHtml(issues, facts)}
 ${issues.length > 0 || facts.length > 0 ? attributionHtml() : ""}
 ${summary ? `<p class="mt-6 max-w-prose text-pretty ${MUTED}">${summary}</p>` : ""}
