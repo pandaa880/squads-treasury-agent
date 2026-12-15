@@ -140,6 +140,7 @@ export function parseRunReport(input: unknown): RunReport {
     generatedAt: asString(r.generatedAt, ".generatedAt"),
     cluster: asEnum(r.cluster, CLUSTERS, ".cluster"),
     multisigLabel: asString(r.multisigLabel, ".multisigLabel"),
+    ...(r.squadsUrl === undefined ? {} : { squadsUrl: asString(r.squadsUrl, ".squadsUrl") }),
     transfersBlocked: asBoolean(r.transfersBlocked, ".transfersBlocked"),
     ...(r.notifyFailed === undefined
       ? {}

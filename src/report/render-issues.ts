@@ -11,6 +11,8 @@ import type { ReportFact, ReportIssue, RunReport } from "./types.ts";
 
 const MUTED = "text-zinc-600 dark:text-zinc-400";
 const TEXT = "wrap-anywhere text-pretty";
+const BUTTON =
+  "inline-flex min-h-11 items-center rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300";
 
 const TONE_LABEL: Record<Tone, string> = {
   blocked: "Paused",
@@ -73,7 +75,21 @@ const VERDICT_TAG: Record<RiskyProposal["severity"], string> = {
 };
 
 /** One card per flagged pending proposal: what it does, how close it is to executing, why, and a link. */
-export function riskyCardsHtml(groups: RiskyProposal[]): string {
+/** "Review #N in Squads" when the report has a Squads link, plus a small on-chain link; else on-chain only. */
+function reviewLinksHtml(n: string, url: string, squadsUrl: string | undefined): string {
+  const squads = squadsUrl && safeHttpsUrl(squadsUrl) ? squadsUrl : null;
+  const chain = safeHttpsUrl(url) ? url : null;
+  if (!squads)
+    return chain
+      ? `<a class="${BUTTON}" href="${esc(chain)}" rel="noopener noreferrer">Review #${esc(n)}</a>`
+      : "";
+  const onChain = chain
+    ? `<a class="text-sm underline underline-offset-2 ${MUTED} hover:text-zinc-950 dark:hover:text-white" href="${esc(chain)}" rel="noopener noreferrer">#${esc(n)} on-chain</a>`
+    : "";
+  return `<span class="inline-flex flex-wrap items-center gap-3"><a class="${BUTTON}" href="${esc(squads)}" rel="noopener noreferrer">Review #${esc(n)} in Squads</a>${onChain}</span>`;
+}
+
+export function riskyCardsHtml(groups: RiskyProposal[], squadsUrl?: string): string {
   return groups
     .map((g, i) => {
       const n = g.index.replace(/^#/, "");
@@ -89,9 +105,8 @@ export function riskyCardsHtml(groups: RiskyProposal[]): string {
       const stage = g.stage
         ? `<p class="mt-2 flex items-center gap-2 text-sm"><span class="inline-flex gap-1" aria-hidden="true"><span class="h-1.5 w-5 rounded-full ${stop ? "bg-red-600" : "bg-amber-500"}"></span><span class="h-1.5 w-5 rounded-full bg-zinc-300 dark:bg-zinc-700"></span></span><span class="font-medium text-zinc-950 dark:text-white">${esc(g.stage)}</span></p>`
         : "";
-      const button = safeHttpsUrl(g.url)
-        ? `<a class="mt-3 inline-flex min-h-11 items-center rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300" href="${esc(g.url)}" rel="noopener noreferrer">Review #${esc(n)}</a>`
-        : "";
+      const links = reviewLinksHtml(n, g.url, squadsUrl);
+      const button = links ? `<div class="mt-3">${links}</div>` : "";
       return `<li data-risky-proposal class="rounded-xl border bg-white p-4 shadow-xs sm:p-5 dark:bg-zinc-900 ${stop ? "border-red-300 shadow-[inset_3px_0_0_var(--color-red-600)] dark:border-red-900" : "border-amber-300 shadow-[inset_3px_0_0_var(--color-amber-500)] dark:border-amber-900"} motion-safe:animate-rise ${DELAY[Math.min(i, DELAY.length - 1)]}">
   <div class="flex flex-wrap items-center gap-2">
     <h3 class="text-base/6 font-semibold text-zinc-950 dark:text-white ${TEXT}">#${esc(n)} · ${esc(g.title)}</h3>
@@ -256,15 +271,16 @@ function isZero(amount: string): boolean {
 }
 
 /** Proposals with a number get a "Review #N" button (https only); other rows are plain text. */
-export function proposalCardsHtml(proposals: RunReport["proposals"]): string {
+export function proposalCardsHtml(proposals: RunReport["proposals"], squadsUrl?: string): string {
   if (proposals.length === 0) return `<p class="text-sm ${MUTED}">Nothing proposed this run.</p>`;
   const rows = proposals
     .map((p) => {
       const n = /^#?(\d+)$/.exec(p.index)?.[1];
-      const label = n ? `Review #${n}` : "View transaction";
-      const button = safeHttpsUrl(p.url)
-        ? `<a class="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-zinc-900 px-3 text-sm font-medium text-white hover:bg-zinc-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300" href="${esc(p.url)}" rel="noopener noreferrer">${label}</a>`
-        : "";
+      const button = n
+        ? reviewLinksHtml(n, p.url, squadsUrl)
+        : safeHttpsUrl(p.url)
+          ? `<a class="${BUTTON} shrink-0" href="${esc(p.url)}" rel="noopener noreferrer">View transaction</a>`
+          : "";
       return `<li class="flex flex-wrap items-center justify-between gap-3 py-3">
     <div class="min-w-0"><p class="text-xs font-medium uppercase tracking-wide ${MUTED}">${esc(p.status)}${n ? ` · #${n}` : ""}</p><p class="${TEXT}">${esc(p.summary)}</p></div>
     ${button}

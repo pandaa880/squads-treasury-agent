@@ -261,12 +261,12 @@ function redesignedBody(report: RunReport, issues: NonNullable<RunReport["issues
     .map((s) => esc(s.text.replaceAll(/\s?\[F\d+\]/g, "")))
     .join(" ");
   return `
-${risky.length > 0 ? section("review", "Before you approve anything", `<ol class="space-y-4" aria-label="Flagged pending proposals, most dangerous first">\n${riskyCardsHtml(risky)}\n</ol>`) : ""}
+${risky.length > 0 ? section("review", "Before you approve anything", `<ol class="space-y-4" aria-label="Flagged pending proposals, most dangerous first">\n${riskyCardsHtml(risky, report.squadsUrl)}\n</ol>`) : ""}
 ${issuesHtml(issues, facts)}
 ${issues.length > 0 || facts.length > 0 ? attributionHtml() : ""}
 ${summary ? `<p class="mt-6 max-w-prose text-pretty ${MUTED}">${summary}</p>` : ""}
 ${report.explanation && summary ? `<p class="mt-2 text-xs ${MUTED}">Sentences written by ${report.explanation.explainedBy === "llm" ? "the model, every figure checked against its source" : "the code template (model not used this run)"}.</p>` : ""}
-${section("proposals", report.proposals.some((p) => VOTE_STATUSES.has(p.status)) ? "Proposed for your vote" : "What the agent did", proposalCardsHtml(report.proposals))}
+${section("proposals", report.proposals.some((p) => VOTE_STATUSES.has(p.status)) ? "Proposed for your vote" : "What the agent did", proposalCardsHtml(report.proposals, report.squadsUrl))}
 ${sourceBarHtml(facts)}
 ${factsHtml(facts)}
 `;

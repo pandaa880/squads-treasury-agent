@@ -5,7 +5,13 @@ import { escapeAnnotation } from "../src/runner/annotation.ts";
 import * as multisig from "@sqds/multisig";
 import { PublicKey, TransactionMessage } from "@solana/web3.js";
 import { coinGeckoFromEnv } from "../src/coingecko/client.ts";
-import { connect, explorerUrl, loadProposerKeypair, missingLlmSettings } from "../src/config.ts";
+import {
+  connect,
+  explorerUrl,
+  loadProposerKeypair,
+  missingLlmSettings,
+  squadsAppUrl,
+} from "../src/config.ts";
 import { readState, requireMultisig } from "../src/devnet-state.ts";
 import { llmFromEnv } from "../src/llm/client.ts";
 import { redactSecrets } from "../src/redact.ts";
@@ -121,6 +127,7 @@ async function main(): Promise<0 | 1> {
       now: () => new Date(),
       policy,
       multisigLabel: "Demo treasury (devnet)",
+      squadsUrl: squadsAppUrl(),
       standsFor: new Map(state.mints.map((m) => [m.symbol, m.standsFor])),
       readSnapshot: () =>
         takeSnapshot({ connection, client: coinGeckoFromEnv(), multisigPda, vaultIndexes, tokens }),

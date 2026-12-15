@@ -24,6 +24,8 @@ import { buildRunReport, type Links } from "./report.ts";
 import { type Changes, changes } from "../notify/changes.ts";
 
 export type RunDeps = {
+  /** The Squads app page where members vote (see `RunReport.squadsUrl`). */
+  squadsUrl?: string;
   now(): Date;
   policy: Policy;
   multisigLabel: string;
@@ -90,6 +92,7 @@ export async function runAgent(deps: RunDeps, options: RunOptions): Promise<RunO
     buildRunReport({
       generatedAt: deps.now().toISOString(),
       multisigLabel: deps.multisigLabel,
+      ...(deps.squadsUrl ? { squadsUrl: deps.squadsUrl } : {}),
       snapshot,
       plan,
       policy: deps.policy,
