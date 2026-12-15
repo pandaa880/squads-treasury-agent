@@ -55,8 +55,9 @@ export function formatRunMessage(
     .join("\n");
   // Dropped from the end of this list first when the message is too long; head and footer stay.
   const body = [
-    changeLines(extras.changes, issues),
+    // Flagged proposals go first: the length loop drops parts from the end.
     riskyLines(risky),
+    changeLines(extras.changes, issues),
     block(
       "Problems",
       problems.slice(0, MAX_PROBLEMS).map((p) => line(p)),

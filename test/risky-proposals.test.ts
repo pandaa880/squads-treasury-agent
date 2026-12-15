@@ -184,15 +184,18 @@ describe("review round 1", () => {
   });
 
   it("dedupes a flagged proposal that is also listed, and caps review buttons", () => {
-    const many = ["#1", "#2", "#3", "#4", "#5", "#6"].map((n) =>
+    const two = ["#1", "#2"].map((n) =>
       finding(n, "high", "large_transfer", "m", `https://example.org/${n.slice(1)}`),
     );
     const proposals = [
-      { index: "#6", status: "proposed", url: "https://example.org/6", summary: "s" },
+      { index: "#1", status: "proposed", url: "https://example.org/1", summary: "s" },
     ];
-    const review = messageButtons(report({ reviewFindings: many, proposals })).flat();
-    expect(review).toHaveLength(4);
-    expect(new Set(review.map((b) => b.text)).size).toBe(4);
+    const deduped = messageButtons(report({ reviewFindings: two, proposals })).flat();
+    expect(deduped.map((b) => b.text)).toEqual(["Review #2", "Review #1"]);
+    const many = ["#1", "#2", "#3", "#4", "#5", "#6"].map((n) =>
+      finding(n, "high", "large_transfer", "m", `https://example.org/${n.slice(1)}`),
+    );
+    expect(messageButtons(report({ reviewFindings: many })).flat()).toHaveLength(4);
   });
 
   it("keeps a javascript: url out of the Telegram buttons", () => {
@@ -205,12 +208,14 @@ describe("review round 1", () => {
 
   it("orders u64 proposal indexes exactly", () => {
     const big = [
+      finding("—", "high", "large_transfer", "c"),
       finding("#9007199254740992", "high", "large_transfer", "b"),
       finding("#9007199254740993", "high", "large_transfer", "a"),
     ];
     expect(riskyProposals(big as never).map((g) => g.index)).toEqual([
       "#9007199254740993",
       "#9007199254740992",
+      "—",
     ]);
   });
 });

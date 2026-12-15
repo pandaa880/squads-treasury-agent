@@ -77,7 +77,7 @@ export function riskyProposals(findings: Finding[]): RiskyProposal[] {
     });
   }
   return groups.toSorted(
-    (a, b) => RANK[a.severity] - RANK[b.severity] || byNumber(b.index, a.index),
+    (a, b) => RANK[a.severity] - RANK[b.severity] || newestFirst(a.index, b.index),
   );
 }
 
@@ -98,11 +98,11 @@ function titleFor(rules: Set<string>): string {
   return "Needs a close look before approving";
 }
 
-/** Exact for u64 indexes; anything that isn't "#digits" sorts last. */
-function byNumber(a: string, b: string): number {
+/** Higher proposal number first, exact for u64; anything that isn't "#digits" sorts last. */
+function newestFirst(a: string, b: string): number {
   const x = /^#?(\d+)$/.exec(a)?.[1];
   const y = /^#?(\d+)$/.exec(b)?.[1];
   if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined);
-  const d = BigInt(x) - BigInt(y);
+  const d = BigInt(y) - BigInt(x);
   return d > 0n ? 1 : d < 0n ? -1 : 0;
 }
