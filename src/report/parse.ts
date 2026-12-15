@@ -132,6 +132,7 @@ export function parseRunReport(input: unknown): RunReport {
       severity: asEnum(f.severity, SEVERITIES, `.reviewFindings[${i}].severity`),
       ...(f.rule === undefined ? {} : { rule: asString(f.rule, `.reviewFindings[${i}].rule`) }),
       message: asString(f.message, `.reviewFindings[${i}].message`),
+      ...(f.url === undefined ? {} : { url: asString(f.url, `.reviewFindings[${i}].url`) }),
     };
   });
 
