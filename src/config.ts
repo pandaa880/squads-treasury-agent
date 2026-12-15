@@ -5,6 +5,11 @@ import { Connection, Keypair } from "@solana/web3.js";
 
 const DEFAULT_RPC_URL = "https://api.devnet.solana.com";
 
+/** The Squads app's transactions list (devnet backup app); override with SQUADS_APP_URL. */
+export function squadsAppUrl(): string {
+  return process.env.SQUADS_APP_URL || "https://backup.app.squads.so/#/transactions/";
+}
+
 export type KeyName = "creator" | "member-1" | "member-2" | "member-3" | "proposer";
 
 /** Expands a leading `~` (Node's --env-file does not). */

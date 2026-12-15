@@ -6,6 +6,7 @@
 import { redactSecrets } from "../redact.ts";
 import { riskyProposals } from "../report/review-cards.ts";
 import type { RunReport } from "../report/types.ts";
+import { safeHttpsUrl } from "../report/url.ts";
 
 /** Telegram's limit is 4096 characters; keep a margin for the truncation note. */
 export const MAX_MESSAGE_CHARS = 4000;
@@ -52,7 +53,7 @@ const MAX_REVIEW_BUTTONS = 4;
 
 /** Tap buttons under the message: "Review #N" per proposal, then the full report. https only. */
 export function messageButtons(
-  report: Pick<RunReport, "proposals" | "reviewFindings">,
+  report: Pick<RunReport, "proposals" | "reviewFindings" | "squadsUrl">,
   reportUrl?: string,
 ): Button[][] {
   // Flagged proposals first: the one to stop matters more than the one to approve.
@@ -67,9 +68,13 @@ export function messageButtons(
     const n = p.index.replace(/^#/, "");
     if (/^\d+$/.test(n) && isHttps(p.url) && !byNumber.has(n)) byNumber.set(n, p.url);
   }
+  // Members vote in Squads; without a usable Squads link the button opens the proposal on-chain.
+  const squads = report.squadsUrl && safeHttpsUrl(report.squadsUrl) ? report.squadsUrl : null;
   const review = [...byNumber]
     .slice(0, MAX_REVIEW_BUTTONS)
-    .map(([n, url]) => ({ text: `Review #${n}`, url }));
+    .map(([n, url]) =>
+      squads ? { text: `Review #${n} in Squads`, url: squads } : { text: `Review #${n}`, url },
+    );
   const rows: Button[][] = [];
   for (let i = 0; i < review.length; i += 2) rows.push(review.slice(i, i + 2));
   if (reportUrl && isHttps(reportUrl)) rows.push([{ text: "Open full report", url: reportUrl }]);
