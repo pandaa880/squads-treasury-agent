@@ -6,6 +6,7 @@
 import { redactSecrets } from "../redact.ts";
 import { riskyProposals } from "../report/review-cards.ts";
 import type { RunReport } from "../report/types.ts";
+import { safeHttpsUrl } from "../report/url.ts";
 
 /** Telegram's limit is 4096 characters; keep a margin for the truncation note. */
 export const MAX_MESSAGE_CHARS = 4000;
@@ -68,7 +69,7 @@ export function messageButtons(
     if (/^\d+$/.test(n) && isHttps(p.url) && !byNumber.has(n)) byNumber.set(n, p.url);
   }
   // Members vote in Squads; without a usable Squads link the button opens the proposal on-chain.
-  const squads = report.squadsUrl && isHttps(report.squadsUrl) ? report.squadsUrl : null;
+  const squads = report.squadsUrl && safeHttpsUrl(report.squadsUrl) ? report.squadsUrl : null;
   const review = [...byNumber]
     .slice(0, MAX_REVIEW_BUTTONS)
     .map(([n, url]) =>

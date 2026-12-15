@@ -37,6 +37,15 @@ describe("Review in Squads", () => {
     }
   });
 
+  it("the page falls back to the on-chain link without a usable Squads url", () => {
+    for (const squadsUrl of [undefined, "http://backup.app.squads.so/#/transactions/"]) {
+      const html = renderReport(report({ squadsUrl }));
+      expect(html).toContain("Review #27");
+      expect(html).not.toContain("Review #27 in Squads");
+      expect(html).toContain(`href="${EXPLORER}"`);
+    }
+  });
+
   it("the page offers Squads first and keeps the on-chain link", () => {
     const html = renderReport(report({ reviewFindings: flagged }));
     expect(html).toContain(`href="${SQUADS}"`);
@@ -57,9 +66,17 @@ describe("Review in Squads", () => {
 describe("Telegram text with Squads buttons", () => {
   it("drops the explorer link from a row that already has a Review button", async () => {
     const { formatRunMessage } = await import("../src/notify/message.ts");
-    const text = formatRunMessage(report());
+    // Row link differs from the flagged finding's link that claims the button: matching by URL
+    // would keep it, matching by number drops it.
+    const ROW = "https://explorer.solana.com/address/ROW27?cluster=devnet";
+    const text = formatRunMessage(
+      report({
+        reviewFindings: [{ ...flagged[0], proposalIndex: "#27" }],
+        proposals: [{ ...proposals[0], url: ROW }],
+      }),
+    );
     expect(text).toContain("already proposed #27");
-    expect(text).not.toContain(EXPLORER);
+    expect(text).not.toContain(ROW);
   });
 
   it("keeps the link on a row without a button (a spend has no proposal number)", async () => {
