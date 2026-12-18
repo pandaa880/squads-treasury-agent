@@ -133,6 +133,9 @@ export function parseRunReport(input: unknown): RunReport {
       ...(f.rule === undefined ? {} : { rule: asString(f.rule, `.reviewFindings[${i}].rule`) }),
       message: asString(f.message, `.reviewFindings[${i}].message`),
       ...(f.url === undefined ? {} : { url: asString(f.url, `.reviewFindings[${i}].url`) }),
+      ...(f.facts === undefined
+        ? {}
+        : { facts: asReviewFacts(f.facts, `.reviewFindings[${i}].facts`) }),
     };
   });
 
@@ -231,6 +234,16 @@ function asVault(v: unknown, i: number): { index: number; name: string; totalUsd
     name: asString(o.name, `${p}.name`),
     totalUsd: asString(o.totalUsd, `${p}.totalUsd`),
   };
+}
+
+function asReviewFacts(v: unknown, path: string): { label: string; value: string }[] {
+  return asArray(v, path).map((item, j) => {
+    const fact = asObject(item, `${path}[${j}]`);
+    return {
+      label: asString(fact.label, `${path}[${j}].label`),
+      value: asString(fact.value, `${path}[${j}].value`),
+    };
+  });
 }
 
 function asFact(v: unknown, i: number): ReportFact {

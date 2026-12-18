@@ -70,6 +70,11 @@ export type RunReport = {
     message: string;
     /** Link to the proposal; absent in older reports. Renderers use it only when it is https. */
     url?: string;
+    /**
+     * Allowlisted review facts (label and value only). Absent in older reports. The runner copies
+     * transfer value, treasury share, limit, thresholds and permissions — never addresses.
+     */
+    facts?: { label: string; value: string }[];
   }[];
 };
 

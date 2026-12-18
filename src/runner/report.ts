@@ -126,15 +126,38 @@ export function buildRunReport(input: ReportInput): RunReport {
       ]),
     ],
     reviewFindings: input.reviews.flatMap((r) =>
-      r.findings.map((f) => ({
-        proposalIndex: `#${f.proposalIndex}`,
-        severity: f.severity,
-        rule: f.kind,
-        message: f.message,
-        url: input.links.proposal(f.proposalIndex),
-      })),
+      r.findings.map((f) => {
+        const kept = reviewFacts(f.facts);
+        return {
+          proposalIndex: `#${f.proposalIndex}`,
+          severity: f.severity,
+          rule: f.kind,
+          message: f.message,
+          url: input.links.proposal(f.proposalIndex),
+          ...(kept.length > 0 ? { facts: kept } : {}),
+        };
+      }),
     ),
   };
+}
+
+/** Figures a risky-proposal card may headline. Address facts and every other label stay out. */
+const REVIEW_FACT_LABELS = new Set([
+  "transfer value (USD)",
+  "total value (USD)",
+  "share of treasury (bps)",
+  "limit (bps)",
+  "current threshold",
+  "new threshold",
+  "permissions",
+]);
+
+function reviewFacts(
+  facts: { label: string; value: string }[],
+): { label: string; value: string }[] {
+  return facts
+    .filter((f) => REVIEW_FACT_LABELS.has(f.label))
+    .map((f) => ({ label: f.label, value: f.value }));
 }
 
 function modelNote(review: boolean): RunReport["proposals"] {

@@ -107,11 +107,14 @@ export function riskyCardsHtml(groups: RiskyProposal[], squadsUrl?: string): str
         : "";
       const links = reviewLinksHtml(n, g.url, squadsUrl);
       const button = links ? `<div class="mt-3">${links}</div>` : "";
+      const figure = g.figure
+        ? `\n  <p class="mt-3 flex flex-wrap items-baseline gap-x-2"><span class="text-2xl/8 font-semibold tracking-tight tabular-nums text-zinc-950 dark:text-white">${esc(g.figure.value)}</span><span class="text-sm ${MUTED} ${TEXT}">${esc(g.figure.context)}</span></p>`
+        : "";
       return `<li data-risky-proposal class="rounded-xl border bg-white p-4 shadow-xs sm:p-5 dark:bg-zinc-900 ${stop ? "border-red-300 shadow-[inset_3px_0_0_var(--color-red-600)] dark:border-red-900" : "border-amber-300 shadow-[inset_3px_0_0_var(--color-amber-500)] dark:border-amber-900"} motion-safe:animate-rise ${DELAY[Math.min(i, DELAY.length - 1)]}">
   <div class="flex flex-wrap items-center gap-2">
     <h3 class="text-base/6 font-semibold text-zinc-950 dark:text-white ${TEXT}">#${esc(n)} · ${esc(g.title)}</h3>
     <span class="ml-auto inline-flex rounded-full border px-2 text-xs/5 font-medium ${VERDICT_TAG[g.severity]}">${esc(g.verdict)}</span>
-  </div>
+  </div>${figure}
   ${stage}
   <ul class="mt-2 divide-y divide-zinc-200 text-[0.95rem]/6 dark:divide-zinc-800">
     ${findings}

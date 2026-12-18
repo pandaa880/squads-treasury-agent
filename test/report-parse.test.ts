@@ -40,6 +40,22 @@ describe("parseRunReport", () => {
     expect(report.remedies[0].kind).toBe("transfer");
     expect(report.explanation?.explainedBy).toBe("template");
     expect(report.reviewFindings[0].severity).toBe("info");
+    expect(report.reviewFindings[0].facts).toBeUndefined();
+  });
+
+  it("accepts review-finding facts of string label and value", () => {
+    const report = parseRunReport(
+      mutate((r) => {
+        (r.reviewFindings as Record<string, unknown>[])[0]!.facts = [
+          { label: "transfer value (USD)", value: "$1.00" },
+          { label: "permissions", value: "Initiate" },
+        ];
+      }),
+    );
+    expect(report.reviewFindings[0]!.facts).toEqual([
+      { label: "transfer value (USD)", value: "$1.00" },
+      { label: "permissions", value: "Initiate" },
+    ]);
   });
 
   it.each<[string, () => unknown, string]>([
@@ -174,6 +190,34 @@ describe("parseRunReport", () => {
       "finding.message is not a string",
       () => mutate((r) => ((r.reviewFindings as Record<string, unknown>[])[0].message = 1)),
       ".reviewFindings[0].message",
+    ],
+    [
+      "finding.facts is not an array",
+      () => mutate((r) => ((r.reviewFindings as Record<string, unknown>[])[0].facts = "x")),
+      ".reviewFindings[0].facts",
+    ],
+    [
+      "finding.facts item is not an object",
+      () => mutate((r) => ((r.reviewFindings as Record<string, unknown>[])[0].facts = ["x"])),
+      ".reviewFindings[0].facts[0]",
+    ],
+    [
+      "finding.facts label is not a string",
+      () =>
+        mutate(
+          (r) =>
+            ((r.reviewFindings as Record<string, unknown>[])[0].facts = [{ label: 1, value: "a" }]),
+        ),
+      ".reviewFindings[0].facts[0].label",
+    ],
+    [
+      "finding.facts value is not a string",
+      () =>
+        mutate(
+          (r) =>
+            ((r.reviewFindings as Record<string, unknown>[])[0].facts = [{ label: "a", value: 1 }]),
+        ),
+      ".reviewFindings[0].facts[0].value",
     ],
   ])("%s", (_name, build, expected) => {
     expect(() => parseRunReport(build())).toThrowError(expected);
