@@ -155,7 +155,9 @@ humans hold. The spending limit (ADR 0001, section below) is the one capped exce
 ## Proposal review
 
 A second pair of eyes on every pending proposal, before the second approval. Read-only: it never
-votes. `pnpm devnet:review` prints the findings for the devnet multisig.
+votes. `pnpm devnet:review` prints the findings for the devnet multisig. A copied `reviewFindings`
+entry may include optional `facts` (label and value only); the runner keeps transfer value, treasury
+share, limit, thresholds and permissions, and drops every other label.
 
 Fail-safe rules: an account that is present but mislabelled (another owner or discriminator) is
 reported as unreadable, never skipped; an unreadable proposal still has its transaction reviewed;

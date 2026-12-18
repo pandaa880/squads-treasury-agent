@@ -9,13 +9,23 @@ import { baseReport, issue } from "./helpers/redesign-report.ts";
 const URL17 = "https://explorer.solana.com/address/P17?cluster=devnet";
 const URL18 = "https://explorer.solana.com/address/P18?cluster=devnet";
 
-const finding = (index: string, severity: string, rule: string, message: string, url?: string) => ({
+const finding = (
+  index: string,
+  severity: string,
+  rule: string,
+  message: string,
+  url?: string,
+  facts?: { label: string; value: string }[],
+) => ({
   proposalIndex: index,
   severity,
   rule,
   message,
   ...(url ? { url } : {}),
+  ...(facts ? { facts } : {}),
 });
+
+const fact = (label: string, value: string) => ({ label, value });
 
 /** The demo's two attacker proposals, findings in the order the review emits them. */
 const attack = [
@@ -64,6 +74,93 @@ describe("riskyProposals", () => {
     expect(
       riskyProposals([finding("#9", "info", "one_approval_from_execution", "x")] as never),
     ).toEqual([]);
+  });
+
+  it("has no headline when the proposal has no allowlisted figure", () => {
+    const [p] = riskyProposals(attack as never);
+    expect(p!.figure).toBeNull();
+  });
+});
+
+const groups = (rows: ReturnType<typeof finding>[]) => riskyProposals(rows as never);
+
+describe("risky proposal figures", () => {
+  it("headlines transfer value with share and limit, across findings", () => {
+    const [p] = groups([
+      finding("#4", "high", "large_transfer", "m", undefined, [
+        fact("transfer value (USD)", "$54,185.36"),
+        fact("limit (bps)", "1000"),
+      ]),
+      finding("#4", "high", "outside_destination", "out", undefined, [
+        fact("share of treasury (bps)", "3112.9"),
+      ]),
+    ]);
+    expect(p!.figure).toEqual({
+      value: "$54,185.36",
+      context: "31.13% of the treasury, limit 10.00%",
+    });
+  });
+
+  it("headlines a transfer that leaves the allowlisted vaults when share is missing", () => {
+    const [p] = groups([
+      finding("#4", "high", "outside_destination", "m", undefined, [
+        fact("transfer value (USD)", "$10.00"),
+      ]),
+    ]);
+    expect(p!.figure).toEqual({ value: "$10.00", context: "leaves the allowlisted vaults" });
+  });
+
+  it("headlines a transfer value on its own", () => {
+    const [p] = groups([
+      finding("#4", "high", "large_transfer", "m", undefined, [
+        fact("transfer value (USD)", "$10.00"),
+      ]),
+    ]);
+    expect(p!.figure).toEqual({ value: "$10.00", context: "transfer value" });
+  });
+
+  it("headlines a threshold change", () => {
+    const [p] = groups([
+      finding("#4", "critical", "threshold_lowered", "m", undefined, [
+        fact("current threshold", "2"),
+        fact("new threshold", "1"),
+      ]),
+    ]);
+    expect(p!.figure).toEqual({ value: "2 → 1", context: "approvals needed to move funds" });
+  });
+
+  it.each(["member_added", "member_added_with_vote_or_execute"])(
+    "headlines a member added for %s",
+    (rule) => {
+      const [p] = groups([
+        finding("#4", "critical", rule, "m", undefined, [fact("permissions", "Initiate, Vote")]),
+      ]);
+      expect(p!.figure).toEqual({ value: "+1 member", context: "with Initiate, Vote" });
+    },
+  );
+
+  it("prefers a threshold change over permissions, and ignores permissions on other rules", () => {
+    const [changed, other] = groups([
+      finding("#8", "critical", "member_added", "m", undefined, [fact("permissions", "Initiate")]),
+      finding("#8", "critical", "threshold_lowered", "m", undefined, [
+        fact("current threshold", "2"),
+        fact("new threshold", "1"),
+      ]),
+      finding("#7", "medium", "member_removed", "m", undefined, [fact("permissions", "Initiate")]),
+    ]);
+    expect(changed!.figure).toEqual({ value: "2 → 1", context: "approvals needed to move funds" });
+    expect(other!.figure).toBeNull();
+  });
+
+  it("leaves the card without a figure when a basis-point fact is not a decimal", () => {
+    const [p] = groups([
+      finding("#4", "high", "large_transfer", "m", undefined, [
+        fact("transfer value (USD)", "$10.00"),
+        fact("share of treasury (bps)", "nope"),
+        fact("limit (bps)", "1000"),
+      ]),
+    ]);
+    expect(p!.figure).toEqual({ value: "$10.00", context: "transfer value" });
   });
 });
 
@@ -157,6 +254,24 @@ describe("review round 1", () => {
     expect(formatRunMessage(report({ reviewFindings: four }))).toContain(
       "and 1 more flagged proposal (see the report)",
     );
+  });
+
+  it("renders the headline figure under the title and escapes it", () => {
+    const html = renderReport(
+      report({
+        reviewFindings: [
+          finding("#4", "high", "large_transfer", "big", URL18, [
+            fact("transfer value (USD)", "$1<script>"),
+            fact("share of treasury (bps)", "3112.9"),
+            fact("limit (bps)", "1000"),
+          ]),
+        ],
+      }),
+    );
+    expect(html).toContain(
+      '<p class="mt-3 flex flex-wrap items-baseline gap-x-2"><span class="text-2xl/8 font-semibold tracking-tight tabular-nums text-zinc-950 dark:text-white">$1&lt;script&gt;</span><span class="text-sm text-zinc-600 dark:text-zinc-400 wrap-anywhere text-pretty">31.13% of the treasury, limit 10.00%</span></p>',
+    );
+    expect(html).not.toContain("$1<script>");
   });
 
   it("escapes finding text and index in the card", () => {

@@ -146,6 +146,25 @@ export function formatBps(bps: bigint): string {
   return `${groupThousands(bps / 100n)}.${(bps % 100n).toString().padStart(2, "0")}%`;
 }
 
+/**
+ * A decimal basis-point string as a percentage to two places. Rounded half up to the nearest
+ * basis point (remainder ≥ half of the dropped fraction rounds away from zero), then `formatBps`.
+ * "3112.9" → "31.13%", "3112.5" → "31.13%", "3112.4" → "31.12%", "1000" → "10.00%".
+ */
+export function formatBpsDecimal(bps: string): string {
+  const { units, scale } = parseDecimal(bps);
+  return formatBps(roundHalfUp(units, scale));
+}
+
+/** Nearest integer; a remainder of at least half rounds away from zero. `scale` is ≥ 0. */
+function roundHalfUp(units: bigint, scale: number): bigint {
+  if (scale === 0) return units;
+  const base = pow10(scale);
+  const whole = units / base;
+  const remainder = units % base;
+  return remainder * 2n >= base ? whole + 1n : whole;
+}
+
 /** Base units as a human token amount: "1,000", "1.5", "0.00005". */
 export function formatUnits(amount: bigint, decimals: number): string {
   if (amount < 0n) throw new Error("amount must not be negative");

@@ -1,3 +1,4 @@
+import { formatBpsDecimal } from "../money/index.ts";
 import type { RunReport } from "./types.ts";
 
 /**
@@ -18,6 +19,8 @@ export type RiskyProposal = {
   severity: Exclude<Severity, "info">;
   /** How close it is to executing, from the review's info findings; null when not close. */
   stage: string | null;
+  /** Headline from allowlisted facts; null when none of the known shapes are present. */
+  figure: { value: string; context: string } | null;
   findings: { severity: Exclude<Severity, "info">; message: string }[];
 };
 
@@ -38,6 +41,9 @@ const CONTROL = new Set([
   "token_delegate_approved",
   "unknown_config_action",
 ]);
+
+/** Adding a member, with or without Vote or Execute. */
+const MEMBER_ADDED = new Set(["member_added", "member_added_with_vote_or_execute"]);
 
 /** Rules about money leaving the allowlisted vaults. */
 const OUTSIDE = new Set([
@@ -73,6 +79,7 @@ export function riskyProposals(findings: Finding[]): RiskyProposal[] {
       verdict: worst.severity === "medium" ? "Check before approving" : "Do not approve",
       severity: worst.severity,
       stage: stageRule ? STAGES[stageRule]! : null,
+      figure: figureFor(all, rules),
       findings: shown.map((f) => ({ severity: f.severity, message: f.message })),
     });
   }
@@ -89,6 +96,59 @@ export function riskyCounts(groups: RiskyProposal[]): string[] {
     stop > 0 ? `${stop} proposal${stop === 1 ? "" : "s"}: do not approve` : "",
     check > 0 ? `${check} proposal${check === 1 ? "" : "s"} to check` : "",
   ].filter(Boolean);
+}
+
+/**
+ * Headline for one proposal, first match wins: priced share of the treasury, the transfer value
+ * alone, a threshold change, then a member added with permissions.
+ */
+function figureFor(
+  findings: Finding[],
+  rules: Set<string>,
+): { value: string; context: string } | null {
+  const transfer = factValue(findings, "transfer value (USD)");
+  const share = percentFromBps(factValue(findings, "share of treasury (bps)"));
+  const limit = percentFromBps(factValue(findings, "limit (bps)"));
+  if (transfer !== undefined && share !== null && limit !== null) {
+    return { value: transfer, context: `${share} of the treasury, limit ${limit}` };
+  }
+  if (transfer !== undefined) {
+    return {
+      value: transfer,
+      context: rules.has("outside_destination")
+        ? "leaves the allowlisted vaults"
+        : "transfer value",
+    };
+  }
+  const current = factValue(findings, "current threshold");
+  const next = factValue(findings, "new threshold");
+  if (current !== undefined && next !== undefined) {
+    return { value: `${current} → ${next}`, context: "approvals needed to move funds" };
+  }
+  const permissions = factValue(findings, "permissions");
+  if (permissions !== undefined && [...rules].some((rule) => MEMBER_ADDED.has(rule))) {
+    return { value: "+1 member", context: `with ${permissions}` };
+  }
+  return null;
+}
+
+function factValue(findings: Finding[], label: string): string | undefined {
+  for (const finding of findings) {
+    const hit = finding.facts?.find((fact) => fact.label === label);
+    if (hit) return hit.value;
+  }
+  return undefined;
+}
+
+/** `formatBpsDecimal`, or null when the fact is missing or not a usable decimal. */
+function percentFromBps(text: string | undefined): string | null {
+  if (text === undefined) return null;
+  try {
+    return formatBpsDecimal(text);
+  } catch (e) {
+    if (e instanceof Error) return null;
+    throw e;
+  }
 }
 
 function titleFor(rules: Set<string>): string {
