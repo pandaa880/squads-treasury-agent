@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/pandaa880/squads-treasury-agent/compare/squads-treasury-agent-v0.4.0...squads-treasury-agent-v0.5.0) (2026-12-18)
+
+
+### Features
+
+* **report:** headline figures on risky-proposal cards ([#56](https://github.com/pandaa880/squads-treasury-agent/issues/56)) ([9eaa3c7](https://github.com/pandaa880/squads-treasury-agent/commit/9eaa3c7cc9ffe5c362b001203e28f0c8691c254c))
+* **site:** landing page at the root, report at /report.html ([#54](https://github.com/pandaa880/squads-treasury-agent/issues/54)) ([33f7819](https://github.com/pandaa880/squads-treasury-agent/commit/33f7819c521f7db78c725d9dbcc64362651a4fa5))
+
 ## [0.4.0](https://github.com/pandaa880/squads-treasury-agent/compare/squads-treasury-agent-v0.3.0...squads-treasury-agent-v0.4.0) (2026-12-18)
 
 
