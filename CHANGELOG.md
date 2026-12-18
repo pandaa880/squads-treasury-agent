@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.4.0](https://github.com/pandaa880/squads-treasury-agent/compare/squads-treasury-agent-v0.3.0...squads-treasury-agent-v0.4.0) (2026-12-18)
+
+
+### Features
+
+* **landing:** static landing page for the current version ([#52](https://github.com/pandaa880/squads-treasury-agent/issues/52)) ([23bd1fb](https://github.com/pandaa880/squads-treasury-agent/commit/23bd1fbdf3cac6b30a4918eae5e7c363a29e4f9c))
+* **notify:** Review buttons open Squads ([#49](https://github.com/pandaa880/squads-treasury-agent/issues/49)) ([8b99966](https://github.com/pandaa880/squads-treasury-agent/commit/8b9996656f34e471777759195e6cbc27a08f3cbd))
+* **report:** one card per flagged pending proposal; fix proposal count ([#45](https://github.com/pandaa880/squads-treasury-agent/issues/45)) ([a9e8780](https://github.com/pandaa880/squads-treasury-agent/commit/a9e8780b398377053129af2c237f33c54e95ee28))
+
+
+### Bug Fixes
+
+* **coingecko:** fall back to the token endpoint's price when the batch price is null ([#41](https://github.com/pandaa880/squads-treasury-agent/issues/41)) ([6c2a2b5](https://github.com/pandaa880/squads-treasury-agent/commit/6c2a2b5cb49959cc05d6eb66ecc4275eab20b263))
+* **runner:** already-proposed rows show the proposal's own amount ([#47](https://github.com/pandaa880/squads-treasury-agent/issues/47)) ([6daa45a](https://github.com/pandaa880/squads-treasury-agent/commit/6daa45ab39e495a9c52f9f1a8d2f8dec1708eff5))
+* **scripts:** devnet:prove waits for the time lock; its config proposal changes nothing ([#51](https://github.com/pandaa880/squads-treasury-agent/issues/51)) ([b9c95f0](https://github.com/pandaa880/squads-treasury-agent/commit/b9c95f01347c087d99fb58e9417ed1999dbae0aa))
+
 ## [0.3.0](https://github.com/pandaa880/squads-treasury-agent/compare/squads-treasury-agent-v0.2.0...squads-treasury-agent-v0.3.0) (2026-12-14)
 
 
