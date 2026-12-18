@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="scheme-light-dark bg-zinc-50 dark:bg-zinc-950">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -10,9 +10,11 @@
     />
     <link rel="stylesheet" href="report.css" />
   </head>
-  <!-- Static page, Tailwind utility classes only (built into report.css by pnpm report:css).
+  <!-- Static page, Tailwind utility classes only (report.css is built from them; pnpm report:css copies this file to site/landing.html).
        It states only what the current version does: no example numbers, no addresses. -->
-  <body class="bg-zinc-50 font-sans text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100">
+  <body
+    class="font-sans text-zinc-900 antialiased selection:bg-sky-200 selection:text-zinc-950 dark:text-zinc-100 dark:selection:bg-sky-800 dark:selection:text-white"
+  >
     <header
       class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-5 py-6 sm:px-8"
     >
@@ -34,17 +36,17 @@
       </span>
       <nav class="flex flex-wrap gap-6 text-sm font-medium" aria-label="Main">
         <a
-          class="rounded-sm text-zinc-700 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:text-zinc-300 dark:hover:text-white"
+          class="rounded-sm text-zinc-700 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:focus-visible:outline-sky-300 dark:text-zinc-300 dark:hover:text-white"
           href="#what"
           >What it does</a
         >
         <a
-          class="rounded-sm text-zinc-700 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:text-zinc-300 dark:hover:text-white"
+          class="rounded-sm text-zinc-700 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:focus-visible:outline-sky-300 dark:text-zinc-300 dark:hover:text-white"
           href="./"
           >Live report</a
         >
         <a
-          class="rounded-sm text-zinc-700 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:text-zinc-300 dark:hover:text-white"
+          class="rounded-sm text-zinc-700 hover:text-zinc-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:focus-visible:outline-sky-300 dark:text-zinc-300 dark:hover:text-white"
           href="https://github.com/pandaa880/squads-treasury-agent"
           rel="noopener noreferrer"
           >GitHub</a
@@ -75,12 +77,12 @@
           </p>
           <div class="flex flex-wrap gap-3">
             <a
-              class="inline-flex h-12 items-center rounded-lg bg-sky-800 px-6 font-medium text-white hover:bg-sky-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:bg-sky-300 dark:text-zinc-950 dark:hover:bg-sky-200"
+              class="inline-flex h-12 items-center rounded-lg bg-sky-800 px-6 font-medium text-white hover:bg-sky-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:focus-visible:outline-sky-300 dark:bg-sky-300 dark:text-zinc-950 dark:hover:bg-sky-200"
               href="./"
               >Open the live report</a
             >
             <a
-              class="inline-flex h-12 items-center rounded-lg border border-zinc-300 bg-white px-6 font-medium text-zinc-900 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+              class="inline-flex h-12 items-center rounded-lg border border-zinc-300 bg-white px-6 font-medium text-zinc-900 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:focus-visible:outline-sky-300 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
               href="https://github.com/pandaa880/squads-treasury-agent#readme"
               rel="noopener noreferrer"
               >Read the README</a
@@ -104,8 +106,9 @@
             >
             <span class="font-semibold">A policy breach, in plain words</span>
             <span class="text-sm/relaxed text-zinc-600 dark:text-zinc-400"
-              >Runway, concentration or token risk, each number cited with its CoinGecko endpoint
-              and time. Sent only when something changes.</span
+              >Runway, concentration or token risk, with a link to the full report where every
+              figure shows its source and time. Scheduled runs send it only when something
+              changes.</span
             >
           </li>
           <li
@@ -117,7 +120,7 @@
             <span class="font-semibold">Top up the operating vault from the reserve</span>
             <span class="text-sm/relaxed text-zinc-600 dark:text-zinc-400"
               >Code sets the amount from the policy. The proposal waits for your members' threshold,
-              one click away in Squads.</span
+              unless it fits a spending limit your members set on-chain.</span
             >
           </li>
           <li
@@ -160,22 +163,22 @@
             <div class="flex flex-col gap-2">
               <h3 class="font-semibold">Watches the treasury</h3>
               <p class="text-sm/relaxed text-zinc-600 dark:text-zinc-400">
-                Runway, concentration, mint and freeze authority, your share of the token's main
-                pool, and stale data, from CoinGecko onchain data.
+                Runway, concentration, mint and freeze authority, your share of the token's best
+                pool, and stale data, from Solana on-chain state and CoinGecko onchain data.
               </p>
             </div>
             <div class="flex flex-col gap-2">
               <h3 class="font-semibold">Explains with sources</h3>
               <p class="text-sm/relaxed text-zinc-600 dark:text-zinc-400">
-                Every number in its sentences names its endpoint and time and is checked against it.
-                Text that fails the check is never shown.
+                Every number in the report links to its source endpoint and fetch time and is
+                checked against it. Text that fails the check is never shown.
               </p>
             </div>
             <div class="flex flex-col gap-2">
               <h3 class="font-semibold">Drafts the fix</h3>
               <p class="text-sm/relaxed text-zinc-600 dark:text-zinc-400">
-                A Squads proposal your members approve, such as a top-up from the reserve. Never
-                twice for the same issue.
+                A Squads proposal your members approve, such as a top-up from the reserve. It never
+                duplicates an open proposal that already covers the fix.
               </p>
             </div>
           </div>
@@ -187,7 +190,7 @@
           <h2
             class="text-3xl font-semibold tracking-tight text-balance text-zinc-950 dark:text-white"
           >
-            It cannot move your money on its own
+            It cannot move your money beyond your on-chain cap
           </h2>
           <p class="text-base/relaxed text-zinc-700 dark:text-zinc-300">
             The agent's key is a multisig member with Initiate permission only. It can draft a
@@ -287,14 +290,14 @@
         class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-5 py-8 text-sm text-zinc-600 sm:px-8 dark:text-zinc-400"
       >
         <a
-          class="rounded-sm font-medium text-sky-800 underline decoration-sky-800/40 underline-offset-2 hover:decoration-sky-800 dark:text-sky-300 dark:decoration-sky-300/40"
+          class="rounded-sm font-medium text-sky-800 underline decoration-sky-800/40 underline-offset-2 hover:decoration-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:text-sky-300 dark:decoration-sky-300/40 dark:hover:decoration-sky-300 dark:focus-visible:outline-sky-300"
           href="https://github.com/pandaa880/squads-treasury-agent"
           rel="noopener noreferrer"
           >Source on GitHub</a
         >
         <span
           ><a
-            class="rounded-sm font-medium text-sky-800 underline decoration-sky-800/40 underline-offset-2 hover:decoration-sky-800 dark:text-sky-300 dark:decoration-sky-300/40"
+            class="rounded-sm font-medium text-sky-800 underline decoration-sky-800/40 underline-offset-2 hover:decoration-sky-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 dark:text-sky-300 dark:decoration-sky-300/40 dark:hover:decoration-sky-300 dark:focus-visible:outline-sky-300"
             href="https://www.coingecko.com/en/api/"
             rel="noopener noreferrer"
             >Powered by CoinGecko API</a
