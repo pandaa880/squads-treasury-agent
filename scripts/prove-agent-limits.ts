@@ -7,6 +7,7 @@ import { connect, loadKeypair } from "../src/config.ts";
 import { findMint, readState, requireMultisig } from "../src/devnet-state.ts";
 import { sendInstructions } from "../src/solana/send.ts";
 import { nextTransactionIndex, proposeVaultTransaction } from "../src/squads/propose.ts";
+import { readTimeLock } from "../src/squads/read.ts";
 import { buildVaultTransfer } from "../src/squads/transfer.ts";
 import { approve, cancel, closeAccounts, execute, reject } from "../src/squads/vote.ts";
 
@@ -58,6 +59,12 @@ await approve(on(m1));
 await approve(on(m2));
 await expect("agent cancels the approved proposal", "refused", () => cancel(on(agent)));
 await expect("agent executes", "refused", () => execute(on(agent)));
+// Members can execute only after the multisig's time lock (counted from approval).
+const timeLock = (await readTimeLock(connection, multisigPda)).seconds;
+if (timeLock > 0) {
+  console.log(`waiting ${timeLock} s for the time lock before members execute`);
+  await new Promise((done) => setTimeout(done, (timeLock + 3) * 1000));
+}
 await execute(on(m1));
 await expect("agent closes the executed proposal (rent to collector)", "allowed", () =>
   closeAccounts({
@@ -69,13 +76,13 @@ await expect("agent closes the executed proposal (rent to collector)", "allowed"
   }),
 );
 
-// A config proposal (harmless: time lock stays 0). Members then reject it, so it never applies.
+// A config proposal that changes nothing (sets the current time lock). Members reject it anyway.
 const configIndex = await nextTransactionIndex(connection, multisigPda);
 const createConfig = multisig.instructions.configTransactionCreate({
   multisigPda,
   transactionIndex: configIndex,
   creator: agent.publicKey,
-  actions: [{ __kind: "SetTimeLock", newTimeLock: 0 }],
+  actions: [{ __kind: "SetTimeLock", newTimeLock: timeLock }],
   memo: "agent-limits proof: config proposal",
 });
 const createConfigProposal = multisig.instructions.proposalCreate({
