@@ -129,8 +129,9 @@ Then edit `.env` yourself (never commit it). Two variables matter at this level:
   header.
 
 Everything else in `.env.example` can stay as it is: `SOLANA_RPC_URL` defaults to public devnet,
-and the empty `LLM_*` and `TELEGRAM_*` values mean the code template explains and the message is
-printed.
+with `LLM_API_KEY` empty the code template explains (a run notes `LLM partly configured
+(LLM_API_KEY not set)`, because the example file pre-fills `LLM_BASE_URL` and `LLM_MODEL`), and with
+the `TELEGRAM_*` values empty the message is printed.
 
 There is no command that shows a treasury with only a key: the key is used by the commands below
 and by Level 3.
