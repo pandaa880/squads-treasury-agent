@@ -22,7 +22,7 @@
     "coingecko:spec": "node scripts/coingecko-spec-subset.ts",
     "snapshot": "node --env-file-if-exists=.env scripts/snapshot.ts",
     "devnet:check": "node --env-file-if-exists=.env scripts/check.ts",
-    "report:css": "tailwindcss -i src/report/tailwind.css -o site/report.css --minify && mkdir -p site/fonts && cp assets/fonts/*.woff2 assets/fonts/OFL.txt site/fonts/ && cp src/landing/landing.html site/landing.html",
+    "report:css": "tailwindcss -i src/report/tailwind.css -o site/report.css --minify && mkdir -p site/fonts && cp assets/fonts/*.woff2 assets/fonts/OFL.txt site/fonts/ && cp src/landing/landing.html site/index.html",
     "report:render": "pnpm report:css && node scripts/render-report.ts",
     "eval": "node evals/run.ts",
     "eval:live": "node --env-file-if-exists=.env evals/run.ts --live",

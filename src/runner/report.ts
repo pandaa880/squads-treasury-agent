@@ -1,6 +1,6 @@
 /**
  * Builds the run's `RunReport` (PR #8 types: display strings only) and writes `site/report.json`
- * and `site/index.html` (PR #8 renderer). Pure builder; only `writeRunReport` touches the disk.
+ * and `site/report.html` (PR #8 renderer). Pure builder; only `writeRunReport` touches the disk.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -204,10 +204,10 @@ function actionRow(a: ActResult, policy: Pick<Policy, "vaults">, links: Links) {
   }
 }
 
-/** Writes `<dir>/report.json` and `<dir>/index.html`. */
+/** Writes `<dir>/report.json` and `<dir>/report.html`. */
 export async function writeRunReport(report: RunReport, dir = "site"): Promise<void> {
   await mkdir(dir, { recursive: true });
   const safe = redactDeep(report); // the page is public: no secret may reach it
   await writeFile(join(dir, "report.json"), `${JSON.stringify(safe, null, 2)}\n`);
-  await writeFile(join(dir, "index.html"), renderReport(safe));
+  await writeFile(join(dir, "report.html"), renderReport(safe));
 }

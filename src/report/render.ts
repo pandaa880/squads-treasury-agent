@@ -16,7 +16,7 @@ import { type ReportSource, type RunReport, STATUS } from "./types.ts";
 /** CoinGecko attribution guide: "Powered by Coingecko API" linking here, close to the data. */
 const COINGECKO_API_URL = "https://www.coingecko.com/en/api/";
 
-/** Stylesheet built by `pnpm report:css` (Tailwind CLI), next to index.html. */
+/** Stylesheet built by `pnpm report:css` (Tailwind CLI), next to report.html. */
 export const STYLESHEET_HREF = "report.css";
 
 // Styling is Tailwind utility classes only. Every class string is a literal in
@@ -300,6 +300,7 @@ ${section("holdings", "Holdings", `${report.vaults ? vaultsHtml(report, report.v
 
 <footer class="mt-12 space-y-1 border-t border-zinc-200 pt-6 text-sm dark:border-zinc-800">
   <p class="${MUTED}">The agent can only propose. Members approve in Squads.</p>
+  <p><a class="${LINK}" href="./">About</a></p>
 </footer>
 </main>
 ${report.facts && report.facts.length > 0 ? FACT_SCRIPT : ""}

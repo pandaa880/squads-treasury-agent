@@ -146,11 +146,16 @@ describe("renderReport: links are https-only (variants beyond the existing data:
       ...base,
       proposals: [{ index: "1", status: "Active", url, summary: "s" }],
     });
-    for (const href of attrValues(html, "href").filter((h) => h !== "report.css")) {
+    for (const href of attrValues(html, "href").filter((h) => h !== "report.css" && h !== "./")) {
       const u = new URL(href.replaceAll("&amp;", "&"));
       expect(u.protocol, href).toBe("https:");
       expect(u.hostname, href).not.toBe("");
     }
+  });
+
+  it("the footer links About back to the landing page at the site root", () => {
+    const html = renderReport({ ...base, proposals: [] });
+    expect(html).toMatch(/<a\b[^>]*href="\.\/"[^>]*>About<\/a>/);
   });
 
   it("a quote-laden https URL cannot add attributes to its anchor", () => {

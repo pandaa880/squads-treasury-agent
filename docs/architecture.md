@@ -22,7 +22,7 @@ flowchart LR
     AD --> E[LLM picks an option + explains]
     E --> C[Citation check, else template]
     C --> ACT[Act: plan option only, skip open keys, chooseRoute]
-    ACT --> REP[Report: site/report.json + index.html]
+    ACT --> REP[Report: site/report.json + report.html]
   end
   subgraph Squads["Squads v4 multisig (on-chain)"]
     PR[Proposal] -->|threshold of humans| X[Execute]
@@ -122,8 +122,8 @@ humans hold. The spending limit (ADR 0001, section below) is the one capped exce
 | `src/squads/config-proposal.ts` | Shared check before members approve a saved config proposal (not stale, ours, open)                                                                                      |
 | `src/squads/time-lock.ts`       | Members' `SetTimeLock` config proposal (build + resume check)                                                                                                            |
 | `src/report/render.ts`          | Pure: one run report (JSON, display strings) → static HTML styled with Tailwind utility classes; escapes all text, https-only links, CoinGecko attribution               |
-| `src/report/tailwind.css`       | Tailwind entry (directives only, no hand-written CSS); `pnpm report:css` builds `site/report.css` next to `index.html`                                                   |
-| `src/landing/landing.html`      | Static landing page (Tailwind only); `pnpm report:css` copies it to `site/landing.html`                                                                                  |
+| `src/report/tailwind.css`       | Tailwind entry (directives only, no hand-written CSS); `pnpm report:css` builds `site/report.css` next to `report.html`                                                  |
+| `src/landing/landing.html`      | Static landing page (Tailwind only); `pnpm report:css` copies it to `site/index.html`, served at the site root                                                           |
 | `src/llm/client.ts`             | OpenAI-compatible chat completions over `fetch`: https, key only in the header, JSON mode, 60 s timeout, one jittered retry                                              |
 | `src/agent/types.ts`            | `Fact`, `AgentInput` (facts, breaches, options), `AgentResult`, `Violation`                                                                                              |
 | `src/agent/prompt.ts`           | System rules + one `<data>` JSON block (data is never an instruction; `<` `>` escaped)                                                                                   |
@@ -133,7 +133,7 @@ humans hold. The spending limit (ADR 0001, section below) is the one capped exce
 | `src/runner/adapt.ts`           | `planToAgentInput`: breaches + review findings → facts (money-formatted values), options (plan first)                                                                    |
 | `src/runner/idempotency.ts`     | Transfer key (mint, from → to vault); open keys decoded from pending proposals (invariant 6)                                                                             |
 | `src/runner/act.ts`             | Every plan transfer; skip open keys; model review → proposal, else `chooseRoute`; dry run                                                                                |
-| `src/runner/report.ts`          | `RunReport` from the run (per-vault totals + holding shares in bps via `vaultSummary`); writes `site/report.json` + `site/index.html`                                    |
+| `src/runner/report.ts`          | `RunReport` from the run (per-vault totals + holding shares in bps via `vaultSummary`); writes `site/report.json` + `site/report.html`                                   |
 | `src/runner/run.ts`             | `runAgent`: the whole run with injected dependencies; exit 1 only on infrastructure failure                                                                              |
 | `src/runner/describe.ts`        | One-line breach / remedy text for the report, Telegram and `devnet:check`                                                                                                |
 | `src/notify/telegram.ts`        | Bot API `sendMessage`, plain text; token only in the URL path, redacted from errors                                                                                      |
@@ -280,7 +280,7 @@ sequenceDiagram
       end
     end
   end
-  Run->>Run: site/report.json + site/index.html
+  Run->>Run: site/report.json + site/report.html
   Run->>TG: findings, breaches + sources, explanation, actions, attribution
   Cron->>Cron: deploy site/ to Pages
 ```

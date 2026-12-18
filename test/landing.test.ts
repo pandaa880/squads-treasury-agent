@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// The landing page is a static file copied to site/landing.html by `pnpm report:css`.
+// The landing page is a static file copied to site/index.html by `pnpm report:css`.
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8");
 const html = read("../src/landing/landing.html");
 
@@ -12,12 +12,15 @@ const hrefs = [...html.matchAll(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/
 
 /** Same-site page, the stylesheet, an in-page anchor or an https URL. */
 const allowed = (href: string): boolean =>
-  href === "./" || href === "report.css" || href.startsWith("#") || href.startsWith("https://");
+  href === "report.html" ||
+  href === "report.css" ||
+  href.startsWith("#") ||
+  href.startsWith("https://");
 
 describe("landing page build wiring", () => {
   it("report:css copies the page into site/", () => {
     const scripts = JSON.parse(read("../package.json")).scripts as Record<string, string>;
-    expect(scripts["report:css"]).toContain("cp src/landing/landing.html site/landing.html");
+    expect(scripts["report:css"]).toContain("cp src/landing/landing.html site/index.html");
   });
 
   it("Tailwind scans the page for classes", () => {
@@ -36,8 +39,8 @@ describe("landing page content", () => {
     );
   });
 
-  it("links the live report at the site root", () => {
-    expect(hrefs).toContain("./");
+  it("links the live report", () => {
+    expect(hrefs).toContain("report.html");
   });
 
   it("ships no placeholders", () => {
