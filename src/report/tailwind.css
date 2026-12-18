@@ -4,6 +4,7 @@
 @import "tailwindcss";
 @source "./render.ts";
 @source "./render-issues.ts";
+@source "../landing/landing.html";
 
 /* IBM Plex, self-hosted (SIL OFL 1.1, assets/fonts/OFL.txt): no request to a font CDN.
    pnpm report:css copies the files to site/fonts/. Latin subset only; other scripts fall back. */

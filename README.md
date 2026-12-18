@@ -4,7 +4,7 @@
 cited CoinGecko data, catches suspicious proposals before the second signature, and drafts the fix
 as a proposal. It can never move money on its own beyond an on-chain cap.**
 
-[Live report](https://pandaa880.github.io/squads-treasury-agent/) · runs every 6 hours on GitHub
+[Live report](https://pandaa880.github.io/squads-treasury-agent/) · [About page](https://pandaa880.github.io/squads-treasury-agent/landing.html) · runs every 6 hours on GitHub
 Actions · Solana devnet · Long Tail hackathon (CoinGecko × Superteam), AI Agents track
 
 ![Report page: ranked issues with cited figures](docs/img/report-cards.png)
