@@ -1,3 +1,4 @@
+import { compareDecimal, formatBpsDecimal } from "../money/index.ts";
 import type { RunReport } from "./types.ts";
 
 /**
@@ -18,6 +19,8 @@ export type RiskyProposal = {
   severity: Exclude<Severity, "info">;
   /** How close it is to executing, from the review's info findings; null when not close. */
   stage: string | null;
+  /** Headline from allowlisted facts; null when none of the known shapes are present. */
+  figure: { value: string; context: string } | null;
   findings: { severity: Exclude<Severity, "info">; message: string }[];
 };
 
@@ -38,6 +41,9 @@ const CONTROL = new Set([
   "token_delegate_approved",
   "unknown_config_action",
 ]);
+
+/** Adding a member, with or without Vote or Execute. */
+const MEMBER_ADDED = new Set(["member_added", "member_added_with_vote_or_execute"]);
 
 /** Rules about money leaving the allowlisted vaults. */
 const OUTSIDE = new Set([
@@ -73,6 +79,7 @@ export function riskyProposals(findings: Finding[]): RiskyProposal[] {
       verdict: worst.severity === "medium" ? "Check before approving" : "Do not approve",
       severity: worst.severity,
       stage: stageRule ? STAGES[stageRule]! : null,
+      figure: figureFor(all, rules),
       findings: shown.map((f) => ({ severity: f.severity, message: f.message })),
     });
   }
@@ -89,6 +96,100 @@ export function riskyCounts(groups: RiskyProposal[]): string[] {
     stop > 0 ? `${stop} proposal${stop === 1 ? "" : "s"}: do not approve` : "",
     check > 0 ? `${check} proposal${check === 1 ? "" : "s"} to check` : "",
   ].filter(Boolean);
+}
+
+/**
+ * Headline for one proposal from its non-info findings only (an info finding such as
+ * `threshold_unchanged` or a plain `member_added` is no risk). Facts are read from one finding at a
+ * time, first match wins: the total outflow, the largest single transfer, a threshold change, then
+ * members added.
+ */
+function figureFor(
+  findings: Finding[],
+  rules: Set<string>,
+): { value: string; context: string } | null {
+  const risky = findings
+    .filter((f) => f.severity !== "info")
+    .toSorted((a, b) => RANK[a.severity] - RANK[b.severity]);
+  return (
+    outflowFigure(risky) ??
+    transferFigure(risky, rules) ??
+    thresholdFigure(risky) ??
+    memberFigure(risky)
+  );
+}
+
+type Figure = { value: string; context: string };
+
+function outflowFigure(risky: Finding[]): Figure | null {
+  const total = risky.find((f) => f.rule === "large_outflow_total");
+  if (!total) return null;
+  const value = fact(total, "total value (USD)");
+  const share = percentFromBps(fact(total, "share of treasury (bps)"));
+  const limit = percentFromBps(fact(total, "limit (bps)"));
+  if (value === undefined || share === null || limit === null) return null;
+  return { value, context: `${share} of the treasury in total, limit ${limit}` };
+}
+
+function transferFigure(risky: Finding[], rules: Set<string>): Figure | null {
+  const sized = risky
+    .map((f) => ({ f, share: fact(f, "share of treasury (bps)") }))
+    .filter((x) => fact(x.f, "transfer value (USD)") !== undefined && isDecimal(x.share))
+    .toSorted((a, b) => compareDecimal(b.share!, a.share!));
+  for (const { f } of sized) {
+    const share = percentFromBps(fact(f, "share of treasury (bps)"));
+    const limit = percentFromBps(fact(f, "limit (bps)"));
+    if (share !== null && limit !== null) {
+      return {
+        value: fact(f, "transfer value (USD)")!,
+        context: `${share} of the treasury, limit ${limit}`,
+      };
+    }
+  }
+  const priced = risky.find((f) => fact(f, "transfer value (USD)") !== undefined);
+  if (!priced) return null;
+  return {
+    value: fact(priced, "transfer value (USD)")!,
+    context: rules.has("outside_destination") ? "leaves the allowlisted vaults" : "transfer value",
+  };
+}
+
+function thresholdFigure(risky: Finding[]): Figure | null {
+  for (const f of risky) {
+    const current = fact(f, "current threshold");
+    const next = fact(f, "new threshold");
+    if (current !== undefined && next !== undefined) {
+      return { value: `${current} → ${next}`, context: "approvals needed to move funds" };
+    }
+  }
+  return null;
+}
+
+function memberFigure(risky: Finding[]): Figure | null {
+  const added = risky.filter((f) => MEMBER_ADDED.has(f.rule ?? ""));
+  const permissions = added.map((f) => fact(f, "permissions")).find((p) => p !== undefined);
+  if (added.length === 0 || permissions === undefined) return null;
+  const members = added.length === 1 ? "member" : "members";
+  return { value: `+${added.length} ${members}`, context: `with ${permissions}` };
+}
+
+function fact(finding: Finding, label: string): string | undefined {
+  return finding.facts?.find((f) => f.label === label)?.value;
+}
+
+function isDecimal(text: string | undefined): boolean {
+  return percentFromBps(text) !== null;
+}
+
+/** `formatBpsDecimal`, or null when the fact is missing or not a usable decimal. */
+function percentFromBps(text: string | undefined): string | null {
+  if (text === undefined) return null;
+  try {
+    return formatBpsDecimal(text);
+  } catch (e) {
+    if (e instanceof Error) return null;
+    throw e;
+  }
 }
 
 function titleFor(rules: Set<string>): string {

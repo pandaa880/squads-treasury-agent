@@ -1,6 +1,6 @@
 /**
  * Builds the run's `RunReport` (PR #8 types: display strings only) and writes `site/report.json`
- * and `site/index.html` (PR #8 renderer). Pure builder; only `writeRunReport` touches the disk.
+ * and `site/report.html` (PR #8 renderer). Pure builder; only `writeRunReport` touches the disk.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -126,15 +126,38 @@ export function buildRunReport(input: ReportInput): RunReport {
       ]),
     ],
     reviewFindings: input.reviews.flatMap((r) =>
-      r.findings.map((f) => ({
-        proposalIndex: `#${f.proposalIndex}`,
-        severity: f.severity,
-        rule: f.kind,
-        message: f.message,
-        url: input.links.proposal(f.proposalIndex),
-      })),
+      r.findings.map((f) => {
+        const kept = reviewFacts(f.facts);
+        return {
+          proposalIndex: `#${f.proposalIndex}`,
+          severity: f.severity,
+          rule: f.kind,
+          message: f.message,
+          url: input.links.proposal(f.proposalIndex),
+          ...(kept.length > 0 ? { facts: kept } : {}),
+        };
+      }),
     ),
   };
+}
+
+/** Figures a risky-proposal card may headline. Address facts and every other label stay out. */
+const REVIEW_FACT_LABELS = new Set([
+  "transfer value (USD)",
+  "total value (USD)",
+  "share of treasury (bps)",
+  "limit (bps)",
+  "current threshold",
+  "new threshold",
+  "permissions",
+]);
+
+function reviewFacts(
+  facts: { label: string; value: string }[],
+): { label: string; value: string }[] {
+  return facts
+    .filter((f) => REVIEW_FACT_LABELS.has(f.label))
+    .map((f) => ({ label: f.label, value: f.value }));
 }
 
 function modelNote(review: boolean): RunReport["proposals"] {
@@ -204,10 +227,10 @@ function actionRow(a: ActResult, policy: Pick<Policy, "vaults">, links: Links) {
   }
 }
 
-/** Writes `<dir>/report.json` and `<dir>/index.html`. */
+/** Writes `<dir>/report.json` and `<dir>/report.html`. */
 export async function writeRunReport(report: RunReport, dir = "site"): Promise<void> {
   await mkdir(dir, { recursive: true });
   const safe = redactDeep(report); // the page is public: no secret may reach it
   await writeFile(join(dir, "report.json"), `${JSON.stringify(safe, null, 2)}\n`);
-  await writeFile(join(dir, "index.html"), renderReport(safe));
+  await writeFile(join(dir, "report.html"), renderReport(safe));
 }
