@@ -1,5 +1,6 @@
 /**
- * Fetches the last published report (`${REPORT_URL}report.json`) so a run can tell what changed.
+ * Fetches the last published report (`new URL("report.json", REPORT_URL)`, so report.json next to
+ * report.html) so a run can tell what changed.
  * The page is public and untrusted: https only (after redirects too), bounded time and bytes,
  * no cache, then the strict report parser.
  */

@@ -45,7 +45,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # `pnpm run:agent` first builds site/report.css (Tailwind CLI, dev dependency) and copies
-      # site/landing.html, then runs the agent, which writes site/index.html + site/report.json.
+      # site/index.html, then runs the agent, which writes site/report.html + site/report.json.
       # Exit code is non-zero only on infrastructure failure; breaches are not failures. A failed
       # Telegram send is only a `::warning::` annotation, so the page still deploys.
       - name: Agent run
@@ -64,7 +64,7 @@ jobs:
           DEVNET_STATE_JSON: ${{ secrets.DEVNET_STATE_JSON }}
           SOLANA_RPC_URL: ${{ secrets.SOLANA_RPC_URL }}
         run: |
-          export REPORT_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          export REPORT_URL="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/report.html"
           # Scheduled runs message only on change; a manual run always reports.
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then export NOTIFY_ALWAYS=1; fi
           if [ "$DRY_RUN" = "true" ]; then
@@ -73,8 +73,8 @@ jobs:
             pnpm run:agent
           fi
 
-      # Only a successful, real run replaces the public site (index.html, report.json, report.css,
-      # landing.html): after a failed run it keeps showing the last successful one.
+      # Only a successful, real run replaces the public site (index.html, report.html, report.json,
+      # report.css): after a failed run it keeps showing the last successful one.
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         if: ${{ success() && inputs.dry_run != true }}
         with:

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -84,11 +84,13 @@ describe("buildRunReport", () => {
     expect(r.proposals[3]!.summary).toContain("no_limit");
   });
 
-  it("writes report.json and index.html", async () => {
+  it("writes report.json and report.html", async () => {
     const dir = mkdtempSync(join(tmpdir(), "runner-report-"));
     const r = report([]);
     await writeRunReport(r, dir);
     expect(JSON.parse(readFileSync(join(dir, "report.json"), "utf8"))).toEqual(r);
-    expect(readFileSync(join(dir, "index.html"), "utf8")).toContain("CoinGecko");
+    expect(readFileSync(join(dir, "report.html"), "utf8")).toContain("CoinGecko");
+    // index.html is the landing page (copied by report:css); the run must never overwrite it.
+    expect(existsSync(join(dir, "index.html"))).toBe(false);
   });
 });
