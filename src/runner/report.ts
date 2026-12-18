@@ -144,6 +144,7 @@ export function buildRunReport(input: ReportInput): RunReport {
 /** Figures a risky-proposal card may headline. Address facts and every other label stay out. */
 const REVIEW_FACT_LABELS = new Set([
   "transfer value (USD)",
+  "total value (USD)",
   "share of treasury (bps)",
   "limit (bps)",
   "current threshold",

@@ -84,8 +84,88 @@ describe("riskyProposals", () => {
 
 const groups = (rows: ReturnType<typeof finding>[]) => riskyProposals(rows as never);
 
+describe("risky proposal figures: only real risk, one finding at a time", () => {
+  it("ignores an info threshold_unchanged and headlines nothing from it", () => {
+    const [p] = groups([
+      finding("#7", "info", "threshold_unchanged", "keeps the threshold at 2", undefined, [
+        fact("current threshold", "2"),
+        fact("new threshold", "2"),
+      ]),
+      finding("#7", "high", "outside_destination", "sends funds outside"),
+    ]);
+    expect(p!.figure).toBeNull();
+  });
+
+  it("prefers the total outflow over a single transfer", () => {
+    const [p] = groups([
+      finding("#8", "high", "large_transfer", "m", undefined, [
+        fact("transfer value (USD)", "$900.00"),
+        fact("share of treasury (bps)", "900"),
+        fact("limit (bps)", "1000"),
+      ]),
+      finding("#8", "high", "large_outflow_total", "m", undefined, [
+        fact("total value (USD)", "$1,800.00"),
+        fact("share of treasury (bps)", "1800"),
+        fact("limit (bps)", "1000"),
+      ]),
+    ]);
+    expect(p!.figure).toEqual({
+      value: "$1,800.00",
+      context: "18.00% of the treasury in total, limit 10.00%",
+    });
+  });
+
+  it("picks the largest of several large transfers", () => {
+    const [p] = groups([
+      finding("#9", "high", "large_transfer", "m", undefined, [
+        fact("transfer value (USD)", "$1,200.00"),
+        fact("share of treasury (bps)", "1200"),
+        fact("limit (bps)", "1000"),
+      ]),
+      finding("#9", "high", "large_transfer", "m", undefined, [
+        fact("transfer value (USD)", "$3,100.00"),
+        fact("share of treasury (bps)", "3100.5"),
+        fact("limit (bps)", "1000"),
+      ]),
+    ]);
+    expect(p!.figure).toEqual({
+      value: "$3,100.00",
+      context: "31.01% of the treasury, limit 10.00%",
+    });
+  });
+
+  it("counts only risky member adds and takes permissions from the worst", () => {
+    const [p] = groups([
+      finding("#10", "info", "member_added", "adds an Initiate-only member", undefined, [
+        fact("permissions", "Initiate"),
+      ]),
+      finding("#10", "critical", "member_added_with_vote_or_execute", "m", undefined, [
+        fact("permissions", "Initiate, Vote, Execute"),
+      ]),
+    ]);
+    expect(p!.figure).toEqual({ value: "+1 member", context: "with Initiate, Vote, Execute" });
+  });
+});
+
 describe("risky proposal figures", () => {
-  it("headlines transfer value with share and limit, across findings", () => {
+  it("headlines transfer value with share and limit from the large_transfer finding", () => {
+    const [p] = groups([
+      finding("#4", "high", "outside_destination", "out", undefined, [
+        fact("transfer value (USD)", "$54,185.36"),
+      ]),
+      finding("#4", "high", "large_transfer", "m", undefined, [
+        fact("transfer value (USD)", "$54,185.36"),
+        fact("share of treasury (bps)", "3112.9"),
+        fact("limit (bps)", "1000"),
+      ]),
+    ]);
+    expect(p!.figure).toEqual({
+      value: "$54,185.36",
+      context: "31.13% of the treasury, limit 10.00%",
+    });
+  });
+
+  it("never mixes facts from different findings", () => {
     const [p] = groups([
       finding("#4", "high", "large_transfer", "m", undefined, [
         fact("transfer value (USD)", "$54,185.36"),
@@ -95,10 +175,7 @@ describe("risky proposal figures", () => {
         fact("share of treasury (bps)", "3112.9"),
       ]),
     ]);
-    expect(p!.figure).toEqual({
-      value: "$54,185.36",
-      context: "31.13% of the treasury, limit 10.00%",
-    });
+    expect(p!.figure).toEqual({ value: "$54,185.36", context: "leaves the allowlisted vaults" });
   });
 
   it("headlines a transfer that leaves the allowlisted vaults when share is missing", () => {

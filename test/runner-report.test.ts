@@ -106,6 +106,7 @@ describe("buildRunReport", () => {
               message: "large",
               facts: [
                 kept("transfer value (USD)", "$54,185.36"),
+                kept("total value (USD)", "$60,000.00"),
                 kept("share of treasury (bps)", "3112.9"),
                 kept("limit (bps)", "1000"),
                 kept("current threshold", "2"),
@@ -130,6 +131,7 @@ describe("buildRunReport", () => {
     );
     expect(r.reviewFindings[0]!.facts).toEqual([
       { label: "transfer value (USD)", value: "$54,185.36" },
+      { label: "total value (USD)", value: "$60,000.00" },
       { label: "share of treasury (bps)", value: "3112.9" },
       { label: "limit (bps)", value: "1000" },
       { label: "current threshold", value: "2" },
