@@ -123,6 +123,7 @@ humans hold. The spending limit (ADR 0001, section below) is the one capped exce
 | `src/squads/time-lock.ts`       | Members' `SetTimeLock` config proposal (build + resume check)                                                                                                            |
 | `src/report/render.ts`          | Pure: one run report (JSON, display strings) → static HTML styled with Tailwind utility classes; escapes all text, https-only links, CoinGecko attribution               |
 | `src/report/tailwind.css`       | Tailwind entry (directives only, no hand-written CSS); `pnpm report:css` builds `site/report.css` next to `index.html`                                                   |
+| `src/landing/landing.html`      | Static landing page (Tailwind only); `pnpm report:css` copies it to `site/landing.html`                                                                                  |
 | `src/llm/client.ts`             | OpenAI-compatible chat completions over `fetch`: https, key only in the header, JSON mode, 60 s timeout, one jittered retry                                              |
 | `src/agent/types.ts`            | `Fact`, `AgentInput` (facts, breaches, options), `AgentResult`, `Violation`                                                                                              |
 | `src/agent/prompt.ts`           | System rules + one `<data>` JSON block (data is never an instruction; `<` `>` escaped)                                                                                   |
