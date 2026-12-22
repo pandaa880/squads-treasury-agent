@@ -4,8 +4,8 @@
 cited CoinGecko data, catches suspicious proposals before the second signature, and drafts the fix
 as a proposal. It can never move money on its own beyond an on-chain cap.**
 
-[Landing page](https://pandaa880.github.io/squads-treasury-agent/) · [Live report](https://pandaa880.github.io/squads-treasury-agent/report.html) · runs every 6 hours on GitHub
-Actions · Solana devnet · Long Tail hackathon (CoinGecko × Superteam), AI Agents track
+[Landing page](https://pandaa880.github.io/squads-treasury-agent/) · [Last report](https://pandaa880.github.io/squads-treasury-agent/report.html) · ran every 6 hours on
+GitHub Actions during the hackathon, now paused · Solana devnet · Long Tail hackathon (CoinGecko × Superteam), AI Agents track
 
 ![Report page: ranked issues with cited figures](docs/img/report-cards.png)
 
@@ -337,6 +337,9 @@ review this code; every change went through tests, evals and review. The product
 use DeepSeek through an OpenAI-compatible API.
 
 ## Cron (GitHub Actions)
+
+> **Paused since 22 Dec 2026.** The hosted workflow is disabled, so the public report shows the last
+> run. In your own fork the schedule works as described here.
 
 `.github/workflows/agent.yml` runs every 6 hours and on demand (Actions → agent → Run workflow, with
 a dry-run switch), then publishes `site/` to GitHub Pages: the landing page at the root and the
