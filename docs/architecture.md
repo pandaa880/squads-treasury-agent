@@ -1,7 +1,7 @@
 # Architecture
 
-Status: D4 (devnet): the full unattended run (`pnpm run:agent`, cron every 6 hours). Each PR updates
-this file.
+Status: D4 (devnet): the full unattended run (`pnpm run:agent`, cron every 6 hours). The hosted
+workflow has been paused since 22 Dec 2026. Each PR updates this file.
 
 ## System view
 
