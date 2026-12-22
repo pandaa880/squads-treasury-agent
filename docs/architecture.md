@@ -247,6 +247,10 @@ page). The cron (`.github/workflows/agent.yml`) runs it every 6 hours, one run a
 time (concurrency group), and deploys `site/` to GitHub Pages after a successful real run (after a
 failed one the page keeps the last successful run).
 
+`.github/workflows/site.yml` (manual, no secrets) deploys the landing page and styles without an
+agent run. It copies the live `report.html` and `report.json` into the new site and stops if either
+download fails. It shares the agent's concurrency group, so the two never deploy at once.
+
 Guards on the way out: `act()` re-checks every transfer against the policy's vaults (both ends
 allowlisted, different vaults, u8 indexes, positive amount) before any sender is called, and
 refuses it as a failed action otherwise. Token symbols are cleaned once after the snapshot is read
