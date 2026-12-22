@@ -363,6 +363,10 @@ put the secrets in the `production` environment (`gh secret set NAME --env produ
 restrict that environment to `main` under Settings → Environments, so a branch that edits the
 workflow cannot reach them.
 
+To update the landing page without running the agent, run the `site` workflow
+(`.github/workflows/site.yml`, Actions → site → Run workflow, on `main`). It needs no secrets: it
+rebuilds the landing page and styles and republishes the report that is already live.
+
 ## Evals
 
 The LLM only picks one remedy id from a list the code computed, and every number it writes must cite
