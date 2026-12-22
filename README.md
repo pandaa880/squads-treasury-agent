@@ -4,8 +4,8 @@
 cited CoinGecko data, catches suspicious proposals before the second signature, and drafts the fix
 as a proposal. It can never move money on its own beyond an on-chain cap.**
 
-[Landing page](https://pandaa880.github.io/squads-treasury-agent/) · [Live report](https://pandaa880.github.io/squads-treasury-agent/report.html) · runs every 6 hours on GitHub
-Actions · Solana devnet · Long Tail hackathon (CoinGecko × Superteam), AI Agents track
+[Landing page](https://pandaa880.github.io/squads-treasury-agent/) · [Last report](https://pandaa880.github.io/squads-treasury-agent/report.html) · ran every 6 hours on
+GitHub Actions during the hackathon, now paused · Solana devnet · Long Tail hackathon (CoinGecko × Superteam), AI Agents track
 
 ![Report page: ranked issues with cited figures](docs/img/report-cards.png)
 
@@ -338,6 +338,9 @@ use DeepSeek through an OpenAI-compatible API.
 
 ## Cron (GitHub Actions)
 
+> **Paused since 22 Dec 2026.** The hosted workflow is disabled, so the public report shows the last
+> run. In your own fork the schedule works as described here.
+
 `.github/workflows/agent.yml` runs every 6 hours and on demand (Actions → agent → Run workflow, with
 a dry-run switch), then publishes `site/` to GitHub Pages: the landing page at the root and the
 report at `/report.html`. Set the secrets once (each command prompts for the value; nothing goes in
@@ -362,6 +365,10 @@ only start on `main`, and only a successful real run (not a dry run) updates the
 put the secrets in the `production` environment (`gh secret set NAME --env production`) and
 restrict that environment to `main` under Settings → Environments, so a branch that edits the
 workflow cannot reach them.
+
+To update the landing page without running the agent, run the `site` workflow
+(`.github/workflows/site.yml`, Actions → site → Run workflow, on `main`). It needs no secrets: it
+rebuilds the landing page and styles and republishes the report that is already live.
 
 ## Evals
 

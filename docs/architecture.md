@@ -1,7 +1,7 @@
 # Architecture
 
-Status: D4 (devnet): the full unattended run (`pnpm run:agent`, cron every 6 hours). Each PR updates
-this file.
+Status: D4 (devnet): the full unattended run (`pnpm run:agent`, cron every 6 hours). The hosted
+workflow has been paused since 22 Dec 2026. Each PR updates this file.
 
 ## System view
 
@@ -246,6 +246,10 @@ the multisig count as outside); every index from 1 is read on each run (fine at 
 page). The cron (`.github/workflows/agent.yml`) runs it every 6 hours, one run at a
 time (concurrency group), and deploys `site/` to GitHub Pages after a successful real run (after a
 failed one the page keeps the last successful run).
+
+`.github/workflows/site.yml` (manual, no secrets) deploys the landing page and styles without an
+agent run. It copies the live `report.html` and `report.json` into the new site and stops if either
+download fails. It shares the agent's concurrency group, so the two never deploy at once.
 
 Guards on the way out: `act()` re-checks every transfer against the policy's vaults (both ends
 allowlisted, different vaults, u8 indexes, positive amount) before any sender is called, and

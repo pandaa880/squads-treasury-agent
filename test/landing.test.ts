@@ -39,7 +39,7 @@ describe("landing page content", () => {
     );
   });
 
-  it("links the live report", () => {
+  it("links the last report", () => {
     expect(hrefs).toContain("report.html");
   });
 
